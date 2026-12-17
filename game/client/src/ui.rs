@@ -271,7 +271,7 @@ pub fn hud(
     if profile {
         let low = |f: Option<f32>| f.map_or("—".into(), |x| format!("{x:.1}"));
         let text1 = format!(
-            "FRAME    {:5.2} ms\nCPU      {:5.2} ms\nGPU      {} ms\n1% LOW   {}\n.1% LOW  {}\nDRAWS    {}\nCULLED   {}\nRAM      {} MiB\nMESHES   {:.1} MiB",
+            "FRAME    {:5.2} ms\nCPU      {:5.2} ms\nGPU      {} ms\n1% LOW   {}\n.1% LOW  {}\nDRAWS    {}\nCULLED   {}\nCELLS    {}/{}/{}\nRAM      {} MiB\nVRAM     {} MiB\nMESHES   {:.1} MiB",
             report.mean_ms,
             report.cpu_ms,
             low(report.gpu_ms),
@@ -279,10 +279,16 @@ pub fn hud(
             low(report.low_01),
             stats.calls,
             stats.culled,
+            stats.cells[0],
+            stats.cells[1],
+            stats.cells[2],
             report.ram_mib.map_or("—".into(), |x| x.to_string()),
+            stats
+                .local_bytes
+                .map_or("—".into(), |x| (x / 1048576).to_string()),
             stats.mesh_bytes as f32 / 1048576.
         );
-        let r = Rect::from_min_max(tr + vec2(-196., 32.) * u, tr + vec2(0., 223.) * u);
+        let r = Rect::from_min_max(tr + vec2(-196., 32.) * u, tr + vec2(0., 266.) * u);
         block(&p, r, glass(225));
         text(
             &p,
@@ -364,6 +370,9 @@ pub fn quality(ui: &mut Ui, p: &mut Prefs) {
     Grid::new("quality").num_columns(2).show(ui, |ui| {
         ui.checkbox(&mut p.graphics.aa, "Сглаживание FXAA");
         ui.checkbox(&mut p.graphics.ao, "Контактные тени SSAO");
+        ui.end_row();
+        ui.checkbox(&mut p.graphics.gpu_culling, "Отсечение на GPU");
+        ui.checkbox(&mut p.graphics.cache_shadows, "Кэш теней");
         ui.end_row();
         ui.checkbox(&mut p.graphics.reflections, "Отражения SSR");
         ui.checkbox(&mut p.graphics.bloom, "Свечение");

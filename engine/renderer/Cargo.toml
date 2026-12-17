@@ -21,3 +21,6 @@ tracing.workspace = true
 rayon.workspace = true
 serde.workspace = true
 image.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", default-features = false, features = ["Win32_Graphics_Dxgi"] }

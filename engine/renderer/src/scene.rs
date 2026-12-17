@@ -120,8 +120,8 @@ impl LightGrid {
 pub struct Frame {
     pub vp: Mat4,
     inv: Mat4,
-    near_light: Mat4,
-    far_light: Mat4,
+    pub near_light: Mat4,
+    pub far_light: Mat4,
     eye_time: Vec4,
     sun: Vec4,
     options: Vec4,
@@ -174,6 +174,7 @@ impl Frame {
     }
 }
 pub struct Mesh {
+    pub visibility: Option<super::visibility::Geometry>,
     pub rig: Rig,
     pub pose: Pose,
     pub v: Buffer,
@@ -185,7 +186,9 @@ pub struct Mesh {
     pub bytes: u64,
 }
 impl Mesh {
-    pub fn new(d: &Device, m: Model) -> Self {
+    pub fn new(d: &Device, mut m: Model) -> Self {
+        let visibility = super::visibility::Geometry::create(d, &mut m);
+        let overhead = visibility.as_ref().map_or(0, |v| v.bytes);
         let vertex = bytemuck::cast_slice(&m.vertices);
         let index = bytemuck::cast_slice(&m.indices);
         let make = |label, data, usage| {
@@ -204,7 +207,8 @@ impl Mesh {
             rig: m.rig,
             center: (m.max + m.min) * 0.5,
             radius: m.max.distance(m.min) * 0.5,
-            bytes: (vertex.len() + index.len()) as u64,
+            bytes: (vertex.len() + index.len()) as u64 + overhead,
+            visibility,
         }
     }
 }
@@ -217,6 +221,14 @@ pub struct Batch {
     pub casts: bool,
     pub visible: bool,
     pub transparent: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pass {
+    StaticShadow,
+    DynamicShadow,
+    Shadow,
+    Opaque { indirect: bool },
+    Transparent,
 }
 #[derive(Default)]
 pub struct Lists {
@@ -300,16 +312,35 @@ impl Lists {
             }
         }
     }
-    pub fn draw(
-        &self,
-        meshes: &[Mesh],
-        pass: &mut RenderPass<'_>,
-        shadow: bool,
-        alpha: bool,
-    ) -> u32 {
+    /// The prepass and shadow cache consume one untransformed rigid level instance.
+    /// Extra instances or a non-trivial pose must use the general path.
+    pub fn environment(&self, meshes: &[Mesh]) -> Option<usize> {
+        let b = self.batches.first()?;
+        let m = &meshes[b.id];
+        (b.visible
+            && b.casts
+            && b.start == 0
+            && b.end == 1
+            && !b.transparent
+            && m.opaque >= 75_000
+            && m.rig.bindings.len() == 1
+            && m.rig.nodes.len() == 1
+            && m.rig.clips.is_empty()
+            && self.palette.first() == Some(&Mat4::IDENTITY)
+            && self.objects[0].info[1] == 0)
+            .then_some(b.id)
+    }
+    pub fn draw(&self, meshes: &[Mesh], pass: &mut RenderPass<'_>, kind: Pass) -> u32 {
         let mut calls = 0;
+        let alpha = kind == Pass::Transparent;
+        let indirect = matches!(kind, Pass::Opaque { indirect: true });
         for b in &self.batches {
-            if (shadow && !b.casts) || (!shadow && !b.visible) {
+            if !match kind {
+                Pass::StaticShadow => b.casts && b.start == 0,
+                Pass::DynamicShadow => b.casts && b.start != 0,
+                Pass::Shadow => b.casts,
+                _ => b.visible,
+            } {
                 continue;
             }
             let m = &meshes[b.id];
@@ -320,7 +351,15 @@ impl Lists {
             }
             pass.set_vertex_buffer(0, m.v.slice(..));
             pass.set_index_buffer(m.i.slice(..), IndexFormat::Uint32);
-            pass.draw_indexed(r, 0, b.start..b.end);
+            if indirect
+                && b.start == 0
+                && b.end == 1
+                && let Some(g) = &m.visibility
+            {
+                pass.multi_draw_indexed_indirect_count(&g.args, 0, &g.totals, 0, g.capacity);
+            } else {
+                pass.draw_indexed(r, 0, b.start..b.end);
+            }
             calls += 1
         }
         calls

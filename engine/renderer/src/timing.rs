@@ -5,6 +5,7 @@ pub struct Timer {
     resolve: Buffer,
     cpu: Buffer,
     period: f32,
+    encoder: bool,
     rx: Option<mpsc::Receiver<bool>>,
     pub last: Option<f32>,
 }
@@ -30,6 +31,9 @@ impl Timer {
             resolve: create(BufferUsages::QUERY_RESOLVE | BufferUsages::COPY_SRC),
             cpu: create(BufferUsages::COPY_DST | BufferUsages::MAP_READ),
             period: q.get_timestamp_period(),
+            encoder: d
+                .features()
+                .contains(Features::TIMESTAMP_QUERY_INSIDE_ENCODERS),
             rx: None,
             last: None,
         })
@@ -47,8 +51,13 @@ impl Timer {
             }
         }
     }
+    pub fn begin(&self, e: &mut CommandEncoder) {
+        if self.rx.is_none() && self.encoder {
+            e.write_timestamp(&self.query, 0);
+        }
+    }
     pub fn writes(&self, begin: bool) -> Option<RenderPassTimestampWrites<'_>> {
-        self.rx.is_none().then_some(RenderPassTimestampWrites {
+        (self.rx.is_none() && !self.encoder).then_some(RenderPassTimestampWrites {
             query_set: &self.query,
             beginning_of_pass_write_index: begin.then_some(0),
             end_of_pass_write_index: (!begin).then_some(1),
@@ -56,6 +65,9 @@ impl Timer {
     }
     pub fn copy(&self, e: &mut CommandEncoder) {
         if self.rx.is_none() {
+            if self.encoder {
+                e.write_timestamp(&self.query, 1);
+            }
             e.resolve_query_set(&self.query, 0..2, &self.resolve, 0);
             e.copy_buffer_to_buffer(&self.resolve, 0, &self.cpu, 0, 16)
         }

@@ -1,14 +1,16 @@
 //! Tide renderer. Window surface, GPU scene, HDR, GUI and timing are independent of match rules.
+mod memory;
 mod pipelines;
 mod resources;
 mod scene;
 mod timing;
+mod visibility;
 use anyhow::{Context, Result, ensure};
 use egui_wgpu::ScreenDescriptor;
 use pipelines::*;
 use resources::*;
 pub use scene::{Draw, PointLight, Scene};
-use scene::{Frame, LightGrid, Lists, MAX_OBJECTS, MAX_TRANSFORMS, Mesh, Object};
+use scene::{Frame, LightGrid, Lists, MAX_OBJECTS, MAX_TRANSFORMS, Mesh, Object, Pass};
 use serde::{Deserialize, Serialize};
 use std::{mem::size_of, path::Path, sync::Arc};
 use tide_assets::Model;
@@ -53,6 +55,8 @@ pub struct Settings {
     pub ao: bool,
     pub reflections: bool,
     pub bloom: bool,
+    pub gpu_culling: bool,
+    pub cache_shadows: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -70,6 +74,8 @@ impl Settings {
             ao: n >= 2,
             reflections: n >= 3,
             bloom: n >= 3,
+            gpu_culling: true,
+            cache_shadows: n <= 2,
         }
     }
     fn flags(&self) -> u32 {
@@ -84,7 +90,11 @@ pub struct Stats {
     pub calls: u32,
     pub gpu_ms: Option<f32>,
     pub culled: u32,
+    pub cells: [u32; 3],
+    pub cached_cascades: u8,
     pub mesh_bytes: u64,
+    pub local_bytes: Option<u64>,
+    pub allocated_bytes: Option<u64>,
 }
 pub struct Graphics {
     pub window: Arc<Window>,
@@ -111,6 +121,9 @@ pub struct Graphics {
     meshes: Vec<Mesh>,
     lists: Lists,
     timer: Option<Timer>,
+    culling: Option<visibility::Culling>,
+    memory: memory::Memory,
+    last_memory_poll: Option<std::time::Instant>,
 }
 fn present_mode(vsync: bool) -> PresentMode {
     if vsync {
@@ -142,7 +155,10 @@ impl Graphics {
         tracing::info!(adapter=%name,"GPU selected");
         let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
             label: Some("Tide"),
-            required_features: adapter.features() & Features::TIMESTAMP_QUERY,
+            required_features: adapter.features()
+                & (Features::TIMESTAMP_QUERY
+                    | Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+                    | Features::MULTI_DRAW_INDIRECT_COUNT),
             memory_hints: MemoryHints::Performance,
             ..Default::default()
         }))?;
@@ -212,6 +228,7 @@ impl Graphics {
         );
         let overlay = egui_wgpu::Renderer::new(&device, config.format, Default::default());
         let timer = Timer::new(&device, &queue);
+        let culling = visibility::Culling::new(&device);
         Ok(Self {
             window,
             adapter: name,
@@ -237,6 +254,9 @@ impl Graphics {
             meshes: vec![],
             lists: Default::default(),
             timer,
+            culling,
+            memory: memory::Memory::new(&info),
+            last_memory_poll: None,
         })
     }
     pub fn event(&mut self, ev: &WindowEvent) -> bool {
@@ -245,6 +265,11 @@ impl Graphics {
     pub fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
             return;
+        }
+        for mesh in &mut self.meshes {
+            if let Some(g) = mesh.visibility.as_mut() {
+                g.group = None;
+            }
         }
         self.config.width = width;
         self.config.height = height;
@@ -260,6 +285,7 @@ impl Graphics {
     }
     pub fn replace(&mut self, id: usize, m: Model) {
         if let Some(old) = self.meshes.get_mut(id) {
+            self.shadow.invalidate(id);
             let new = Mesh::new(&self.device, m);
             self.stats.mesh_bytes = self.stats.mesh_bytes - old.bytes + new.bytes;
             *old = new;
@@ -341,27 +367,105 @@ impl Graphics {
         let _ = d.poll(PollType::Poll);
         if let Some(timer) = &mut self.timer {
             timer.poll();
-            self.stats.gpu_ms = timer.last;
+            self.stats.gpu_ms = timer.last.take();
+            timer.begin(&mut e);
+        }
+        if self
+            .last_memory_poll
+            .is_none_or(|t| t.elapsed().as_secs_f32() >= 1.)
+        {
+            self.stats.local_bytes = self.memory.used();
+            self.stats.allocated_bytes = d
+                .generate_allocator_report()
+                .map(|r| r.total_allocated_bytes);
+            self.last_memory_poll = Some(std::time::Instant::now());
+        }
+        if let Some(c) = &mut self.culling {
+            c.poll();
+            self.stats.cells = c.last;
         }
         let mut calls = 0;
-        for layer in 0..2 {
-            let mut pass = e.begin_render_pass(&RenderPassDescriptor {
-                label: Some("Sun shadow"),
-                color_attachments: &[],
-                depth_stencil_attachment: Some(depth_attachment(&self.shadow.slices[layer])),
-                timestamp_writes: if layer == 0 {
-                    self.timer.as_ref().and_then(|t| t.writes(true))
+        let level = self.lists.environment(&self.meshes);
+        let mut timestamps = self.timer.as_ref().and_then(|t| t.writes(true));
+        self.stats.cached_cascades = 0;
+        let mut sun_pass =
+            |encoder: &mut CommandEncoder, layer: usize, view: &TextureView, kind: Pass| {
+                let mut depth = depth_attachment(view);
+                if kind == Pass::DynamicShadow {
+                    depth.depth_ops.as_mut().unwrap().load = LoadOp::Load;
+                }
+                let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                    label: Some("Sun shadow"),
+                    color_attachments: &[],
+                    depth_stencil_attachment: Some(depth),
+                    timestamp_writes: timestamps.take(),
+                    occlusion_query_set: None,
+                });
+                pass.set_pipeline(&self.pipelines.shadows[layer]);
+                pass.set_bind_group(0, &self.global, &[]);
+                self.lists.draw(&self.meshes, &mut pass, kind)
+            };
+        let shadow_kind = if self.settings.cache_shadows
+            && let Some(id) = level
+        {
+            let cache = self.shadow.cache(d);
+            for (layer, matrix) in [f.near_light, f.far_light].into_iter().enumerate() {
+                let key = Some((id, matrix));
+                if cache.keys[layer] != key {
+                    calls += sun_pass(
+                        &mut e,
+                        layer,
+                        &cache.depth.slices[layer],
+                        Pass::StaticShadow,
+                    );
+                    cache.keys[layer] = key;
                 } else {
-                    None
+                    self.stats.cached_cascades += 1;
+                }
+            }
+            let src = &self.shadow.cache.as_ref().unwrap().depth.tex;
+            let dst = &self.shadow.output.tex;
+            e.copy_texture_to_texture(src.as_image_copy(), dst.as_image_copy(), dst.size());
+            Pass::DynamicShadow
+        } else {
+            if !self.settings.cache_shadows {
+                self.shadow.cache = None;
+            }
+            Pass::Shadow
+        };
+        for (layer, slice) in self.shadow.output.slices.iter().enumerate() {
+            calls += sun_pass(&mut e, layer, slice, shadow_kind);
+        }
+        let mut indirect = false;
+        if self.settings.gpu_culling
+            && let Some(c) = &self.culling
+            && let Some(id) = level
+            && self.meshes[id].visibility.is_some()
+        {
+            c.encode(
+                d,
+                &mut e,
+                &mut self.meshes[id],
+                visibility::Task {
+                    frame: &self.frame,
+                    transforms: &self.global,
+                    depth: &self.targets.depth,
+                    prepass: &self.pipelines.prepass,
+                    width: cfg.width,
+                    height: cfg.height,
                 },
-                occlusion_query_set: None,
-            });
-            pass.set_pipeline(&self.pipelines.shadows[layer]);
-            pass.set_bind_group(0, &self.global, &[]);
-            calls += self.lists.draw(&self.meshes, &mut pass, true, false);
+            );
+            indirect = true;
+            calls += 1;
+        } else {
+            self.stats.cells = [0; 3];
         }
         {
             let tgt = &self.targets;
+            let mut depth = depth_attachment(&tgt.depth);
+            if indirect {
+                depth.depth_ops.as_mut().unwrap().load = LoadOp::Load;
+            }
             let mut pass = e.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Clustered forward"),
                 color_attachments: &[
@@ -376,16 +480,18 @@ impl Graphics {
                     )),
                     Some(attachment(&tgt.aux, Color::BLACK)),
                 ],
-                depth_stencil_attachment: Some(depth_attachment(&tgt.depth)),
+                depth_stencil_attachment: Some(depth),
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
             pass.set_bind_group(0, &self.global, &[]);
             pass.set_bind_group(1, &self.maps, &[]);
             pass.set_pipeline(&self.pipelines.solid);
-            calls += self.lists.draw(&self.meshes, &mut pass, false, false);
+            calls += self
+                .lists
+                .draw(&self.meshes, &mut pass, Pass::Opaque { indirect });
             pass.set_pipeline(&self.pipelines.alpha);
-            calls += self.lists.draw(&self.meshes, &mut pass, false, true);
+            calls += self.lists.draw(&self.meshes, &mut pass, Pass::Transparent);
         }
         {
             let mut pass = e.begin_render_pass(&RenderPassDescriptor {
@@ -433,6 +539,9 @@ impl Graphics {
             None
         };
         q.submit(extra.into_iter().chain([e.finish()]));
+        if indirect && let Some(c) = &mut self.culling {
+            c.schedule()
+        }
         if let Some(t) = &mut self.timer {
             t.schedule()
         }

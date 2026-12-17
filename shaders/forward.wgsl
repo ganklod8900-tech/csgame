@@ -59,6 +59,14 @@ fn skin(v: Input) -> mat4x4<f32>{
 @vertex fn shadow_far(v: Input) -> @builtin(position) vec4<f32>{
     return frame.far_light * (skin(v)*vec4(v.p,1.0));
 }
+// An affine remap in homogeneous space preserves depth across clipped triangles.
+fn camera_clip(clip:vec4<f32>,first:bool)->vec4<f32>{
+    let z=select(clip.w*0.07+clip.z*0.93,clip.z*0.06,first);
+    return vec4(clip.xy,z,clip.w);
+}
+@vertex fn prepass(v:Input)->@builtin(position) vec4<f32>{
+    return camera_clip(frame.vp*(skin(v)*vec4(v.p,1.)),false);
+}
 @vertex fn vertex(v: Input) -> Varying {
     let m = skin(v);
     let o = objects[v.instance];
@@ -70,11 +78,7 @@ fn skin(v: Input) -> mat4x4<f32>{
     out.pbr = v.pbr;
     out.base = v.base*o.tint;
     out.flags = o.info.yz;
-    out.clip = frame.vp*w;
-    // Reserve the nearest 6% of depth for the viewmodel without altering its FOV.
-    if out.clip.z > 0.0 {
-        out.clip.z = select(out.clip.w*0.07+out.clip.z*0.93,out.clip.z*0.06,o.info.y==1u);
-    }
+    out.clip = camera_clip(frame.vp*w,o.info.y==1u);
     return out;
 }
 struct Targets { @location(0) hdr: vec4<f32>, @location(1) aux: vec4<f32> };
@@ -135,7 +139,12 @@ fn brdf(base:vec3<f32>, n:vec3<f32>, v:vec3<f32>, l:vec3<f32>, metal:f32, rough:
     let inv=inverseSqrt(max(1e-12,max(dot(T,T),dot(B,B))));
     let xy=(bump.rg*2.0-1.0)*select(0.75,0.0,frame.options.x<0.5);
     n=normalize(n+(T*xy.x+B*xy.y)*inv);
-    let baked=textureSample(lightmap,tri,clamp(i.w.xz*vec2(1.0,-1.0)/72.0+vec2(0.5),vec2(.001),vec2(.999))).rgb;
+    // A clamped border has zero derivatives. Avoid singular anisotropic footprints
+    // across the distant backdrop and sample the bake only on the playable apron.
+    var baked=vec3(1.);
+    if max(abs(i.w.x),abs(i.w.z))<35.9 {
+        baked=textureSampleLevel(lightmap,tri,i.w.xz*vec2(1.,-1.)/72.+vec2(.5),0.).rgb;
+    }
     let first=i.flags.x==1u;
     let ndv=max(dot(v,n),0.0);
     let sky=textureSampleLevel(probe,tri,n,5.0).rgb;

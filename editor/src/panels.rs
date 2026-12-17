@@ -59,7 +59,11 @@ impl Studio {
                     {
                         self.action = Some(Action::Save);
                     }
-                    if ui.button("Отмена").on_hover_text("Отменить    Ctrl+Z").clicked() {
+                    if ui
+                        .button("Отмена")
+                        .on_hover_text("Отменить    Ctrl+Z")
+                        .clicked()
+                    {
                         self.action = Some(Action::Undo(false))
                     }
                     if ui

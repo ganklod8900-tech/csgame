@@ -202,13 +202,12 @@ impl Textures {
         })
     }
 }
-pub struct Shadows {
+pub struct DepthArray {
+    pub tex: Texture,
     pub slices: [TextureView; 2],
-    pub view: TextureView,
-    pub size: u32,
 }
-impl Shadows {
-    pub fn new(device: &Device, size: u32) -> Self {
+impl DepthArray {
+    fn new(device: &Device, size: u32, usage: TextureUsages) -> Self {
         let tex = texture(
             device,
             "Sun cascades",
@@ -217,7 +216,7 @@ impl Shadows {
             2,
             1,
             TextureFormat::Depth32Float,
-            TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+            TextureUsages::RENDER_ATTACHMENT | usage,
         );
         let slices = std::array::from_fn(|i| {
             tex.create_view(&TextureViewDescriptor {
@@ -227,10 +226,47 @@ impl Shadows {
                 ..Default::default()
             })
         });
-        Self {
-            slices,
-            view: tex.create_view(&Default::default()),
+        Self { tex, slices }
+    }
+}
+pub struct ShadowCache {
+    pub depth: DepthArray,
+    pub keys: [Option<(usize, glam::Mat4)>; 2],
+}
+pub struct Shadows {
+    pub output: DepthArray,
+    pub cache: Option<ShadowCache>,
+    pub view: TextureView,
+    pub size: u32,
+}
+impl Shadows {
+    pub fn new(device: &Device, size: u32) -> Self {
+        let output = DepthArray::new(
+            device,
             size,
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        );
+        let view = output.tex.create_view(&Default::default());
+        Self {
+            output,
+            cache: None,
+            view,
+            size,
+        }
+    }
+    pub fn cache(&mut self, device: &Device) -> &mut ShadowCache {
+        self.cache.get_or_insert_with(|| ShadowCache {
+            depth: DepthArray::new(device, self.size, TextureUsages::COPY_SRC),
+            keys: [None; 2],
+        })
+    }
+    pub fn invalidate(&mut self, id: usize) {
+        if let Some(cache) = &mut self.cache {
+            for k in &mut cache.keys {
+                if k.is_some_and(|(mesh, _)| mesh == id) {
+                    *k = None;
+                }
+            }
         }
     }
 }

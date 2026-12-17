@@ -11,43 +11,64 @@ pub struct Report {
     pub gpu_ms: Option<f32>,
     pub ram_mib: Option<u64>,
 }
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Sample {
+    pub frame: f32,
+    pub cpu: f32,
+    pub gpu: Option<f32>,
+}
+pub const WINDOW: usize = 2400;
 #[derive(Default)]
 pub struct Profiler {
-    samples: Vec<f32>,
+    samples: Vec<Sample>,
     cursor: usize,
     work: Vec<f32>,
     pub report: Report,
     seconds: f32,
-    cpu: f32,
-    updates: u32,
 }
 impl Profiler {
     pub fn record(&mut self, dt: f32, cpu_ms: f32, gpu_ms: Option<f32>) {
         if !dt.is_finite() || dt <= 0. {
             return;
         }
-        if self.samples.len() < 2400 {
-            self.samples.push(dt * 1000.)
+        let sample = Sample {
+            frame: dt * 1000.,
+            cpu: cpu_ms.max(0.),
+            gpu: gpu_ms.filter(|ms| ms.is_finite() && *ms >= 0.),
+        };
+        if self.samples.len() < WINDOW {
+            self.samples.push(sample);
         } else {
-            self.samples[self.cursor] = dt * 1000.;
-            self.cursor = (self.cursor + 1) % 2400
+            self.samples[self.cursor] = sample;
+            self.cursor = (self.cursor + 1) % WINDOW;
         }
         self.seconds += dt;
-        self.cpu += cpu_ms;
-        self.updates += 1;
         if self.seconds >= 0.4 || self.samples.len() == 1 {
             self.report = self.summary();
-            self.report.fps = self.updates as f32 / self.seconds;
-            self.report.cpu_ms = self.cpu / self.updates as f32;
-            self.report.gpu_ms = gpu_ms;
+            // The HUD responds quickly when workload changes. Tail metrics and the
+            // benchmark export use the complete window.
+            let last = self.samples().rev().take(90);
+            let (count, sum) = last.fold((0, 0.), |(n, total), s| (n + 1, total + s.frame));
+            self.report.fps = 1000. * count as f32 / sum;
             self.report.ram_mib = resident();
             self.seconds = 0.;
-            self.cpu = 0.;
-            self.updates = 0;
         }
     }
+    pub fn samples(&self) -> impl DoubleEndedIterator<Item = Sample> + '_ {
+        self.samples[self.cursor..]
+            .iter()
+            .chain(&self.samples[..self.cursor])
+            .copied()
+    }
     pub fn summary(&mut self) -> Report {
-        self.work.clone_from(&self.samples);
+        self.work.clear();
+        self.work.extend(self.samples.iter().map(|s| s.frame));
+        let cpu = self.samples.iter().map(|s| s.cpu).sum::<f32>();
+        let (count, total) = self
+            .samples
+            .iter()
+            .filter_map(|s| s.gpu)
+            .fold((0, 0.), |(n, a), v| (n + 1, a + v));
         self.work.sort_unstable_by(|a, b| b.total_cmp(a));
         let n = self.work.len();
         if n == 0 {
@@ -57,6 +78,8 @@ impl Profiler {
         let tail = |size: usize| (n >= size).then(|| 1000. / mean(n.div_ceil(size)));
         Report {
             frames: n,
+            cpu_ms: cpu / n as f32,
+            gpu_ms: (count > 0).then(|| total / count as f32),
             fps: 1000. / mean(n),
             mean_ms: mean(n),
             low_1: tail(100),
@@ -109,6 +132,19 @@ fn resident() -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ordered_and_optional_samples() {
+        let mut p = Profiler::default();
+        for i in 0..WINDOW + 1 {
+            p.record(0.01, i as f32, (i == 0).then_some(19.));
+        }
+        assert_eq!(p.samples().next().unwrap().cpu, 1.);
+        assert_eq!(p.samples().next_back().unwrap().cpu, WINDOW as f32);
+        assert_eq!(p.summary().gpu_ms, None);
+        p.record(0.01, 0., Some(8.));
+        p.record(0.01, 2., Some(10.));
+        assert_eq!(p.summary().gpu_ms, Some(9.));
+    }
     #[test]
     fn slow_tail() {
         let mut p = Profiler::default();

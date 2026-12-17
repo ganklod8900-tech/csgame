@@ -9,6 +9,7 @@ pub struct Pipelines {
     pub maps: BindGroupLayout,
     pub post: BindGroupLayout,
     pub solid: RenderPipeline,
+    pub prepass: RenderPipeline,
     pub alpha: RenderPipeline,
     pub shadows: [RenderPipeline; 2],
     pub resolve: RenderPipeline,
@@ -89,7 +90,7 @@ impl Pipelines {
  buffers:&[VertexBufferLayout{array_stride:std::mem::size_of::<Vertex>() as u64,step_mode:VertexStepMode::Vertex,
  attributes:&vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2,3=>Float32x4,4=>Float32x4,5=>Uint16x4,6=>Float32x4]}]},
  fragment:(!shadow).then_some(FragmentState{module:&forward,entry_point:Some("fragment"),compilation_options:Default::default(),targets:&targets}),
- primitive:PrimitiveState{cull_mode:None,..Default::default()},depth_stencil:Some(DepthStencilState{format:DEPTH,depth_write_enabled:!alpha,depth_compare:CompareFunction::LessEqual,stencil:Default::default(),bias:if shadow{DepthBiasState{constant:2,slope_scale:1.85,clamp:0.}}else{Default::default()}}),
+ primitive:PrimitiveState{cull_mode:None,..Default::default()},depth_stencil:Some(DepthStencilState{format:DEPTH,depth_write_enabled:!alpha,depth_compare:CompareFunction::LessEqual,stencil:Default::default(),bias:if shadow&&entry!="prepass"{DepthBiasState{constant:2,slope_scale:1.85,clamp:0.}}else{Default::default()}}),
  multisample:Default::default(),multiview:None,cache:None})
         };
         let solid = create("vertex", false);
@@ -121,6 +122,7 @@ impl Pipelines {
             maps,
             post,
             solid,
+            prepass: create("prepass", false),
             alpha,
             shadows,
             resolve,

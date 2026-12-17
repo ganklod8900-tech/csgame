@@ -3,6 +3,7 @@ use breakwater::{content, fx, sound};
 mod console;
 mod front;
 mod reload;
+mod tour;
 use front::{Choice, Front, Tab};
 mod match_ui;
 use bw_bots::Difficulty;
@@ -78,6 +79,12 @@ struct Args {
     frames: u32,
     size: (u32, u32),
     script: bool,
+    clean: bool,
+    tour: Option<u32>,
+    warmup: u32,
+    culling: Option<bool>,
+    shadow_cache: Option<bool>,
+    benchmark: Option<PathBuf>,
     range: bool,
     tab: Tab,
     address: Option<std::net::SocketAddr>,
@@ -94,6 +101,7 @@ impl Args {
         let mut args = std::env::args().skip(1);
         let mut out = Self {
             size: (1280, 720),
+            warmup: 2,
             ..Default::default()
         };
         while let Some(arg) = args.next() {
@@ -115,6 +123,18 @@ impl Args {
                 }
                 "--test-play" => out.script = true,
                 "--settings" => out.settings = true,
+                "--tour" => {
+                    out.tour = Some(val()?.parse()?);
+                    out.clean = true;
+                    out.range = true;
+                }
+                "--warmup" => out.warmup = val()?.parse()?,
+                "--clean" => out.clean = true,
+                "--no-cull" => out.culling = Some(false),
+                "--no-shadow-cache" => out.shadow_cache = Some(false),
+                "--shadow-cache" => out.shadow_cache = Some(true),
+                "--gpu-cull" => out.culling = Some(true),
+                "--benchmark" => out.benchmark = Some(val()?.into()),
                 "--range" => out.range = true,
                 "--inventory" => out.tab = Tab::Collection,
                 "--servers" => out.tab = Tab::Servers,
@@ -138,6 +158,24 @@ impl Args {
                 }
                 _ => anyhow::bail!("Unrecognized argument {arg}"),
             }
+        }
+        if out.tour.is_some() {
+            anyhow::ensure!(
+                !out.bots
+                    && out.address.is_none()
+                    && out.replay.is_none()
+                    && !out.script
+                    && !out.settings
+                    && !out.shop,
+                "Camera tour requires a standalone map"
+            );
+        }
+        if out.benchmark.is_some() {
+            if out.frames == 0 {
+                out.frames = out.warmup.saturating_add(1440);
+            }
+            anyhow::ensure!(out.frames > out.warmup, "No frames after warmup");
+            out.range = true;
         }
         if out.capture.is_some() && out.frames == 0 {
             out.frames = 8;
@@ -222,6 +260,12 @@ impl Game {
             .unwrap_or_default();
         if let Some(p) = args.preset {
             prefs.graphics = Settings::preset(p)
+        }
+        if let Some(enable) = args.culling {
+            prefs.graphics.gpu_culling = enable;
+        }
+        if let Some(enable) = args.shadow_cache {
+            prefs.graphics.cache_shadows = enable;
         }
         let window = Arc::new(
             ev.create_window(
@@ -408,7 +452,11 @@ impl Game {
         let start = Instant::now();
         let real = start.duration_since(self.now).as_secs_f32().max(0.000001);
         self.now = start;
-        let dt = if args.script { 1. / 60. } else { real.min(0.1) };
+        let dt = if args.script || args.tour.is_some() {
+            1. / 60.
+        } else {
+            real.min(0.1)
+        };
         self.elapsed += dt;
         self.log.timer = (self.log.timer - dt).max(0.);
         if self.live.is_none() && self.replay.is_none() {
@@ -611,7 +659,7 @@ impl Game {
             };
             let live = self.live.as_ref().unwrap();
             live.send(cmd, matches!(self.page, Page::Pause | Page::Settings));
-        } else if self.replay.is_none() && playing {
+        } else if self.replay.is_none() && playing && args.tour.is_none() {
             for _ in 0..self.clock.advance(dt as f64) {
                 let mut cmd = self.read_command();
                 if args.script {
@@ -663,7 +711,10 @@ impl Game {
             player.body.crouched = true
         }
         let p = &player;
-        let camera = self.hands.camera(p, self.prefs.fov, dt);
+        let camera = match args.tour {
+            Some(first) => tour::sample(first.wrapping_add(self.frame)),
+            None => self.hands.camera(p, self.prefs.fov, dt),
+        };
         if let Some(sound) = &mut self.sound {
             sound.ears(camera, self.prefs.audio);
             let status = self
@@ -707,11 +758,11 @@ impl Game {
         } else {
             self.assets
                 .world(&mut scene, &self.level, &self.range.objects);
-            if self.live.is_none() {
+            if self.live.is_none() && args.tour.is_none() {
                 content::targets(&mut scene, &self.assets, &self.level, &self.range.targets)
             }
         }
-        if p.alive() {
+        if p.alive() && args.tour.is_none() {
             self.hands.weapon(
                 &mut scene,
                 p,
@@ -738,6 +789,9 @@ impl Game {
         let done = self.g.draw(
             &mut scene,
             |ctx| {
+                if args.clean {
+                    return;
+                }
                 ui::hud(
                     ctx,
                     p,
@@ -832,7 +886,7 @@ impl Game {
         let cpu = start.elapsed().as_secs_f32() * 1000.;
         if done {
             self.frame += 1;
-            if self.frame > 2 {
+            if self.frame > args.warmup {
                 self.profiler.record(real, cpu, self.g.stats.gpu_ms)
             }
         }
@@ -850,7 +904,23 @@ impl Game {
                     "training"
                 );
             }
-            tracing::info!(feet=?p.body.feet,ammo=p.kit.gun().ammo,frames=self.frame,calls=stats.calls,profile=?self.profiler.summary(),"run complete");
+            let profile = self.profiler.summary();
+            tracing::info!(feet=?p.body.feet,ammo=p.kit.gun().ammo,frames=self.frame,calls=stats.calls,cells=?stats.cells,?profile,"run complete");
+            if let Some(path) = &args.benchmark {
+                let size = self.g.window.inner_size();
+                let result = serde_json::json!({
+                    "adapter":self.g.adapter, "os":std::env::consts::OS,
+                    "size":[size.width,size.height],"settings":self.g.settings,
+                    "cells":stats.cells,"cached_cascades":stats.cached_cascades,"draw_calls":stats.calls,
+                    "mesh_bytes":stats.mesh_bytes,"report":profile,
+                    "vram_bytes":stats.local_bytes,"wgpu_bytes":stats.allocated_bytes,
+                    "samples_ms":self.profiler.samples().collect::<Vec<_>>(),
+                    "clean":args.clean,"fixed_step":args.script || args.tour.is_some(),
+                    "tour_start":args.tour,"warmup_frames":args.warmup,
+                    "processors":std::thread::available_parallelism().ok().map(|n|n.get()),
+                });
+                std::fs::write(path, serde_json::to_vec_pretty(&result)?)?;
+            }
             if args.script && self.frame >= 8 {
                 anyhow::ensure!(self.range.kills >= 1, "scripted hit missing");
             }
