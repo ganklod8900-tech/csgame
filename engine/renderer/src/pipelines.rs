@@ -1,0 +1,186 @@
+use super::resources::*;
+use tide_assets::Vertex;
+use wgpu::*;
+pub const HDR: TextureFormat = TextureFormat::Rgba16Float;
+pub const AUX: TextureFormat = TextureFormat::Rgba8Unorm;
+pub const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+pub struct Pipelines {
+    pub global: BindGroupLayout,
+    pub maps: BindGroupLayout,
+    pub post: BindGroupLayout,
+    pub solid: RenderPipeline,
+    pub alpha: RenderPipeline,
+    pub shadows: [RenderPipeline; 2],
+    pub resolve: RenderPipeline,
+}
+fn pipeline_layout(device: &Device, layouts: &[&BindGroupLayout]) -> PipelineLayout {
+    device.create_pipeline_layout(&PipelineLayoutDescriptor {
+        label: Some("Tide"),
+        bind_group_layouts: layouts,
+        push_constant_ranges: &[],
+    })
+}
+impl Pipelines {
+    pub fn new(d: &Device, output: TextureFormat) -> Self {
+        use ShaderStages as St;
+        use TextureViewDimension::*;
+        let f = St::FRAGMENT;
+        let sampler = BindingType::Sampler(SamplerBindingType::Filtering);
+        let global = layout(
+            d,
+            "Transforms and cluster grid",
+            &[
+                (St::VERTEX_FRAGMENT, buf(true)),
+                (St::VERTEX, buf(false)),
+                (St::VERTEX, buf(false)),
+                (f, buf(false)),
+            ],
+        );
+        let maps = layout(
+            d,
+            "PBR atlas",
+            &[
+                (f, tex(D2Array, false)),
+                (f, tex(D2Array, false)),
+                (f, tex(D2, false)),
+                (f, tex(Cube, false)),
+                (f, tex(D2Array, true)),
+                (f, sampler),
+                (f, BindingType::Sampler(SamplerBindingType::Comparison)),
+            ],
+        );
+        let post = layout(
+            d,
+            "HDR inputs",
+            &[
+                (f, buf(true)),
+                (f, tex(D2, false)),
+                (f, tex(D2, false)),
+                (f, tex(D2, true)),
+                (f, sampler),
+            ],
+        );
+        let forward = d.create_shader_module(include_wgsl!("../../../shaders/forward.wgsl"));
+        let resolve_shader = d.create_shader_module(include_wgsl!("../../../shaders/resolve.wgsl"));
+        let shadow_layout = pipeline_layout(d, &[&global]);
+        let draw_layout = pipeline_layout(d, &[&global, &maps]);
+        let post_layout = pipeline_layout(d, &[&post]);
+        let create = |entry: &str, alpha: bool| {
+            let shadow = entry != "vertex";
+            let targets = [
+                Some(ColorTargetState {
+                    format: HDR,
+                    blend: alpha.then_some(BlendState::ALPHA_BLENDING),
+                    write_mask: ColorWrites::ALL,
+                }),
+                Some(ColorTargetState {
+                    format: AUX,
+                    blend: None,
+                    write_mask: if alpha {
+                        ColorWrites::empty()
+                    } else {
+                        ColorWrites::ALL
+                    },
+                }),
+            ];
+            d.create_render_pipeline(&RenderPipelineDescriptor{
+ label:Some(entry),layout:Some(if shadow{&shadow_layout}else{&draw_layout}),vertex:VertexState{
+ module:&forward,entry_point:Some(entry),compilation_options:Default::default(),
+ buffers:&[VertexBufferLayout{array_stride:std::mem::size_of::<Vertex>() as u64,step_mode:VertexStepMode::Vertex,
+ attributes:&vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2,3=>Float32x4,4=>Float32x4,5=>Uint16x4,6=>Float32x4]}]},
+ fragment:(!shadow).then_some(FragmentState{module:&forward,entry_point:Some("fragment"),compilation_options:Default::default(),targets:&targets}),
+ primitive:PrimitiveState{cull_mode:None,..Default::default()},depth_stencil:Some(DepthStencilState{format:DEPTH,depth_write_enabled:!alpha,depth_compare:CompareFunction::LessEqual,stencil:Default::default(),bias:if shadow{DepthBiasState{constant:2,slope_scale:1.85,clamp:0.}}else{Default::default()}}),
+ multisample:Default::default(),multiview:None,cache:None})
+        };
+        let solid = create("vertex", false);
+        let alpha = create("vertex", true);
+        let shadows = [create("shadow_near", false), create("shadow_far", false)];
+        let resolve = d.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("Tone mapping"),
+            layout: Some(&post_layout),
+            vertex: VertexState {
+                module: &resolve_shader,
+                entry_point: Some("vertex"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(FragmentState {
+                module: &resolve_shader,
+                entry_point: Some("fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(output.into())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
+        Self {
+            global,
+            maps,
+            post,
+            solid,
+            alpha,
+            shadows,
+            resolve,
+        }
+    }
+}
+pub struct Targets {
+    pub hdr: TextureView,
+    pub aux: TextureView,
+    pub depth: TextureView,
+    pub group: BindGroup,
+}
+impl Targets {
+    pub fn new(device: &Device, pipelines: &Pipelines, w: u32, h: u32, uniform: &Buffer) -> Self {
+        let hdr = color(device, "Radiance", w, h, HDR);
+        let aux = color(device, "Normal and roughness", w, h, AUX);
+        let depth = color(device, "Main depth", w, h, DEPTH);
+        let sampler = device.create_sampler(&SamplerDescriptor {
+            mag_filter: FilterMode::Linear,
+            min_filter: FilterMode::Linear,
+            ..Default::default()
+        });
+        use BindingResource as R;
+        let group = group(
+            device,
+            &pipelines.post,
+            &[
+                uniform.as_entire_binding(),
+                R::TextureView(&hdr),
+                R::TextureView(&aux),
+                R::TextureView(&depth),
+                R::Sampler(&sampler),
+            ],
+        );
+        Self {
+            hdr,
+            aux,
+            depth,
+            group,
+        }
+    }
+}
+pub fn materials(
+    device: &Device,
+    pipelines: &Pipelines,
+    textures: &Textures,
+    shadow: &Shadows,
+) -> BindGroup {
+    use BindingResource as R;
+    group(
+        device,
+        &pipelines.maps,
+        &[
+            R::TextureView(&textures.albedo),
+            R::TextureView(&textures.detail),
+            R::TextureView(&textures.baked),
+            R::TextureView(&textures.ibl),
+            R::TextureView(&shadow.view),
+            R::Sampler(&textures.sampler),
+            R::Sampler(&textures.pcf),
+        ],
+    )
+}

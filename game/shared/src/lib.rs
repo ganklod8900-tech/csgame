@@ -1,0 +1,470 @@
+//! Game state independent of rendering, audio, transport and wall clock.
+use anyhow::{Result, ensure};
+use bw_movement::{Body, Motion};
+use bw_weapons::{Catalog, Fire, Hitboxes, Kind, Kit, Target, Trigger, Zone};
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use tide_core::Look;
+use tide_physics::{Map, Surface, World};
+
+pub struct Level {
+    pub world: World,
+    pub catalog: Catalog,
+    pub boxes: Hitboxes,
+}
+impl Level {
+    pub fn load(root: &Path) -> Result<Self> {
+        let map = Map::load(root.join("maps/caldera.json"))?;
+        ensure!(
+            map.sites.len() == 2
+                && (0..2).all(|side| map.spawns.iter().filter(|s| s.side == side).count() >= 5),
+            "Caldera requires two sites and five spawns per team"
+        );
+        ensure!(map.props.len() <= 32, "Prop mask overflow");
+        Ok(Self {
+            world: World::new(map),
+            catalog: Catalog::load(root)?,
+            boxes: Hitboxes::load(root)?,
+        })
+    }
+    pub fn spawn(&self, side: u8, order: usize) -> (Body, Look) {
+        let sp = self
+            .world
+            .map
+            .spawns
+            .iter()
+            .filter(|s| s.side == side)
+            .nth(order % 5)
+            .unwrap();
+        (
+            Body::at(sp.center),
+            Look {
+                yaw: sp.yaw,
+                pitch: 0.,
+            },
+        )
+    }
+}
+#[derive(Default, Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Command {
+    pub seq: u32,
+    pub look: Look,
+    pub motion: Motion,
+    pub trigger: Trigger,
+    pub interact: bool,
+}
+impl Command {
+    pub fn valid(self) -> bool {
+        self.look.valid() && self.motion.valid() && self.trigger.select <= 4
+    }
+    pub fn idle(look: Look) -> Self {
+        Self {
+            look,
+            ..Self::default()
+        }
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Player {
+    pub id: u8,
+    pub side: u8,
+    pub name: String,
+    pub bot: bool,
+    pub body: Body,
+    pub look: Look,
+    pub kit: Kit,
+    pub hp: u8,
+    pub armor: u8,
+    pub credits: u16,
+    pub kills: u16,
+    pub deaths: u16,
+    pub points: u16,
+    pub dead_time: f32,
+    pub footstep: f32,
+    pub hurt: f32,
+    pub tool: bool,
+}
+impl Player {
+    pub fn new(level: &Level, id: u8, side: u8, training: bool) -> Self {
+        let (body, look) = level.spawn(side, id as usize % 5);
+        Self {
+            id,
+            side,
+            name: format!("Operator {id}"),
+            bot: false,
+            body,
+            look,
+            kit: Kit::new(&level.catalog, training),
+            hp: 100,
+            armor: if training { 100 } else { 0 },
+            credits: if training { 16000 } else { 900 },
+            kills: 0,
+            deaths: 0,
+            points: 0,
+            dead_time: 0.,
+            footstep: 0.,
+            hurt: 0.,
+            tool: false,
+        }
+    }
+    pub fn alive(&self) -> bool {
+        self.hp != 0
+    }
+    pub fn target(&self) -> Target {
+        Target {
+            id: self.id,
+            feet: self.body.feet,
+            crouch: self.body.crouched,
+        }
+    }
+    pub fn simulate(&mut self, l: &Level, input: Command, dt: f32, seed: u32) -> Option<Fire> {
+        if !self.alive() || !input.valid() {
+            return None;
+        }
+        self.look = input.look;
+        self.hurt = (self.hurt - dt).max(0.);
+        self.body.advance(
+            &l.world,
+            input.motion,
+            self.look,
+            self.kit.speed(&l.catalog),
+            dt,
+        );
+        let speed = self.body.velocity.with_y(0.).length();
+        if self.body.grounded && !input.motion.walk && !self.body.crouched && speed > 1.45 {
+            self.footstep += speed * dt
+        }
+        self.kit.step(
+            &l.catalog,
+            input.trigger,
+            self.look,
+            speed,
+            !self.body.grounded,
+            self.body.crouched,
+            dt,
+            seed,
+        )
+    }
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub enum Event {
+    Shot {
+        source: u8,
+        kind: Kind,
+        pos: Vec3,
+        dir: Vec3,
+    },
+    Impact {
+        source: u8,
+        point: Vec3,
+        normal: Vec3,
+        surface: Surface,
+    },
+    Hit {
+        source: u8,
+        victim: u8,
+        zone: Zone,
+        damage: u16,
+        kill: bool,
+    },
+    Kill {
+        source: u8,
+        victim: u8,
+        kind: Kind,
+        head: bool,
+    },
+    Step {
+        source: u8,
+        pos: Vec3,
+        surface: Surface,
+    },
+    Reload {
+        source: u8,
+        pos: Vec3,
+    },
+    Burst {
+        pos: Vec3,
+        smoke: bool,
+    },
+    Break {
+        pos: Vec3,
+    },
+    Plant {
+        pos: Vec3,
+    },
+    Defuse {
+        pos: Vec3,
+    },
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Projectile {
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub owner: u8,
+    pub kind: Kind,
+    pub age: f32,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Cloud {
+    pub pos: Vec3,
+    pub age: f32,
+}
+impl Cloud {
+    pub fn radius(self) -> f32 {
+        3.54 * (self.age * 2.15).min(1.) * ((13. - self.age) * 0.56).clamp(0., 1.)
+    }
+    pub fn blocks(self, a: Vec3, b: Vec3) -> bool {
+        let d = b - a;
+        let t = ((self.pos - a).dot(d) / d.length_squared().max(0.001)).clamp(0., 1.);
+        (a + d * t).distance(self.pos) < self.radius() * 0.91
+    }
+}
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+pub struct Objects {
+    pub broken: u32,
+    pub flying: Vec<Projectile>,
+    pub smoke: Vec<Cloud>,
+}
+impl Objects {
+    pub fn throw(&mut self, owner: u8, fire: Fire, origin: Vec3) {
+        let d = fire.look.forward();
+        self.flying.push(Projectile {
+            pos: origin,
+            vel: d * 15.2 + Vec3::Y * 2.8,
+            kind: fire.kind,
+            age: 0.,
+            owner,
+        });
+    }
+    pub fn step(
+        &mut self,
+        w: &World,
+        dt: f32,
+        events: &mut Vec<Event>,
+        mut explosion: impl FnMut(Projectile),
+    ) {
+        self.smoke.retain_mut(|c| {
+            c.age += dt;
+            c.age < 13.
+        });
+        self.flying.retain_mut(|g| {
+            g.age += dt;
+            g.vel.y -= 13.5 * dt;
+            let delta = g.vel * dt;
+            if delta.length_squared() > 1e-10 {
+                if let Some(h) = w.ray(g.pos, delta.normalize(), delta.length() + 0.055) {
+                    g.pos = h.point + h.normal * 0.059;
+                    g.vel = (g.vel - 1.67 * h.normal * g.vel.dot(h.normal)) * 0.69;
+                } else {
+                    g.pos += delta
+                }
+            }
+            if g.age < 1.65 {
+                return true;
+            }
+            let smoke = g.kind == Kind::Smoke;
+            events.push(Event::Burst { pos: g.pos, smoke });
+            if smoke {
+                if self.smoke.len() == 8 {
+                    self.smoke.remove(0);
+                }
+                self.smoke.push(Cloud {
+                    pos: g.pos + Vec3::Y,
+                    age: 0.,
+                });
+            } else {
+                explosion(*g)
+            }
+            false
+        });
+    }
+    pub fn shoot(
+        &mut self,
+        l: &Level,
+        source: u8,
+        fire: Fire,
+        origin: Vec3,
+        targets: &[Target],
+        events: &mut Vec<Event>,
+        mut damage: impl FnMut(u8, Zone, u16),
+    ) {
+        let spec = &l.catalog[fire.kind];
+        events.push(Event::Shot {
+            source,
+            kind: fire.kind,
+            pos: origin,
+            dir: fire.look.forward(),
+        });
+        if fire.kind.grenade() {
+            self.throw(source, fire, origin);
+            return;
+        }
+        for pellet in 0..spec.pellets {
+            let dir = fire.direction(pellet);
+            let hit = bw_weapons::hit(&l.world, spec, &l.boxes, origin, dir, targets);
+            let max = hit.map_or(spec.range, |h| h.point.distance(origin));
+            let prop = l
+                .world
+                .map
+                .props
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| self.broken & (1 << i) == 0)
+                .filter_map(|(i, &p)| {
+                    let (t, _) = bw_weapons::slab(
+                        origin,
+                        dir,
+                        p + Vec3::Y * 0.46,
+                        Vec3::new(0.29, 0.46, 0.29),
+                    )?;
+                    (t < max).then_some((i, p, t))
+                })
+                .min_by(|a, b| a.2.total_cmp(&b.2));
+            if let Some((i, pos, _)) = prop {
+                self.broken |= 1 << i;
+                events.push(Event::Break { pos });
+                continue;
+            }
+            let Some(h) = hit else { continue };
+            if let Some((id, zone)) = h.subject {
+                damage(id, zone, h.damage)
+            } else {
+                events.push(Event::Impact {
+                    source,
+                    point: h.point,
+                    normal: h.normal,
+                    surface: h.surface,
+                })
+            }
+        }
+    }
+}
+pub struct Range {
+    pub player: Player,
+    pub targets: Vec<(u16, f32)>,
+    pub objects: Objects,
+    pub events: Vec<Event>,
+    pub shots: u32,
+    pub hits: u32,
+    pub kills: u32,
+}
+impl Range {
+    pub fn new(l: &Level) -> Self {
+        Self {
+            player: Player::new(l, 0, 0, true),
+            targets: vec![(100, 0.); l.world.map.targets.len()],
+            objects: Default::default(),
+            events: vec![],
+            shots: 0,
+            hits: 0,
+            kills: 0,
+        }
+    }
+    pub fn equip(&mut self, l: &Level, kind: Kind) {
+        self.player.kit.give(&l.catalog[kind]);
+        self.player.kit.switch(kind.slot() as u8);
+        self.player.kit.reload = 0.;
+        self.player.kit.draw = 0.31;
+        self.player.kit.since_fire = 10.;
+    }
+    pub fn step(&mut self, l: &Level, input: Command, dt: f32) {
+        let active: Vec<_> = self
+            .targets
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(i, (hp, timer))| {
+                if *hp == 0 {
+                    *timer -= dt;
+                    if *timer <= 0. { *hp = 100 } else { return None }
+                }
+                Some(Target {
+                    id: i as u8,
+                    feet: l.world.map.targets[i],
+                    crouch: false,
+                })
+            })
+            .collect();
+        let mut injuries = vec![];
+        let before = self.player.kit;
+        let shot = self.player.simulate(l, input, dt, input.seq);
+        if let Some(fire) = shot {
+            self.shots += 1;
+            self.objects.shoot(
+                l,
+                0,
+                fire,
+                self.player.body.eye(),
+                &active,
+                &mut self.events,
+                |id, z, d| injuries.push((id, z, d)),
+            );
+        }
+        if self.player.kit.reload > before.reload {
+            self.events.push(Event::Reload {
+                source: 0,
+                pos: self.player.body.eye(),
+            })
+        }
+        if self.player.footstep > 1.83 {
+            self.player.footstep -= 1.83;
+            self.events.push(Event::Step {
+                source: 0,
+                pos: self.player.body.feet,
+                surface: self.player.body.surface,
+            })
+        }
+        self.objects.step(&l.world, dt, &mut self.events, |g| {
+            for t in &active {
+                let pos = t.feet + Vec3::Y;
+                if g.pos.distance(pos) < 5. && l.world.clear(g.pos, pos) {
+                    injuries.push((t.id, Zone::Body, 100))
+                }
+            }
+        });
+        for (id, zone, amount) in injuries {
+            let (hp, timer) = &mut self.targets[id as usize];
+            if *hp == 0 {
+                continue;
+            }
+            *hp = hp.saturating_sub(amount);
+            self.hits += 1;
+            if *hp == 0 {
+                self.kills += 1;
+                *timer = 2.
+            }
+            self.events.push(Event::Hit {
+                source: 0,
+                victim: id,
+                zone,
+                damage: amount,
+                kill: *hp == 0,
+            });
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn range_cycle() {
+        let l = Level::load(Path::new("../../assets")).unwrap();
+        let mut r = Range::new(&l);
+        r.step(
+            &l,
+            Command {
+                trigger: Trigger {
+                    fire: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            1. / 64.,
+        );
+        assert_eq!((r.kills, r.shots, r.player.kit.gun().ammo), (1, 1, 27));
+        for _ in 0..130 {
+            r.step(&l, Command::default(), 1. / 64.)
+        }
+        assert_eq!(r.targets[0].0, 100)
+    }
+}

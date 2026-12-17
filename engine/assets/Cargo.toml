@@ -1,0 +1,14 @@
+[package]
+name = "tide-assets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glam.workspace = true
+gltf.workspace = true
+bytemuck.workspace = true
+anyhow.workspace = true
+rayon.workspace = true
+tide-animation.workspace = true
+image.workspace = true

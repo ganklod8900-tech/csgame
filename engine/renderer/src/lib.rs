@@ -1,0 +1,491 @@
+//! Tide renderer. Window surface, GPU scene, HDR, GUI and timing are independent of match rules.
+mod pipelines;
+mod resources;
+mod scene;
+mod timing;
+use anyhow::{Context, Result, ensure};
+use egui_wgpu::ScreenDescriptor;
+use pipelines::*;
+use resources::*;
+pub use scene::{Draw, PointLight, Scene};
+use scene::{Frame, LightGrid, Lists, MAX_OBJECTS, MAX_TRANSFORMS, Mesh, Object};
+use serde::{Deserialize, Serialize};
+use std::{mem::size_of, path::Path, sync::Arc};
+use tide_assets::Model;
+use timing::Timer;
+use wgpu::*;
+use winit::{event::WindowEvent, window::Window};
+
+#[derive(Clone, Copy, Default, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Preset {
+    Competitive,
+    Low,
+    #[default]
+    Medium,
+    High,
+    Ultra,
+}
+impl Preset {
+    pub const ALL: [Self; 5] = [
+        Self::Competitive,
+        Self::Low,
+        Self::Medium,
+        Self::High,
+        Self::Ultra,
+    ];
+    fn shadow_size(self) -> u32 {
+        match self {
+            Self::Low => 512,
+            Self::Competitive | Self::Medium => 1024,
+            Self::High => 2048,
+            Self::Ultra => 3072,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    pub preset: Preset,
+    pub vsync: bool,
+    pub exposure: f32,
+    pub aa: bool,
+    pub ao: bool,
+    pub reflections: bool,
+    pub bloom: bool,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self::preset(Preset::Medium)
+    }
+}
+impl Settings {
+    pub fn preset(preset: Preset) -> Self {
+        let n = preset as u8;
+        Self {
+            preset,
+            vsync: false,
+            exposure: 0.85,
+            aa: n >= 1,
+            ao: n >= 2,
+            reflections: n >= 3,
+            bloom: n >= 3,
+        }
+    }
+    fn flags(&self) -> u32 {
+        self.aa as u32
+            | ((self.ao as u32) << 1)
+            | ((self.reflections as u32) << 2)
+            | ((self.bloom as u32) << 3)
+    }
+}
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Stats {
+    pub calls: u32,
+    pub gpu_ms: Option<f32>,
+    pub culled: u32,
+    pub mesh_bytes: u64,
+}
+pub struct Graphics {
+    pub window: Arc<Window>,
+    pub adapter: String,
+    pub settings: Settings,
+    pub stats: Stats,
+    surface: Surface<'static>,
+    config: SurfaceConfiguration,
+    device: Device,
+    queue: Queue,
+    pub gui: egui::Context,
+    ui: egui_winit::State,
+    overlay: egui_wgpu::Renderer,
+    pipelines: Pipelines,
+    targets: Targets,
+    textures: Textures,
+    shadow: Shadows,
+    global: BindGroup,
+    maps: BindGroup,
+    transforms: Buffer,
+    instances: Buffer,
+    frame: Buffer,
+    lights: Buffer,
+    meshes: Vec<Mesh>,
+    lists: Lists,
+    timer: Option<Timer>,
+}
+fn present_mode(vsync: bool) -> PresentMode {
+    if vsync {
+        PresentMode::AutoVsync
+    } else {
+        PresentMode::AutoNoVsync
+    }
+}
+impl Graphics {
+    pub fn new(window: Arc<Window>, root: &Path, settings: Settings) -> Result<Self> {
+        let backends = match std::env::var("WGPU_BACKEND").as_deref() {
+            Ok("vulkan") => Backends::VULKAN,
+            Ok("dx12") => Backends::DX12,
+            _ => Backends::DX12 | Backends::VULKAN,
+        };
+        let instance = Instance::new(&InstanceDescriptor {
+            backends,
+            ..Default::default()
+        });
+        let surface = instance.create_surface(window.clone())?;
+        let adapter = pollster::block_on(instance.request_adapter(&RequestAdapterOptions {
+            power_preference: PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+        }))
+        .context("No compatible Vulkan or DirectX 12 adapter")?;
+        let info = adapter.get_info();
+        let name = format!("{} · {:?} · {}", info.name, info.backend, info.driver_info);
+        tracing::info!(adapter=%name,"GPU selected");
+        let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
+            label: Some("Tide"),
+            required_features: adapter.features() & Features::TIMESTAMP_QUERY,
+            memory_hints: MemoryHints::Performance,
+            ..Default::default()
+        }))?;
+        let caps = surface.get_capabilities(&adapter);
+        let size = window.inner_size();
+        let mut config = surface
+            .get_default_config(&adapter, size.width.max(1), size.height.max(1))
+            .context("Unsupported swap chain")?;
+        if let Some(format) = caps
+            .formats
+            .iter()
+            .find(|&&x| matches!(x, TextureFormat::Bgra8Unorm | TextureFormat::Rgba8Unorm))
+        {
+            config.format = *format
+        }
+        config.present_mode = present_mode(settings.vsync);
+        config.desired_maximum_frame_latency = 1;
+        config.usage |= caps.usages & TextureUsages::COPY_SRC;
+        surface.configure(&device, &config);
+        let pipelines = Pipelines::new(&device, config.format);
+        let frame = buffer(
+            &device,
+            "Frame parameters",
+            size_of::<Frame>() as u64,
+            BufferUsages::UNIFORM,
+        );
+        let transforms = buffer(
+            &device,
+            "Skin palette",
+            (MAX_TRANSFORMS * 64) as u64,
+            BufferUsages::STORAGE,
+        );
+        let instances = buffer(
+            &device,
+            "Draw instances",
+            (MAX_OBJECTS * size_of::<Object>()) as u64,
+            BufferUsages::STORAGE,
+        );
+        let lights = buffer(
+            &device,
+            "Light clusters",
+            size_of::<LightGrid>() as u64,
+            BufferUsages::STORAGE,
+        );
+        let global = group(
+            &device,
+            &pipelines.global,
+            &[
+                frame.as_entire_binding(),
+                transforms.as_entire_binding(),
+                instances.as_entire_binding(),
+                lights.as_entire_binding(),
+            ],
+        );
+        let textures = Textures::new(&device, &queue, root)?;
+        let shadow = Shadows::new(&device, settings.preset.shadow_size());
+        let maps = materials(&device, &pipelines, &textures, &shadow);
+        let targets = Targets::new(&device, &pipelines, config.width, config.height, &frame);
+        let gui = egui::Context::default();
+        let ui = egui_winit::State::new(
+            gui.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            None,
+            None,
+        );
+        let overlay = egui_wgpu::Renderer::new(&device, config.format, Default::default());
+        let timer = Timer::new(&device, &queue);
+        Ok(Self {
+            window,
+            adapter: name,
+            settings,
+            stats: Default::default(),
+            surface,
+            config,
+            device,
+            queue,
+            gui,
+            ui,
+            overlay,
+            pipelines,
+            targets,
+            textures,
+            shadow,
+            global,
+            maps,
+            transforms,
+            instances,
+            frame,
+            lights,
+            meshes: vec![],
+            lists: Default::default(),
+            timer,
+        })
+    }
+    pub fn event(&mut self, ev: &WindowEvent) -> bool {
+        self.ui.on_window_event(&self.window, ev).consumed
+    }
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if width == 0 || height == 0 {
+            return;
+        }
+        self.config.width = width;
+        self.config.height = height;
+        self.surface.configure(&self.device, &self.config);
+        self.targets = Targets::new(&self.device, &self.pipelines, width, height, &self.frame);
+    }
+    pub fn add(&mut self, model: Model) -> usize {
+        let id = self.meshes.len();
+        let m = Mesh::new(&self.device, model);
+        self.stats.mesh_bytes += m.bytes;
+        self.meshes.push(m);
+        id
+    }
+    pub fn replace(&mut self, id: usize, m: Model) {
+        if let Some(old) = self.meshes.get_mut(id) {
+            let new = Mesh::new(&self.device, m);
+            self.stats.mesh_bytes = self.stats.mesh_bytes - old.bytes + new.bytes;
+            *old = new;
+        }
+    }
+    pub fn rig(&self, id: usize) -> &tide_animation::Rig {
+        &self.meshes[id].rig
+    }
+    pub fn aspect(&self) -> f32 {
+        self.config.width as f32 / self.config.height as f32
+    }
+    pub fn draw(
+        &mut self,
+        scene: &mut Scene<'_>,
+        ui: impl FnMut(&egui::Context),
+        capture: Option<&Path>,
+    ) -> Result<bool> {
+        let cfg = &mut self.config;
+        let d = &self.device;
+        let q = &self.queue;
+        if cfg.present_mode != present_mode(self.settings.vsync) {
+            cfg.present_mode = present_mode(self.settings.vsync);
+            self.surface.configure(d, cfg)
+        }
+        if self.shadow.size != self.settings.preset.shadow_size() {
+            self.shadow = Shadows::new(d, self.settings.preset.shadow_size());
+            self.maps = materials(d, &self.pipelines, &self.textures, &self.shadow);
+        }
+        let output = match self.surface.get_current_texture() {
+            Ok(frame) => frame,
+            Err(SurfaceError::Timeout) => return Ok(false),
+            Err(SurfaceError::Outdated | SurfaceError::Lost) => {
+                self.surface.configure(d, cfg);
+                return Ok(false);
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let view = output.texture.create_view(&Default::default());
+        let raw = self.ui.take_egui_input(&self.window);
+        let full = self.gui.run(raw, ui);
+        self.ui
+            .handle_platform_output(&self.window, full.platform_output);
+        let jobs = self.gui.tessellate(full.shapes, full.pixels_per_point);
+        let screen = ScreenDescriptor {
+            size_in_pixels: [cfg.width, cfg.height],
+            pixels_per_point: full.pixels_per_point,
+        };
+        for (id, delta) in &full.textures_delta.set {
+            self.overlay.update_texture(d, q, *id, delta)
+        }
+        let mut e = d.create_command_encoder(&CommandEncoderDescriptor {
+            label: Some("Tide frame"),
+        });
+        let extra = self.overlay.update_buffers(d, q, &mut e, &jobs, &screen);
+        let f = Frame::new(
+            scene,
+            cfg.width,
+            cfg.height,
+            &self.settings,
+            cfg.format.is_srgb(),
+        );
+        self.lists.build(scene, f.vp, &mut self.meshes);
+        q.write_buffer(&self.frame, 0, bytemuck::bytes_of(&f));
+        q.write_buffer(
+            &self.lights,
+            0,
+            bytemuck::bytes_of(&LightGrid::build(&mut scene.lights, scene.camera.eye)),
+        );
+        q.write_buffer(
+            &self.transforms,
+            0,
+            bytemuck::cast_slice(&self.lists.palette),
+        );
+        q.write_buffer(
+            &self.instances,
+            0,
+            bytemuck::cast_slice(&self.lists.objects),
+        );
+        let _ = d.poll(PollType::Poll);
+        if let Some(timer) = &mut self.timer {
+            timer.poll();
+            self.stats.gpu_ms = timer.last;
+        }
+        let mut calls = 0;
+        for layer in 0..2 {
+            let mut pass = e.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Sun shadow"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(depth_attachment(&self.shadow.slices[layer])),
+                timestamp_writes: if layer == 0 {
+                    self.timer.as_ref().and_then(|t| t.writes(true))
+                } else {
+                    None
+                },
+                occlusion_query_set: None,
+            });
+            pass.set_pipeline(&self.pipelines.shadows[layer]);
+            pass.set_bind_group(0, &self.global, &[]);
+            calls += self.lists.draw(&self.meshes, &mut pass, true, false);
+        }
+        {
+            let tgt = &self.targets;
+            let mut pass = e.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Clustered forward"),
+                color_attachments: &[
+                    Some(attachment(
+                        &tgt.hdr,
+                        Color {
+                            r: 0.52,
+                            g: 0.84,
+                            b: 1.,
+                            a: 1.,
+                        },
+                    )),
+                    Some(attachment(&tgt.aux, Color::BLACK)),
+                ],
+                depth_stencil_attachment: Some(depth_attachment(&tgt.depth)),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass.set_bind_group(0, &self.global, &[]);
+            pass.set_bind_group(1, &self.maps, &[]);
+            pass.set_pipeline(&self.pipelines.solid);
+            calls += self.lists.draw(&self.meshes, &mut pass, false, false);
+            pass.set_pipeline(&self.pipelines.alpha);
+            calls += self.lists.draw(&self.meshes, &mut pass, false, true);
+        }
+        {
+            let mut pass = e.begin_render_pass(&RenderPassDescriptor {
+                label: Some("Post and HUD"),
+                color_attachments: &[Some(attachment(&view, Color::BLACK))],
+                depth_stencil_attachment: None,
+                timestamp_writes: self.timer.as_ref().and_then(|t| t.writes(false)),
+                occlusion_query_set: None,
+            });
+            pass.set_pipeline(&self.pipelines.resolve);
+            pass.set_bind_group(0, &self.targets.group, &[]);
+            pass.draw(0..3, 0..1);
+            self.overlay
+                .render(&mut pass.forget_lifetime(), &jobs, &screen);
+        }
+        if let Some(timer) = &self.timer {
+            timer.copy(&mut e)
+        }
+        let pitch = (cfg.width * 4).div_ceil(256) * 256;
+        let download = if capture.is_some() {
+            ensure!(
+                cfg.usage.contains(TextureUsages::COPY_SRC),
+                "Screenshot unavailable on this swap chain"
+            );
+            let b = d.create_buffer(&BufferDescriptor {
+                label: Some("Screenshot"),
+                size: pitch as u64 * cfg.height as u64,
+                usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            e.copy_texture_to_buffer(
+                output.texture.as_image_copy(),
+                TexelCopyBufferInfo {
+                    buffer: &b,
+                    layout: TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(pitch),
+                        rows_per_image: Some(cfg.height),
+                    },
+                },
+                output.texture.size(),
+            );
+            Some(b)
+        } else {
+            None
+        };
+        q.submit(extra.into_iter().chain([e.finish()]));
+        if let Some(t) = &mut self.timer {
+            t.schedule()
+        }
+        self.window.pre_present_notify();
+        output.present();
+        for id in &full.textures_delta.free {
+            self.overlay.free_texture(id)
+        }
+        self.stats.calls = calls + 1 + jobs.len() as u32;
+        self.stats.culled = self.lists.culled;
+        if let (Some(path), Some(b)) = (capture, download) {
+            let (tx, rx) = std::sync::mpsc::channel();
+            b.slice(..).map_async(MapMode::Read, move |res| {
+                let _ = tx.send(res);
+            });
+            d.poll(PollType::wait_indefinitely())?;
+            rx.recv()??;
+            let bytes = b.slice(..).get_mapped_range();
+            let mut data = Vec::with_capacity(cfg.width as usize * cfg.height as usize * 4);
+            for row in bytes.chunks_exact(pitch as usize) {
+                data.extend_from_slice(&row[..cfg.width as usize * 4]);
+            }
+            if matches!(
+                cfg.format,
+                TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
+            ) {
+                for px in data.chunks_exact_mut(4) {
+                    px.swap(0, 2)
+                }
+            }
+            image::save_buffer(path, &data, cfg.width, cfg.height, image::ColorType::Rgba8)?;
+        }
+        Ok(true)
+    }
+}
+fn attachment(view: &TextureView, c: Color) -> RenderPassColorAttachment<'_> {
+    RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: Operations {
+            load: LoadOp::Clear(c),
+            store: StoreOp::Store,
+        },
+    }
+}
+fn depth_attachment(view: &TextureView) -> RenderPassDepthStencilAttachment<'_> {
+    RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: Some(Operations {
+            load: LoadOp::Clear(1.),
+            store: StoreOp::Store,
+        }),
+        stencil_ops: None,
+    }
+}

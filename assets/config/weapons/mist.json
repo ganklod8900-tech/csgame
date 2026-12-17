@@ -1,0 +1,69 @@
+{
+  "price": 280,
+  "damage": 0,
+  "clip": 1,
+  "reserve": 0,
+  "period": 1.1,
+  "pellets": 1,
+  "full_auto": false,
+  "reload_time": 1.0,
+  "empty_time": 1.0,
+  "speed": 5.8,
+  "spread": 0,
+  "move_spread": 0,
+  "range": 40,
+  "penetration": 0,
+  "name": "Mist 2",
+  "model": "mist",
+  "kind": "Smoke",
+  "pattern": [
+    [
+      0,
+      0.0
+    ],
+    [
+      0,
+      0.0
+    ],
+    [
+      0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      -0.0,
+      0.0
+    ],
+    [
+      -0.0,
+      0.0
+    ],
+    [
+      -0.0,
+      0.0
+    ],
+    [
+      -0.0,
+      0.0
+    ]
+  ]
+}

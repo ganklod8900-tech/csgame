@@ -1,0 +1,10 @@
+[package]
+name = "tide-input"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+winit.workspace = true
+glam.workspace = true
+tide-core.workspace = true

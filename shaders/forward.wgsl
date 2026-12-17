@@ -1,0 +1,173 @@
+// Tide • clustered forward pass. Linear HDR throughout. Camera looks down -Z.
+struct Frame {
+    vp: mat4x4<f32>,
+    inv: mat4x4<f32>,
+    near_light: mat4x4<f32>,
+    far_light: mat4x4<f32>,
+    eye_time: vec4<f32>,
+    sun: vec4<f32>,
+    options: vec4<f32>,
+    params: vec4<f32>,
+    fog: array<vec4<f32>, 8>,
+};
+struct Object {
+    info: vec4<u32>,
+    tint: vec4<f32>,
+};
+struct Light { position_radius: vec4<f32>, color: vec4<f32> };
+struct Clusters { lights: array<Light,32>, masks: array<u32,1024> };
+@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(1) var<storage,read> transforms: array<mat4x4<f32>>;
+@group(0) @binding(2) var<storage,read> objects: array<Object>;
+@group(0) @binding(3) var<storage,read> grid: Clusters;
+@group(1) @binding(0) var albedo: texture_2d_array<f32>;
+@group(1) @binding(1) var detail: texture_2d_array<f32>;
+@group(1) @binding(2) var lightmap: texture_2d<f32>;
+@group(1) @binding(3) var probe: texture_cube<f32>;
+@group(1) @binding(4) var sun_z: texture_depth_2d_array;
+@group(1) @binding(5) var tri: sampler;
+@group(1) @binding(6) var pcf: sampler_comparison;
+struct Input {
+    @location(0) p: vec3<f32>,
+    @location(1) n: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) base: vec4<f32>,
+    @location(4) pbr: vec4<f32>,
+    @location(5) joints: vec4<u32>,
+    @location(6) weights: vec4<f32>,
+    @builtin(instance_index) instance: u32,
+};
+struct Varying {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) w: vec3<f32>,
+    @location(1) n: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) base: vec4<f32>,
+    @location(4) @interpolate(flat) pbr: vec4<f32>,
+    @location(5) @interpolate(flat) flags: vec2<u32>,
+};
+fn skin(v: Input) -> mat4x4<f32>{
+    let joints = v.joints + vec4<u32>(objects[v.instance].info.x);
+    let a = transforms[joints.x];
+    if v.weights.x > 0.9999 {return a;}
+    return a*v.weights.x + transforms[joints.y]*v.weights.y +
+        transforms[joints.z]*v.weights.z + transforms[joints.w]*v.weights.w;
+}
+@vertex fn shadow_near(v: Input) -> @builtin(position) vec4<f32>{
+    return frame.near_light * (skin(v)*vec4(v.p,1.0));
+}
+@vertex fn shadow_far(v: Input) -> @builtin(position) vec4<f32>{
+    return frame.far_light * (skin(v)*vec4(v.p,1.0));
+}
+@vertex fn vertex(v: Input) -> Varying {
+    let m = skin(v);
+    let o = objects[v.instance];
+    var out: Varying;
+    let w = m*vec4(v.p,1.0);
+    out.w = w.xyz;
+    out.n = normalize((m*vec4(v.n,0.0)).xyz);
+    out.uv = v.uv;
+    out.pbr = v.pbr;
+    out.base = v.base*o.tint;
+    out.flags = o.info.yz;
+    out.clip = frame.vp*w;
+    // Reserve the nearest 6% of depth for the viewmodel without altering its FOV.
+    if out.clip.z > 0.0 {
+        out.clip.z = select(out.clip.w*0.07+out.clip.z*0.93,out.clip.z*0.06,o.info.y==1u);
+    }
+    return out;
+}
+struct Targets { @location(0) hdr: vec4<f32>, @location(1) aux: vec4<f32> };
+fn shadow_sample(pos:vec3<f32>, layer:i32)->f32{
+    let uv=pos.xy*vec2(0.5,-0.5)+vec2(0.5);
+    if any(uv<=vec2(0.0)) || any(uv>=vec2(1.0)) || pos.z>=1.0 || pos.z<=0.0 { return 1.0; }
+    let z=pos.z - select(0.00034,0.00013,layer==0);
+    if frame.options.x<2.0 {return textureSampleCompareLevel(sun_z,pcf,uv,layer,z);}
+    let step=select(1.0,1.55,frame.options.x>3.0)/f32(textureDimensions(sun_z).x);
+    var sum=0.0;
+    for(var i=-1;i<=1;i++){for(var j=-1;j<=1;j++){
+        sum+=textureSampleCompareLevel(sun_z,pcf,uv+vec2<f32>(f32(i),f32(j))*step,layer,z);
+    }}
+    return sum/9.0;
+}
+fn shadow(p: vec3<f32>,n:vec3<f32>)->f32{
+    let a=frame.near_light*vec4(p+n*0.015,1.0);
+    let edge=max(abs(a.x),abs(a.y));
+    if edge<0.91 {return shadow_sample(a.xyz,0);}
+    let b=frame.far_light*vec4(p+n*0.039,1.0);
+    let far=shadow_sample(b.xyz,1);
+    if edge>0.99 {return far;}
+    return mix(shadow_sample(a.xyz,0),far,smoothstep(0.91,0.99,edge));
+}
+fn fresnel(f0:vec3<f32>,angle:f32)->vec3<f32>{
+    return f0+(vec3(1.0)-f0)*pow(1.0-clamp(angle,0.0,1.0),5.0);
+}
+fn brdf(base:vec3<f32>, n:vec3<f32>, v:vec3<f32>, l:vec3<f32>, metal:f32, rough:f32)->vec3<f32>{
+    let h=normalize(l+v);
+    let nl=max(dot(n,l),0.0);
+    let nv=max(dot(n,v),0.0001);
+    let nh=max(dot(n,h),0.0);
+    let a=rough*rough;
+    let d=nh*nh*(a*a-1.0)+1.0;
+    let ggx=a*a/max(3.141593*d*d,0.00001);
+    let k=(rough+1.0)*(rough+1.0)*0.125;
+    let g=0.25/max((nl*(1.0-k)+k)*(nv*(1.0-k)+k),0.0001);
+    let F=fresnel(mix(vec3(0.04),base,metal),dot(v,h));
+    return ((1.0-metal)*base*(vec3(1.0)-F)*0.31831+F*(ggx*g))*nl;
+}
+@fragment fn fragment(i:Varying,@builtin(front_facing) front:bool) -> Targets{
+    let layer=i32(i.pbr.z);
+    var n=normalize(i.n)*select(-1.0,1.0,front);
+    let v=normalize(frame.eye_time.xyz-i.w);
+    var uv=i.uv;
+    if layer==6 {uv=uv*0.24+frame.eye_time.w*vec2(.017,.005);}
+    let diff=textureSample(albedo,tri,uv,layer).rgb;
+    let bump=textureSample(detail,tri,uv,layer);
+    let base=i.base.rgb*diff*1.333333;
+    let rough=clamp(i.pbr.x*bump.b*1.54,0.13,1.0);
+    let metal=i.pbr.y*bump.a;
+    let px=dpdx(i.w);
+    let py=dpdy(i.w);
+    let tx=dpdx(i.uv);
+    let ty=dpdy(i.uv);
+    let T=cross(py,n)*tx.x+cross(n,px)*ty.x;
+    let B=cross(py,n)*tx.y+cross(n,px)*ty.y;
+    let inv=inverseSqrt(max(1e-12,max(dot(T,T),dot(B,B))));
+    let xy=(bump.rg*2.0-1.0)*select(0.75,0.0,frame.options.x<0.5);
+    n=normalize(n+(T*xy.x+B*xy.y)*inv);
+    let baked=textureSample(lightmap,tri,clamp(i.w.xz*vec2(1.0,-1.0)/72.0+vec2(0.5),vec2(.001),vec2(.999))).rgb;
+    let first=i.flags.x==1u;
+    let ndv=max(dot(v,n),0.0);
+    let sky=textureSampleLevel(probe,tri,n,5.0).rgb;
+    let R=reflect(-v,n);
+    let env=textureSampleLevel(probe,tri,R,rough*6.0).rgb;
+    let f0=mix(vec3(.04),base,metal);
+    let reflectivity=fresnel(f0,ndv)*(1.0-0.52*rough);
+    let ao=mix(baked,vec3(1.0),smoothstep(0.07,2.8,i.w.y));
+    let bounce=vec3(.165,.15,.134)*max(-n.y+.26,0.0);
+    var color=(sky*1.19+bounce)*base*(1.0-metal)+env*reflectivity*1.13;
+    color*=ao;
+    let sun=frame.sun.xyz;
+    var visibility=shadow(i.w,n);
+    if first{visibility=0.36+0.64*visibility;}
+    color+=brdf(base,n,v,sun,metal,rough)*visibility*vec3(3.48,3.23,2.83);
+    // 16×16×4 world-space cells, one bit per intersecting local light.
+    let cell=vec3<u32>(clamp(floor((i.w+vec3(40.0,0.0,40.0))/5.0),vec3(0.0),vec3(15.0,3.0,15.0)));
+    var mask=grid.masks[cell.x+cell.z*16u+cell.y*256u];
+    while mask!=0u{
+        let id=firstTrailingBit(mask);
+        let light=grid.lights[id];
+        let to=light.position_radius.xyz-i.w;
+        let dst=length(to);
+        let fall=max(1.0-dst/light.position_radius.w,0.0);
+        color+=brdf(base,n,v,to/max(dst,.001),metal,rough)*light.color.xyz*fall*fall*3.5;
+        mask=mask&(mask-1u);
+    }
+    color+=i.pbr.w*base*4.0;
+    if first {color+=base*0.13+vec3(0.03,0.046,0.058)*pow(1.0-ndv,3.0);}
+    let distance=length(frame.eye_time.xyz-i.w);
+    let haze=1.0-exp(-max(distance-10.0,0.0)*0.005);
+    color=mix(color,vec3(.75,.86,1.04),haze);
+    if i.flags.y==1u{color=base;}
+    return Targets(vec4(color,i.base.a),vec4(n*.5+vec3(.5),rough));
+}

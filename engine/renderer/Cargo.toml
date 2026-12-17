@@ -1,0 +1,23 @@
+[package]
+name = "tide-renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+wgpu.workspace = true
+winit.workspace = true
+glam.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+egui-winit.workspace = true
+pollster.workspace = true
+tide-core.workspace = true
+tide-animation.workspace = true
+tide-assets.workspace = true
+bytemuck.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+rayon.workspace = true
+serde.workspace = true
+image.workspace = true

@@ -1,0 +1,69 @@
+{
+  "price": 0,
+  "damage": 64,
+  "clip": 1,
+  "reserve": 0,
+  "period": 0.485,
+  "pellets": 1,
+  "full_auto": false,
+  "reload_time": 1.0,
+  "empty_time": 1.0,
+  "speed": 6.21,
+  "spread": 0,
+  "move_spread": 0,
+  "range": 1.88,
+  "penetration": 0,
+  "name": "Fin 8",
+  "model": "fin",
+  "kind": "Blade",
+  "pattern": [
+    [
+      0,
+      0.0
+    ],
+    [
+      0,
+      0.0
+    ],
+    [
+      0,
+      0.0
+    ],
+    [
+      -0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      -0.0,
+      0.0
+    ],
+    [
+      -0.0,
+      0.0
+    ],
+    [
+      -0.0,
+      0.0
+    ]
+  ]
+}

@@ -1,0 +1,11 @@
+[package]
+name = "bw-movement"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+tide-physics.workspace = true
+tide-core.workspace = true

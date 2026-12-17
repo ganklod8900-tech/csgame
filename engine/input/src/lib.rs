@@ -1,0 +1,100 @@
+//! Raw viewport input. Press edges are consumed once, held state persists across ticks.
+use glam::Vec2;
+use std::collections::HashSet;
+use tide_core::Look;
+pub use winit::keyboard::KeyCode as Key;
+use winit::{
+    event::{DeviceEvent, ElementState, MouseButton, MouseScrollDelta, WindowEvent},
+    keyboard::PhysicalKey,
+    window::{CursorGrabMode, Window},
+};
+#[derive(Default)]
+pub struct Input {
+    held: HashSet<Key>,
+    pressed: HashSet<Key>,
+    pub captured: bool,
+    pub motion: Vec2,
+    pub fire: bool,
+    pub shot: bool,
+    pub aim: bool,
+    pub wheel: i32,
+}
+impl Input {
+    pub fn capture(&mut self, window: &Window, capture: bool) {
+        if capture {
+            let _ = window
+                .set_cursor_grab(CursorGrabMode::Locked)
+                .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined));
+        } else {
+            let _ = window.set_cursor_grab(CursorGrabMode::None);
+        }
+        window.set_cursor_visible(!capture);
+        *self = Self {
+            captured: capture,
+            ..Default::default()
+        };
+    }
+    pub fn device(&mut self, e: DeviceEvent) {
+        if let DeviceEvent::MouseMotion { delta: (x, y) } = e
+            && self.captured
+        {
+            self.motion += Vec2::new(x as f32, y as f32)
+        }
+    }
+    pub fn event(&mut self, e: &WindowEvent) {
+        match e {
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let PhysicalKey::Code(k) = event.physical_key {
+                    if event.state.is_pressed() {
+                        if self.held.insert(k) {
+                            self.pressed.insert(k);
+                        }
+                    } else {
+                        self.held.remove(&k);
+                    }
+                }
+            }
+            WindowEvent::MouseInput { button, state, .. } => {
+                let down = *state == ElementState::Pressed;
+                match button {
+                    MouseButton::Left => {
+                        self.fire = down;
+                        self.shot |= down
+                    }
+                    MouseButton::Right => self.aim = down,
+                    _ => {}
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let dy = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(p) => p.y as f32,
+                };
+                self.wheel += dy.signum() as i32
+            }
+            _ => (),
+        }
+    }
+    pub fn adjust(&mut self, look: &mut Look, sensitivity: f32) {
+        let v = std::mem::take(&mut self.motion) * sensitivity * 0.001;
+        look.yaw += v.x;
+        look.pitch -= v.y;
+        look.clamp()
+    }
+    pub fn down(&self, k: Key) -> bool {
+        self.held.contains(&k)
+    }
+    pub fn take(&mut self, k: Key) -> bool {
+        self.pressed.remove(&k)
+    }
+    pub fn axis(&self) -> Vec2 {
+        let key = |k| self.down(k) as i32;
+        Vec2::new(
+            (key(Key::KeyD) - key(Key::KeyA)) as f32,
+            (key(Key::KeyW) - key(Key::KeyS)) as f32,
+        )
+    }
+    pub fn fired(&mut self) -> bool {
+        std::mem::take(&mut self.shot) || self.fire
+    }
+}

@@ -1,0 +1,10 @@
+[package]
+name = "tide-animation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glam.workspace = true
+gltf.workspace = true
+anyhow.workspace = true

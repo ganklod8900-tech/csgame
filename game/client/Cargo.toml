@@ -1,0 +1,25 @@
+[package]
+name = "breakwater"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tide-core.workspace = true
+tide-animation.workspace = true
+tide-assets.workspace = true
+tide-physics.workspace = true
+tide-renderer.workspace = true
+tide-input.workspace = true
+tide-profiler.workspace = true
+bw-movement.workspace = true
+bw-weapons.workspace = true
+bw-shared.workspace = true
+winit.workspace = true
+glam.workspace = true
+egui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
