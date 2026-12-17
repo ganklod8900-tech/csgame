@@ -1,0 +1,464 @@
+use anyhow::{Result, ensure};
+use bw_modes::Rules;
+use bw_shared::{
+    Command, Event, Level,
+    arena::{Frame, predict},
+    wire::*,
+};
+use glam::Vec3;
+use std::{
+    collections::VecDeque,
+    io::ErrorKind,
+    net::{SocketAddr, UdpSocket},
+    time::{Duration, Instant},
+};
+use tide_net::{Assembler, Channel, History, MTU, NetworkStats, fragment, pack, unpack};
+
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Conditions {
+    pub loss_every: u32,
+    pub delay_ms: u32,
+}
+struct Datagram {
+    deadline: Instant,
+    data: Vec<u8>,
+}
+pub struct Connection {
+    socket: UdpSocket,
+    name: String,
+    content: u32,
+    nonce: u64,
+    token: u64,
+    started: Instant,
+    joined: Option<Instant>,
+    last: Instant,
+    sent: Option<Instant>,
+    clock: u32,
+    seq: u32,
+    ack: u32,
+    packet: u32,
+    baseline: u32,
+    assembler: Assembler,
+    reliable: Channel<Action>,
+    history: History,
+    pending: VecDeque<Command>,
+    timeline: VecDeque<(Frame, [bool; 10])>,
+    names: [String; 10],
+    events: Vec<Notice>,
+    latched: VecDeque<Datagram>,
+    counter: u32,
+    offset: Vec3,
+    pub id: Option<usize>,
+    pub rules: Rules,
+    pub frame: Option<Frame>,
+    pub visible: [bool; 10],
+    pub stats: NetworkStats,
+    pub conditions: Conditions,
+    pub corrections: u32,
+    pub last_seq: u32,
+    pub reconnects: u32,
+    pub newest_tick: u32,
+    pub snap_count: u32,
+}
+impl Connection {
+    pub fn connect(addr: SocketAddr, name: &str, level: &Level) -> Result<Self> {
+        let socket = UdpSocket::bind(if addr.is_ipv6() {
+            "[::]:0"
+        } else {
+            "0.0.0.0:0"
+        })?;
+        socket.connect(addr)?;
+        socket.set_nonblocking(true)?;
+        let now = Instant::now();
+        Ok(Self {
+            socket,
+            name: clean(name, 18),
+            content: content_id(level),
+            nonce: rand::random(),
+            token: 0,
+            started: now,
+            joined: None,
+            last: now,
+            sent: None,
+            clock: 0,
+            seq: 0,
+            ack: 0,
+            packet: 0,
+            baseline: 0,
+            assembler: Default::default(),
+            reliable: Default::default(),
+            history: Default::default(),
+            pending: Default::default(),
+            timeline: Default::default(),
+            names: Default::default(),
+            events: vec![],
+            latched: Default::default(),
+            counter: 0,
+            offset: Vec3::ZERO,
+            id: None,
+            rules: Rules::default(),
+            frame: None,
+            visible: [false; 10],
+            stats: Default::default(),
+            conditions: Default::default(),
+            corrections: 0,
+            last_seq: 0,
+            reconnects: 0,
+            newest_tick: 0,
+            snap_count: 0,
+        })
+    }
+    fn transmit(&mut self, msg: Request) -> Result<()> {
+        self.packet = self.packet.wrapping_add(1);
+        let bytes = pack(&msg)?;
+        ensure!(bytes.len() + 16 <= MTU, "Client command budget exceeded");
+        let mut err = None;
+        fragment(&bytes, self.packet, |packet| {
+            match self.socket.send(packet) {
+                Ok(n) => self.stats.out_bytes += n as u64,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        ErrorKind::WouldBlock
+                            | ErrorKind::ConnectionRefused
+                            | ErrorKind::ConnectionReset
+                    ) =>
+                {
+                    ()
+                }
+                Err(e) => err = Some(e),
+            }
+        })?;
+        if let Some(e) = err {
+            return Err(e.into());
+        }
+        Ok(())
+    }
+    pub fn request(&mut self, action: Action) -> bool {
+        action.valid() && self.reliable.queue(action)
+    }
+    pub fn notices(&mut self) -> impl Iterator<Item = Notice> + '_ {
+        self.events.drain(..)
+    }
+    pub fn unacked(&self) -> usize {
+        self.reliable.backlog()
+    }
+    pub fn reconnect(&mut self) {
+        self.id = None;
+        self.nonce = rand::random();
+        self.sent = None;
+        self.joined = None;
+        self.started = Instant::now();
+        self.reconnects += 1;
+    }
+    fn receive(&mut self, l: &Level, now: Instant) -> Result<()> {
+        let mut data = [0u8; MTU + 1];
+        for _ in 0..128 {
+            let n = match self.socket.recv(&mut data) {
+                Ok(n) => n,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        ErrorKind::WouldBlock
+                            | ErrorKind::ConnectionRefused
+                            | ErrorKind::ConnectionReset
+                    ) =>
+                {
+                    break;
+                }
+                Err(e) => return Err(e.into()),
+            };
+            self.stats.in_bytes += n as u64;
+            self.counter = self.counter.wrapping_add(1);
+            if self.conditions.loss_every > 0
+                && self.counter.is_multiple_of(self.conditions.loss_every)
+            {
+                continue;
+            }
+            if self.latched.len() < 256 {
+                self.latched.push_back(Datagram {
+                    deadline: now + Duration::from_millis(self.conditions.delay_ms as u64),
+                    data: data[..n].into(),
+                });
+            }
+        }
+        while self.latched.front().is_some_and(|p| p.deadline <= now) {
+            let p = self.latched.pop_front().unwrap();
+            let Ok(Some(bytes)) = self.assembler.push(&p.data, true) else {
+                continue;
+            };
+            let Ok(msg) = unpack::<Answer>(&bytes) else {
+                continue;
+            };
+            match msg {
+                Answer::Reject { nonce, reason } if nonce == self.nonce => {
+                    anyhow::bail!("Server refused: {reason}")
+                }
+                Answer::Welcome {
+                    nonce,
+                    token,
+                    id,
+                    rules,
+                    names,
+                    tick,
+                } if nonce == self.nonce && id < 10 && token != 0 => {
+                    if self.id.is_some() && self.token == token {
+                        continue;
+                    }
+                    self.rules = rules.validate()?;
+                    self.id = Some(id as usize);
+                    self.token = token;
+                    self.names = names;
+                    self.last = now;
+                    self.joined = Some(now);
+                    self.newest_tick = tick.saturating_sub(1);
+                    self.seq = 0;
+                    self.ack = 0;
+                    self.baseline = 0;
+                    self.last_seq = 0;
+                    self.reliable = Channel::default();
+                    self.pending.clear();
+                    self.timeline.clear();
+                    self.history = History::default();
+                    self.frame = None;
+                    self.stats = Default::default();
+                    self.offset = Vec3::ZERO;
+                    tracing::info!(id, tick, hz = rules.hz, "joined match");
+                }
+                Answer::Snapshot {
+                    token,
+                    packet,
+                    clock,
+                    tick,
+                    cmd_ack,
+                    ack,
+                    tick_us,
+                    reliable,
+                    update,
+                    sounds,
+                } if token == self.token && self.id.is_some() && tick > self.newest_tick => {
+                    self.last = now;
+                    self.stats.packet(packet);
+                    self.stats.tick_ms = tick_us as f32 * 0.001;
+                    let rtt = self.clock.wrapping_sub(clock);
+                    if clock != 0 && rtt <= 5000 {
+                        self.stats.pong(Duration::from_millis(rtt as u64))
+                    }
+                    self.last_seq = packet;
+                    self.reliable.confirm(ack);
+                    if let Some(note) = reliable
+                        && self.reliable.accept(note.id)
+                    {
+                        if let Notice::Roster(names) = &note.payload {
+                            self.names = names.clone()
+                        }
+                        self.events.push(note.payload)
+                    }
+                    let Ok(bytes) = update.decode(self.history.get(update.base)) else {
+                        self.baseline = 0;
+                        continue;
+                    };
+                    let Ok(snap) = unpack::<Snapshot>(&bytes) else {
+                        self.baseline = 0;
+                        continue;
+                    };
+                    let id = self.id.unwrap();
+                    if !snap.validate(id as u8) || snap.tick != tick || cmd_ack > self.seq {
+                        continue;
+                    }
+                    self.history.insert(tick, bytes);
+                    self.baseline = tick;
+                    self.newest_tick = tick;
+                    self.ack = cmd_ack;
+                    self.snap_count += 1;
+                    self.events
+                        .extend(sounds.into_iter().take(32).filter(|e|!matches!(e,Event::Shot{source,..}|Event::Reload{source,..} if *source as usize==id)).map(Notice::Event));
+                    while self.pending.front().is_some_and(|c| c.seq <= cmd_ack) {
+                        self.pending.pop_front();
+                    }
+                    let (mut frame, visible) = snap.materialize(l, &self.names);
+                    self.timeline.push_back((frame.clone(), visible));
+                    while self.timeline.len() > 12 {
+                        self.timeline.pop_front();
+                    }
+                    // Restore the exact server body + gun timers, then replay input still in flight.
+                    for (n, cmd) in self.pending.iter().enumerate() {
+                        predict(
+                            &mut frame.players[id],
+                            l,
+                            self.rules,
+                            &frame.status,
+                            *cmd,
+                            tick.wrapping_add(n as u32 + 1),
+                        );
+                    }
+                    if let Some(old) = self.frame.as_ref() {
+                        let diff = old.players[id].body.feet - frame.players[id].body.feet;
+                        if diff.length() > 0.018 {
+                            self.corrections += 1;
+                        }
+                        if diff.length() < 0.58 {
+                            self.offset = (self.offset + diff).clamp_length_max(0.28)
+                        } else {
+                            self.offset = Vec3::ZERO
+                        }
+                    }
+                    self.visible = visible;
+                    self.frame = Some(frame);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+    pub fn update(&mut self, level: &Level, mut cmd: Command) -> Result<()> {
+        let now = Instant::now();
+        self.clock = now.duration_since(self.started).as_millis() as u32;
+        let awaiting = self.frame.is_none();
+        self.receive(level, now)?;
+        if self.id.is_some() && now.duration_since(self.last) > Duration::from_secs(2) {
+            self.reconnect()
+        }
+        let Some(id) = self.id else {
+            ensure!(
+                now.duration_since(self.started) < Duration::from_secs(12),
+                "Server timed out"
+            );
+            if self
+                .sent
+                .is_none_or(|t| now.duration_since(t) > Duration::from_millis(350))
+            {
+                self.transmit(Request::Join {
+                    version: VERSION,
+                    content: self.content,
+                    name: self.name.clone(),
+                    nonce: self.nonce,
+                    resume: self.token,
+                })?;
+                self.sent = Some(now)
+            }
+            return Ok(());
+        };
+        if awaiting {
+            let look = self.frame.as_ref().map_or_else(
+                || level.spawn((id / 5) as u8, id % 5).1,
+                |f| f.players[id].look,
+            );
+            cmd = Command::idle(look);
+        }
+        self.seq = self.seq.wrapping_add(1);
+        cmd.seq = self.seq;
+        if !cmd.valid() {
+            cmd = Command {
+                seq: self.seq,
+                ..Default::default()
+            }
+        }
+        self.pending.push_back(cmd);
+        while self.pending.len() > self.rules.hz as usize * 2 {
+            self.pending.pop_front();
+        }
+        if let Some(frame) = self.frame.as_mut() {
+            let p = &mut frame.players[id];
+            let old = p.kit.reload;
+            if let Some(fire) = predict(p, level, self.rules, &frame.status, cmd, self.seq) {
+                self.events.push(Notice::Event(Event::Shot {
+                    source: p.id,
+                    kind: fire.kind,
+                    pos: p.body.eye(),
+                    dir: fire.look.forward(),
+                }))
+            }
+            if p.kit.reload > old {
+                self.events.push(Notice::Event(Event::Reload {
+                    source: p.id,
+                    pos: p.body.eye(),
+                }))
+            }
+        }
+        self.offset *= (-25. * self.rules.dt()).exp();
+        let cmds = self.pending.iter().rev().take(4).rev().copied().collect();
+        self.transmit(Request::Input {
+            token: self.token,
+            clock: self.clock,
+            baseline: self.baseline,
+            echo: self.last_seq,
+            ack: self.reliable.ack(),
+            reliable: self.reliable.outgoing().cloned(),
+            cmds,
+        })
+    }
+    pub fn presentation(&self) -> Option<(Frame, [bool; 10])> {
+        let id = self.id?;
+        let mut current = self.frame.clone()?;
+        let elapsed = self.last.elapsed().as_secs_f32().min(0.0625);
+        let wanted = self.newest_tick as f32 - (0.0625 - elapsed) * self.rules.hz as f32;
+        let a = self
+            .timeline
+            .iter()
+            .rfind(|(f, _)| f.tick as f32 <= wanted)
+            .or_else(|| self.timeline.front())?;
+        let b = self
+            .timeline
+            .iter()
+            .find(|(f, _)| f.tick as f32 >= wanted)
+            .or_else(|| self.timeline.back())?;
+        let t = ((wanted - a.0.tick as f32) / (b.0.tick - a.0.tick).max(1) as f32).clamp(0., 1.);
+        for (i, p) in current.players.iter_mut().enumerate() {
+            if i == id {
+                p.body.feet += self.offset;
+                continue;
+            }
+            let x = &a.0.players[i];
+            let y = &b.0.players[i];
+            if self.visible[i] && a.1[i] && b.1[i] && x.body.feet.distance(y.body.feet) < 3. {
+                p.body.feet = x.body.feet.lerp(y.body.feet, t);
+                let angle = y.look.yaw - x.look.yaw;
+                p.look.yaw = x.look.yaw + angle.sin().atan2(angle.cos()) * t;
+                p.look.pitch = x.look.pitch + (y.look.pitch - x.look.pitch) * t;
+            }
+        }
+        Some((current, self.visible))
+    }
+}
+impl Drop for Connection {
+    fn drop(&mut self) {
+        if self.token != 0 {
+            let _ = self.transmit(Request::Bye { token: self.token });
+        }
+    }
+}
+
+pub fn probe(
+    addresses: &[SocketAddr],
+    timeout: Duration,
+) -> Result<Vec<(SocketAddr, ServerInfo, u32)>> {
+    let socket = UdpSocket::bind("0.0.0.0:0")?;
+    socket.set_broadcast(true)?;
+    socket.set_read_timeout(Some(Duration::from_millis(20)))?;
+    let start = Instant::now();
+    let probe = pack(&Request::Probe)?;
+    for &addr in addresses {
+        fragment(&probe, 0, |p| {
+            let _ = socket.send_to(p, addr);
+        })?
+    }
+    let mut list = vec![];
+    let mut b = [0; MTU];
+    let mut assembler = Assembler::default();
+    while start.elapsed() < timeout {
+        let Ok((n, addr)) = socket.recv_from(&mut b) else {
+            continue;
+        };
+        let Ok(Some(data)) = assembler.push(&b[..n], false) else {
+            continue;
+        };
+        if let Ok(Answer::Info(info)) = unpack(&data)
+            && !list.iter().any(|(a, _, _)| *a == addr)
+        {
+            list.push((addr, info, start.elapsed().as_millis() as u32));
+        }
+    }
+    list.sort_by_key(|(_, _, latency)| *latency);
+    Ok(list)
+}

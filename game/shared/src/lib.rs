@@ -1,4 +1,7 @@
 //! Game state independent of rendering, audio, transport and wall clock.
+pub mod arena;
+pub mod replay;
+pub mod wire;
 use anyhow::{Result, ensure};
 use bw_movement::{Body, Motion};
 use bw_weapons::{Catalog, Fire, Hitboxes, Kind, Kit, Target, Trigger, Zone};
@@ -38,7 +41,11 @@ impl Level {
             .nth(order % 5)
             .unwrap();
         (
-            Body::at(sp.center),
+            Body::at(
+                self.world
+                    .sweep(sp.center, bw_movement::RADIUS, 1.78, -Vec3::Y * 0.25, 0.)
+                    .feet,
+            ),
             Look {
                 yaw: sp.yaw,
                 pitch: 0.,
@@ -119,6 +126,16 @@ impl Player {
         }
     }
     pub fn simulate(&mut self, l: &Level, input: Command, dt: f32, seed: u32) -> Option<Fire> {
+        self.simulate_scaled(l, input, dt, seed, 1.)
+    }
+    pub fn simulate_scaled(
+        &mut self,
+        l: &Level,
+        input: Command,
+        dt: f32,
+        seed: u32,
+        scale: f32,
+    ) -> Option<Fire> {
         if !self.alive() || !input.valid() {
             return None;
         }
@@ -128,7 +145,7 @@ impl Player {
             &l.world,
             input.motion,
             self.look,
-            self.kit.speed(&l.catalog),
+            self.kit.speed(&l.catalog) * scale,
             dt,
         );
         let speed = self.body.velocity.with_y(0.).length();

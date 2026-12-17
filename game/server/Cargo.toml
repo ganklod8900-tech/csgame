@@ -1,0 +1,20 @@
+[package]
+name = "breakwater-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tide-core.workspace = true
+tide-nav.workspace = true
+tide-net.workspace = true
+bw-bots.workspace = true
+bw-shared.workspace = true
+bw-modes.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+rand.workspace = true

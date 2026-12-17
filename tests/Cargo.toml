@@ -1,0 +1,15 @@
+[package]
+name = "field-test"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bw-session.workspace = true
+bw-shared.workspace = true
+bw-modes.workspace = true
+tide-net.workspace = true
+tide-core.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+serde_json.workspace = true

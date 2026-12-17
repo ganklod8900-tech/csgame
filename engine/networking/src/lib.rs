@@ -1,0 +1,433 @@
+//! Small UDP building blocks. No game assumptions. All wire allocations are bounded.
+//! Snapshots supersede one another. Ordered messages use cumulative acknowledgement.
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    time::{Duration, Instant},
+};
+
+pub const MTU: usize = 1180;
+const HEADER: usize = 16;
+const CHUNK: usize = MTU - HEADER;
+pub const MAX_PACKET: usize = CHUNK * 8;
+pub const MAGIC: [u8; 4] = *b"TD07";
+
+pub fn pack<T: Serialize>(msg: &T) -> Result<Vec<u8>> {
+    let data = postcard::to_stdvec(msg)?;
+    ensure!(data.len() <= MAX_PACKET, "Message exceeds budget");
+    Ok(data)
+}
+pub fn unpack<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
+    ensure!(data.len() <= MAX_PACKET, "Oversized message");
+    let (m, rest) = postcard::take_from_bytes(data)?;
+    ensure!(rest.is_empty(), "Trailing data");
+    Ok(m)
+}
+/// No confidentiality or authenticity is inferred from this checksum.
+pub fn fingerprint(data: &[u8]) -> u32 {
+    data.iter().fold(2166136261, |v, b| {
+        (v ^ u32::from(*b)).wrapping_mul(16777619)
+    })
+}
+pub fn fragment(data: &[u8], id: u32, mut send: impl FnMut(&[u8])) -> Result<()> {
+    ensure!(!data.is_empty() && data.len() <= MAX_PACKET, "Packet size");
+    let mut bytes = [0u8; MTU];
+    bytes[..4].copy_from_slice(&MAGIC);
+    bytes[4..8].copy_from_slice(&id.to_le_bytes());
+    bytes[8..12].copy_from_slice(&fingerprint(data).to_le_bytes());
+    bytes[12..14].copy_from_slice(&(data.len() as u16).to_le_bytes());
+    bytes[15] = data.len().div_ceil(CHUNK) as u8;
+    for (index, part) in data.chunks(CHUNK).enumerate() {
+        bytes[14] = index as u8;
+        bytes[HEADER..HEADER + part.len()].copy_from_slice(part);
+        send(&bytes[..HEADER + part.len()]);
+    }
+    Ok(())
+}
+#[derive(Default)]
+pub struct Assembler {
+    slots: VecDeque<Partial>,
+}
+struct Partial {
+    id: u32,
+    hash: u32,
+    mask: u16,
+    bytes: Vec<u8>,
+}
+impl Assembler {
+    pub fn push(&mut self, p: &[u8], allow_fragment: bool) -> Result<Option<Vec<u8>>> {
+        ensure!(
+            p.len() > HEADER && p.len() <= MTU && p[..4] == MAGIC,
+            "Unknown datagram"
+        );
+        let id = u32::from_le_bytes(p[4..8].try_into()?);
+        let hash = u32::from_le_bytes(p[8..12].try_into()?);
+        let len = u16::from_le_bytes(p[12..14].try_into()?) as usize;
+        let idx = p[14] as usize;
+        let total = p[15] as usize;
+        ensure!(
+            len <= MAX_PACKET && len > 0 && total == len.div_ceil(CHUNK) && idx < total,
+            "Invalid fragment header"
+        );
+        ensure!(
+            p.len() - HEADER == (len - idx * CHUNK).min(CHUNK),
+            "Truncated datagram"
+        );
+        if total == 1 {
+            ensure!(hash == fingerprint(&p[HEADER..]), "Bad checksum");
+            return Ok(Some(p[HEADER..].to_vec()));
+        }
+        ensure!(allow_fragment, "Client traffic must fit one datagram");
+        if !self
+            .slots
+            .iter()
+            .any(|s| s.id == id && s.hash == hash && s.bytes.len() == len)
+        {
+            if self.slots.len() == 5 {
+                self.slots.pop_front();
+            }
+            self.slots.push_back(Partial {
+                id,
+                hash,
+                mask: 0,
+                bytes: vec![0; len],
+            })
+        }
+        let i = self
+            .slots
+            .iter()
+            .position(|s| s.id == id && s.hash == hash && s.bytes.len() == len)
+            .unwrap();
+        let slot = &mut self.slots[i];
+        slot.bytes[idx * CHUNK..idx * CHUNK + p.len() - HEADER].copy_from_slice(&p[HEADER..]);
+        slot.mask |= 1 << idx;
+        if slot.mask != (1u16 << total) - 1 {
+            return Ok(None);
+        }
+        let result = self.slots.remove(i).unwrap().bytes;
+        ensure!(fingerprint(&result) == hash, "Fragment mismatch");
+        Ok(Some(result))
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Reliable<T> {
+    pub id: u32,
+    pub payload: T,
+}
+pub struct Channel<T> {
+    pending: VecDeque<Reliable<T>>,
+    tx: u32,
+    rx: u32,
+}
+impl<T> Default for Channel<T> {
+    fn default() -> Self {
+        Self {
+            pending: VecDeque::new(),
+            tx: 0,
+            rx: 0,
+        }
+    }
+}
+impl<T> Channel<T> {
+    pub fn queue(&mut self, value: T) -> bool {
+        if self.pending.len() >= 64 {
+            return false;
+        }
+        self.tx = self.tx.wrapping_add(1);
+        self.pending.push_back(Reliable {
+            id: self.tx,
+            payload: value,
+        });
+        true
+    }
+    pub fn outgoing(&self) -> Option<&Reliable<T>> {
+        self.pending.front()
+    }
+    pub fn accept(&mut self, id: u32) -> bool {
+        if id == self.rx.wrapping_add(1) {
+            self.rx = id;
+            true
+        } else {
+            false
+        }
+    }
+    pub fn ack(&self) -> u32 {
+        self.rx
+    }
+    pub fn confirm(&mut self, id: u32) {
+        if self.pending.front().is_some_and(|n| n.id == id) {
+            self.pending.pop_front();
+        }
+    }
+    pub fn backlog(&self) -> usize {
+        self.pending.len()
+    }
+}
+
+/// A delta is a run of (unchanged bytes, literal bytes, literal). Never chain
+/// against unacknowledged data; missing baselines cause an explicit full refresh.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Delta {
+    pub base: u32,
+    pub length: u16,
+    pub data: Vec<u8>,
+}
+impl Delta {
+    pub fn encode(current: &[u8], base: Option<(u32, &[u8])>) -> Result<Self> {
+        ensure!(current.len() <= MAX_PACKET, "Snapshot too large");
+        if let Some((seq, old)) = base.filter(|(id, _)| *id != 0) {
+            let mut out = Vec::with_capacity(current.len() / 2);
+            let eq = |i: usize| i < old.len() && old[i] == current[i];
+            let mut cursor = 0;
+            while cursor < current.len() {
+                let start = cursor;
+                while cursor < current.len() && eq(cursor) && cursor - start < 255 {
+                    cursor += 1
+                }
+                out.push((cursor - start) as u8);
+                let diff = cursor;
+                while cursor < current.len() && cursor - diff < 255 {
+                    if diff != cursor
+                        && cursor + 3 <= current.len()
+                        && eq(cursor)
+                        && eq(cursor + 1)
+                        && eq(cursor + 2)
+                    {
+                        break;
+                    }
+                    cursor += 1;
+                }
+                out.push((cursor - diff) as u8);
+                out.extend_from_slice(&current[diff..cursor]);
+            }
+            if out.len() + 4 < current.len() {
+                return Ok(Self {
+                    base: seq,
+                    length: current.len() as u16,
+                    data: out,
+                });
+            }
+        }
+        Ok(Self {
+            base: 0,
+            length: current.len() as u16,
+            data: current.to_owned(),
+        })
+    }
+    pub fn decode(&self, previous: Option<&[u8]>) -> Result<Vec<u8>> {
+        let n = self.length as usize;
+        ensure!(n <= MAX_PACKET, "Oversized delta");
+        if self.base == 0 {
+            ensure!(self.data.len() == n, "Truncated snapshot");
+            return Ok(self.data.clone());
+        }
+        let old = previous.context("Missing delta baseline")?;
+        let mut result = Vec::with_capacity(n);
+        let mut i = 0;
+        while i < self.data.len() {
+            ensure!(i + 2 <= self.data.len(), "Missing run");
+            let skip = self.data[i] as usize;
+            let literal = self.data[i + 1] as usize;
+            i += 2;
+            let cursor = result.len();
+            let end = cursor + skip;
+            ensure!(
+                literal + skip != 0 && end + literal <= n && i + literal <= self.data.len(),
+                "Delta bounds"
+            );
+            if skip > 0 {
+                ensure!(end <= old.len(), "Missing baseline range");
+                result.extend_from_slice(&old[cursor..end])
+            }
+            result.extend_from_slice(&self.data[i..i + literal]);
+            i += literal;
+        }
+        ensure!(result.len() == n, "Wrong delta length");
+        Ok(result)
+    }
+}
+#[derive(Default)]
+pub struct History(VecDeque<(u32, Vec<u8>)>);
+impl History {
+    pub fn insert(&mut self, seq: u32, bytes: Vec<u8>) {
+        if self.0.len() >= 64 {
+            self.0.pop_front();
+        }
+        self.0.push_back((seq, bytes))
+    }
+    pub fn get(&self, seq: u32) -> Option<&[u8]> {
+        self.0
+            .iter()
+            .rev()
+            .find(|(s, _)| *s == seq)
+            .map(|(_, b)| b.as_slice())
+    }
+}
+pub struct Bucket {
+    tokens: f32,
+    burst: f32,
+    rate: f32,
+    last: Instant,
+}
+impl Bucket {
+    pub fn new(rate: f32, burst: f32) -> Self {
+        Self {
+            tokens: burst,
+            burst,
+            rate,
+            last: Instant::now(),
+        }
+    }
+    pub fn allow(&mut self, now: Instant) -> bool {
+        self.tokens = (self.tokens
+            + now.saturating_duration_since(self.last).as_secs_f32() * self.rate)
+            .min(self.burst);
+        self.last = now;
+        if self.tokens < 1. {
+            false
+        } else {
+            self.tokens -= 1.;
+            true
+        }
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct NetworkStats {
+    pub ping_ms: f32,
+    pub jitter_ms: f32,
+    pub loss: f32,
+    pub tick_ms: f32,
+    pub in_bytes: u64,
+    pub out_bytes: u64,
+    last_ping: Option<f32>,
+    last_seq: Option<u32>,
+    pub received: u64,
+    pub missing: u64,
+}
+impl NetworkStats {
+    pub fn packet(&mut self, seq: u32) {
+        if let Some(prev) = self.last_seq {
+            let diff = seq.wrapping_sub(prev);
+            if diff == 0 || diff > 0x7fff_ffff {
+                return;
+            }
+            self.missing += u64::from(diff - 1);
+            self.loss = 0.93 * self.loss + 0.07 * (diff - 1) as f32 / diff as f32;
+        }
+        self.received += 1;
+        self.last_seq = Some(seq)
+    }
+    pub fn pong(&mut self, rtt: Duration) {
+        let p = rtt.as_secs_f32() * 1000.;
+        if let Some(last) = self.last_ping {
+            self.jitter_ms += ((p - last).abs() - self.jitter_ms) / 16.;
+            self.ping_ms += (p - self.ping_ms) * 0.125;
+        } else {
+            self.ping_ms = p;
+        }
+        self.last_ping = Some(p)
+    }
+}
+
+/// Bounded monotonic input buffer. At most one simulated command per server
+/// tick. Duplicate or stale packets can never grant extra movement time.
+#[derive(Debug)]
+pub struct Commands<T> {
+    pub consumed: u32,
+    queued: BTreeMap<u32, T>,
+    capacity: u32,
+}
+impl<T> Commands<T> {
+    pub fn new(capacity: u32) -> Self {
+        Self {
+            consumed: 0,
+            queued: BTreeMap::new(),
+            capacity,
+        }
+    }
+    pub fn push(&mut self, seq: u32, value: T) -> bool {
+        if seq <= self.consumed || seq - self.consumed > self.capacity {
+            return false;
+        }
+        if let std::collections::btree_map::Entry::Vacant(e) = self.queued.entry(seq) {
+            e.insert(value);
+            true
+        } else {
+            false
+        }
+    }
+    pub fn pop(&mut self) -> Option<T> {
+        let (s, v) = self.queued.pop_first()?;
+        self.consumed = s;
+        Some(v)
+    }
+    pub fn clear(&mut self) {
+        self.queued.clear();
+        self.consumed = 0
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn delta_bounds_and_roundtrip() {
+        for n in [0, 3, 254, 255, 256, 511, 888, 2345] {
+            let prev = vec![7u8; n];
+            let mut cur = prev.clone();
+            for i in (0..n).step_by(211) {
+                cur[i] = 11
+            }
+            cur.extend_from_slice(&[1, 2, 3]);
+            let packet = Delta::encode(&cur, Some((11, &prev))).unwrap();
+            assert_eq!(packet.decode(Some(&prev)).unwrap(), cur);
+            if n >= 254 {
+                assert!(packet.data.len() < n / 3);
+                assert!(packet.decode(None).is_err())
+            }
+        }
+        let d = Delta {
+            base: 1,
+            length: 8,
+            data: vec![0, 99],
+        };
+        assert!(d.decode(Some(&[])).is_err());
+    }
+    #[test]
+    fn udp_reordered_and_corrupted() {
+        let data = vec![66; 3200];
+        let mut packets = vec![];
+        fragment(&data, 17, |d| packets.push(d.to_vec())).unwrap();
+        let mut a = Assembler::default();
+        assert!(a.push(&packets[0], false).is_err());
+        for i in [2, 2, 0] {
+            assert!(a.push(&packets[i], true).unwrap().is_none())
+        }
+        assert_eq!(a.push(&packets[1], true).unwrap().unwrap(), data);
+        packets[0][14] = 99;
+        assert!(a.push(&packets[0], true).is_err());
+    }
+    #[test]
+    fn reliable_duplicate() {
+        let mut ch = Channel::default();
+        ch.queue(5);
+        ch.queue(8);
+        let id = ch.outgoing().unwrap().id;
+        assert!(ch.accept(id));
+        assert!(!ch.accept(id));
+        ch.confirm(99);
+        assert_eq!(ch.backlog(), 2);
+        ch.confirm(ch.ack());
+        assert_eq!(ch.outgoing().unwrap().payload, 8);
+    }
+    #[test]
+    fn enforce_tick() {
+        let mut b = Commands::new(64);
+        assert!(!b.push(789, 1));
+        b.push(3, 7);
+        b.push(2, 8);
+        assert_eq!(b.pop(), Some(8));
+        assert!(!b.push(2, 12));
+        assert_eq!(b.pop(), Some(7))
+    }
+}

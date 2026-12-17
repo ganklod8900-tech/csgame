@@ -1,0 +1,18 @@
+[package]
+name = "bw-session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tide-core.workspace = true
+tide-net.workspace = true
+bw-modes.workspace = true
+bw-shared.workspace = true
+bw-bots.workspace = true
+bw-weapons.workspace = true
+tide-nav.workspace = true
+rand.workspace = true
+glam.workspace = true
+anyhow.workspace = true
+tracing.workspace = true

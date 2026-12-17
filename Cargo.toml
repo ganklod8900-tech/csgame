@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine/*", "game/*"]
+members = ["engine/*", "game/*", "tools/map_compiler", "tests"]
 
 [workspace.package]
 edition = "2024"
@@ -41,6 +41,11 @@ tide-renderer = { path = "engine/renderer" }
 tide-input = { path = "engine/input" }
 tide-profiler = { path = "engine/profiler" }
 bw-shared = { path = "game/shared" }
+bw-modes = { path = "game/game_modes" }
+tide-net = { path = "engine/networking" }
+tide-nav = { path = "engine/navigation" }
+bw-bots = { path = "game/bots" }
+bw-session = { path = "game/session" }
 [profile.dev]
 debug = 0
 incremental = false

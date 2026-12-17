@@ -12,3 +12,6 @@ bw-weapons.workspace = true
 serde.workspace = true
 glam.workspace = true
 anyhow.workspace = true
+bw-modes.workspace = true
+tide-net.workspace = true
+serde_json.workspace = true
