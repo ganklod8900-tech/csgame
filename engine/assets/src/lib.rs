@@ -2,7 +2,6 @@
 use anyhow::{Context, Result, ensure};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
-use rayon::prelude::*;
 use std::{
     path::{Path, PathBuf},
     sync::mpsc,
@@ -32,17 +31,32 @@ pub struct Model {
 impl Model {
     pub fn load(p: impl AsRef<Path>) -> Result<Self> {
         let p = p.as_ref();
-        Self::decode(&std::fs::read(p).with_context(|| p.display().to_string())?)
-            .with_context(|| format!("decoding {}", p.display()))
+        let bytes = std::fs::read(p).with_context(|| p.display().to_string())?;
+        let cache = p
+            .parent()
+            .filter(|p| p.ends_with("models"))
+            .and_then(|m| m.parent())
+            .and_then(|a| {
+                let motion = a
+                    .join("animations")
+                    .join(p.file_stem()?)
+                    .with_extension("motion");
+                let data = std::fs::read(motion).ok()?;
+                tide_animation::unbake(&data, tide_animation::fingerprint(&bytes))
+            });
+        Self::from_bytes(&bytes, cache).with_context(|| format!("decoding {}", p.display()))
     }
     pub fn decode(bytes: &[u8]) -> Result<Self> {
+        Self::from_bytes(bytes, None)
+    }
+    fn from_bytes(bytes: &[u8], cache: Option<Vec<tide_animation::Clip>>) -> Result<Self> {
         let doc = gltf::Gltf::from_slice(bytes)?;
         let blob = doc.blob.as_deref().context("expected a GLB buffer")?;
         ensure!(
             doc.buffers().len() == 1 && doc.buffers().all(|b| b.length() <= blob.len()),
             "Use one embedded binary buffer"
         );
-        let mut rig = Rig::read(&doc, blob)?;
+        let mut rig = Rig::read_with_cache(&doc, blob, cache)?;
         let mut vertices = vec![];
         let mut indices = vec![];
         let mut glass = vec![];
@@ -162,7 +176,7 @@ impl Model {
     }
 }
 pub fn load_many(files: &[PathBuf]) -> Result<Vec<Model>> {
-    files.par_iter().map(Model::load).collect()
+    tide_core::jobs::batch(files, |p| Model::load(p))
 }
 
 /// Single consumer with bounded in-flight jobs, returning the handle and version.
@@ -191,8 +205,10 @@ impl<T: Send + 'static> Stream<T> {
         let tx = self.tx.clone();
         self.versions[id] += 1;
         let version = self.versions[id];
-        rayon::spawn(move || {
-            let _ = tx.send((id, version, job()));
+        tide_core::jobs::submit(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("resource loader panicked")));
+            let _ = tx.send((id, version, result));
         });
         true
     }

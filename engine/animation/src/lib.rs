@@ -25,11 +25,13 @@ pub struct Node {
     pub parent: Option<usize>,
     pub rest: Local,
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Values {
     Position(Vec<Vec3>),
     Rotation(Vec<Quat>),
     Scale(Vec<Vec3>),
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Track {
     pub node: usize,
     pub times: Vec<f32>,
@@ -58,6 +60,7 @@ impl Track {
         }
     }
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Clip {
     pub name: String,
     pub start: f32,
@@ -86,6 +89,13 @@ pub struct Rig {
 }
 impl Rig {
     pub fn read(doc: &gltf::Document, blob: &[u8]) -> Result<Self> {
+        Self::read_with_cache(doc, blob, None)
+    }
+    pub fn read_with_cache(
+        doc: &gltf::Document,
+        blob: &[u8],
+        cache: Option<Vec<Clip>>,
+    ) -> Result<Self> {
         let mut nodes: Vec<_> = doc
             .nodes()
             .map(|n| {
@@ -126,6 +136,18 @@ impl Rig {
             order.len() == nodes.len() && nodes.iter().all(|n| n.rest.matrix().is_finite()),
             "Invalid glTF node hierarchy"
         );
+        let bindings = (0..nodes.len()).map(|i| (i, Mat4::IDENTITY)).collect();
+        if let Some(clips) = cache
+            && clips.len() == doc.animations().len()
+            && clips.iter().all(|c| c.valid(nodes.len()))
+        {
+            return Ok(Self {
+                nodes,
+                clips,
+                order,
+                bindings,
+            });
+        }
         let mut clips = Vec::new();
         for a in doc.animations() {
             let mut tracks = Vec::new();
@@ -182,7 +204,10 @@ impl Rig {
                 })
             }
         }
-        let bindings = (0..nodes.len()).map(|i| (i, Mat4::IDENTITY)).collect();
+        ensure!(
+            clips.iter().all(|c| c.valid(nodes.len())),
+            "Malformed animation curves"
+        );
         Ok(Self {
             nodes,
             clips,
@@ -331,4 +356,68 @@ mod tests {
         m.set(Sample::repeat("Idle", 0.), 0.1, 0.2);
         assert!((m.set(Sample::once("Draw", 0.), 0.1, 0.2).weight - 0.5).abs() < 0.001)
     }
+}
+
+impl Clip {
+    fn valid(&self, nodes: usize) -> bool {
+        self.start.is_finite()
+            && self.duration.is_finite()
+            && self.duration > 0.
+            && self.tracks.iter().all(|t| {
+                t.node < nodes
+                    && !t.times.is_empty()
+                    && t.times.iter().all(|v| v.is_finite())
+                    && t.times.windows(2).all(|w| w[1] > w[0])
+                    && match &t.values {
+                        Values::Position(v) | Values::Scale(v) => {
+                            v.len() == t.times.len() && v.iter().all(|p| p.is_finite())
+                        }
+                        Values::Rotation(v) => {
+                            v.len() == t.times.len()
+                                && v.iter().all(|q| {
+                                    q.is_finite() && (q.length_squared() - 1.).abs() < 1e-3
+                                })
+                        }
+                    }
+            })
+    }
+}
+/// Keep a single key for constant NLA channels. Clip duration is independent
+/// of individual channel lengths. Rebuild from GLB on version or hash mismatch.
+pub fn bake(clips: &mut [Clip], source: u64) -> anyhow::Result<Vec<u8>> {
+    for track in clips.iter_mut().flat_map(|c| &mut c.tracks) {
+        let constant = match &track.values {
+            Values::Position(v) | Values::Scale(v) => v.iter().all(|p| *p == v[0]),
+            Values::Rotation(v) => v.iter().all(|q| *q == v[0]),
+        };
+        if constant {
+            track.times.truncate(1);
+            match &mut track.values {
+                Values::Position(v) | Values::Scale(v) => v.truncate(1),
+                Values::Rotation(v) => v.truncate(1),
+            }
+        }
+    }
+    let mut bytes = b"TIDEMOT1".to_vec();
+    bytes.extend_from_slice(&source.to_le_bytes());
+    let data = postcard::to_stdvec(clips)?;
+    bytes.extend_from_slice(&fingerprint(&data).to_le_bytes());
+    bytes.extend(data);
+    Ok(bytes)
+}
+pub fn unbake(bytes: &[u8], source: u64) -> Option<Vec<Clip>> {
+    if !bytes.starts_with(b"TIDEMOT1")
+        || bytes.len() < 24
+        || bytes.len() > 48_000_000
+        || bytes[8..16] != source.to_le_bytes()
+        || bytes[16..24] != fingerprint(&bytes[24..]).to_le_bytes()
+    {
+        return None;
+    }
+    postcard::from_bytes(&bytes[24..]).ok()
+}
+pub fn fingerprint(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf29ce484222325u64, |hash, b| {
+        (hash ^ *b as u64).wrapping_mul(0x100000001b3)
+    })
 }

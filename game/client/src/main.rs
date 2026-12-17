@@ -2,6 +2,7 @@
 mod content;
 mod front;
 mod fx;
+mod reload;
 mod sound;
 use front::{Choice, Front, Tab};
 mod match_ui;
@@ -186,6 +187,7 @@ struct Game {
     sound: Option<sound::Sound>,
     assets: Assets,
     effects: fx::Fx,
+    changes: reload::Changes,
     level: Level,
     live: Option<Live>,
     view: Option<View>,
@@ -285,6 +287,7 @@ impl Game {
             notes: vec![],
             assets,
             effects,
+            changes: reload::Changes::new(&root),
             range,
             input,
             look,
@@ -404,7 +407,29 @@ impl Game {
         let dt = if args.script { 1. / 60. } else { real.min(0.1) };
         self.elapsed += dt;
         self.log.timer = (self.log.timer - dt).max(0.);
-        self.assets.refresh(&mut self.g, dt);
+        if self.live.is_none() && self.replay.is_none() {
+            self.assets.refresh(&mut self.g, dt);
+            if self.input.take(Key::F5) {
+                self.changes.force();
+            }
+            if let Some(change) = self.changes.check(dt, self.assets.effects) {
+                match change {
+                    Ok((level, effects)) => {
+                        let item = self.range.player.kit.kind();
+                        self.level = level;
+                        self.effects = effects;
+                        self.range = Range::new(&self.level);
+                        self.range.equip(&self.level, item);
+                        self.look = self.range.player.look;
+                        self.hands = Default::default();
+                        self.actors = Default::default();
+                        self.feedback = Default::default();
+                        tracing::info!("reloaded map, equipment, hitboxes and effects");
+                    }
+                    Err(e) => tracing::error!("asset update rejected: {e:#}"),
+                }
+            }
+        }
         let size = self.g.window.inner_size();
         let scale = (size.width as f32 / 1030.)
             .min(size.height as f32 / 645.)

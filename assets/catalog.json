@@ -1,0 +1,1221 @@
+[
+  {
+    "file": "maps/caldera.glb",
+    "checksum": "af6d04fdca71fe20",
+    "size": 6440416,
+    "triangles": 104361,
+    "vertices": 181041,
+    "sphere": [
+      0.0,
+      -2.383812,
+      1.6148987,
+      279.17776
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "maps/greybox.glb",
+    "checksum": "918acb2150bb4238",
+    "size": 66136,
+    "triangles": 840,
+    "vertices": 1680,
+    "sphere": [
+      0.0,
+      4.0750003,
+      0.0,
+      46.257977
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/aster.glb",
+    "checksum": "9c69877e5fcff6d1",
+    "size": 768796,
+    "triangles": 10348,
+    "vertices": 12032,
+    "sphere": [
+      -0.061019987,
+      -0.15472513,
+      0.12097385,
+      0.51305485
+    ],
+    "clips": [
+      [
+        "Idle",
+        2.0
+      ],
+      [
+        "Draw",
+        0.36666667
+      ],
+      [
+        "Holster",
+        0.36666667
+      ],
+      [
+        "Fire",
+        0.2
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Inspect",
+        2.3333333
+      ],
+      [
+        "Equip",
+        0.36666667
+      ],
+      [
+        "Switch",
+        0.3
+      ],
+      [
+        "Walk",
+        0.7333333
+      ],
+      [
+        "Run",
+        0.5333333
+      ]
+    ],
+    "original_keys": 3920,
+    "baked_keys": 3782,
+    "skin_bindings": 24
+  },
+  {
+    "file": "models/aster_lod.glb",
+    "checksum": "b49e1e7c98fae2d9",
+    "size": 81380,
+    "triangles": 1124,
+    "vertices": 2021,
+    "sphere": [
+      0.0,
+      -0.07313817,
+      -0.05324219,
+      0.18193848
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/aster_world.glb",
+    "checksum": "840078da5fbe5ffe",
+    "size": 122116,
+    "triangles": 1780,
+    "vertices": 3141,
+    "sphere": [
+      0.0,
+      -0.07313817,
+      -0.05324219,
+      0.18193848
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/cinder.glb",
+    "checksum": "ede7bba6309a8798",
+    "size": 1125904,
+    "triangles": 11569,
+    "vertices": 16101,
+    "sphere": [
+      0.033791795,
+      0.90649235,
+      -0.1666031,
+      1.0750759
+    ],
+    "clips": [
+      [
+        "Idle",
+        1.8000001
+      ],
+      [
+        "Walk",
+        0.8333333
+      ],
+      [
+        "Run",
+        0.56666666
+      ],
+      [
+        "Strafe.L",
+        0.7333333
+      ],
+      [
+        "Strafe.R",
+        0.7333333
+      ],
+      [
+        "Jump",
+        0.6333333
+      ],
+      [
+        "Crouch",
+        1.2666667
+      ],
+      [
+        "Fire",
+        0.16666667
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Switch",
+        0.36666667
+      ],
+      [
+        "Hurt",
+        0.3
+      ],
+      [
+        "Death",
+        0.9
+      ]
+    ],
+    "original_keys": 3071,
+    "baked_keys": 2536,
+    "skin_bindings": 19
+  },
+  {
+    "file": "models/cinder_lod.glb",
+    "checksum": "d4725d5f573aa639",
+    "size": 375636,
+    "triangles": 1982,
+    "vertices": 2834,
+    "sphere": [
+      0.030627146,
+      0.90649235,
+      -0.16845655,
+      1.0758809
+    ],
+    "clips": [
+      [
+        "Idle",
+        1.8000001
+      ],
+      [
+        "Walk",
+        0.8333333
+      ],
+      [
+        "Run",
+        0.56666666
+      ],
+      [
+        "Strafe.L",
+        0.7333333
+      ],
+      [
+        "Strafe.R",
+        0.7333333
+      ],
+      [
+        "Jump",
+        0.6333333
+      ],
+      [
+        "Crouch",
+        1.2666667
+      ],
+      [
+        "Fire",
+        0.16666667
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Switch",
+        0.36666667
+      ],
+      [
+        "Hurt",
+        0.3
+      ],
+      [
+        "Death",
+        0.9
+      ]
+    ],
+    "original_keys": 3071,
+    "baked_keys": 2536,
+    "skin_bindings": 19
+  },
+  {
+    "file": "models/drum.glb",
+    "checksum": "080cd9d1d8f1f58b",
+    "size": 39256,
+    "triangles": 812,
+    "vertices": 946,
+    "sphere": [
+      0.0,
+      0.48,
+      0.0,
+      0.6506795
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/fin.glb",
+    "checksum": "1b2bb09f4a533cec",
+    "size": 373388,
+    "triangles": 5460,
+    "vertices": 5805,
+    "sphere": [
+      0.13255045,
+      -0.14279558,
+      0.09493144,
+      0.4230062
+    ],
+    "clips": [
+      [
+        "Idle",
+        2.0
+      ],
+      [
+        "Draw",
+        0.36666667
+      ],
+      [
+        "Holster",
+        0.36666667
+      ],
+      [
+        "Fire",
+        0.5333333
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Inspect",
+        2.3333333
+      ],
+      [
+        "Equip",
+        0.36666667
+      ],
+      [
+        "Switch",
+        0.3
+      ],
+      [
+        "Walk",
+        0.7333333
+      ],
+      [
+        "Run",
+        0.5333333
+      ]
+    ],
+    "original_keys": 1728,
+    "baked_keys": 1676,
+    "skin_bindings": 12
+  },
+  {
+    "file": "models/fin_lod.glb",
+    "checksum": "2e68ae73b6b5f818",
+    "size": 9324,
+    "triangles": 94,
+    "vertices": 133,
+    "sphere": [
+      -0.0011388585,
+      0.0,
+      -0.057019524,
+      0.1927063
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/fin_world.glb",
+    "checksum": "4c989421dec3a05b",
+    "size": 60996,
+    "triangles": 1236,
+    "vertices": 1472,
+    "sphere": [
+      0.0,
+      0.0,
+      -0.05675,
+      0.19347624
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/flux.glb",
+    "checksum": "51004298a1b2de2d",
+    "size": 1257048,
+    "triangles": 18412,
+    "vertices": 25590,
+    "sphere": [
+      -0.071789026,
+      -0.101746105,
+      -0.0010261536,
+      0.6214253
+    ],
+    "clips": [
+      [
+        "Idle",
+        2.0
+      ],
+      [
+        "Draw",
+        0.36666667
+      ],
+      [
+        "Holster",
+        0.36666667
+      ],
+      [
+        "Fire",
+        0.2
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Inspect",
+        2.3333333
+      ],
+      [
+        "Equip",
+        0.36666667
+      ],
+      [
+        "Switch",
+        0.3
+      ],
+      [
+        "Walk",
+        0.7333333
+      ],
+      [
+        "Run",
+        0.5333333
+      ]
+    ],
+    "original_keys": 3920,
+    "baked_keys": 3782,
+    "skin_bindings": 24
+  },
+  {
+    "file": "models/flux_lod.glb",
+    "checksum": "daf31d871b0f3d7b",
+    "size": 89076,
+    "triangles": 1244,
+    "vertices": 2212,
+    "sphere": [
+      0.0,
+      -0.081365876,
+      -0.07140438,
+      0.43211237
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/flux_world.glb",
+    "checksum": "c7d3f4856b9b8b5c",
+    "size": 610788,
+    "triangles": 9844,
+    "vertices": 16713,
+    "sphere": [
+      -0.0145,
+      -0.081365876,
+      -0.070250005,
+      0.43567297
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/fx/flare.glb",
+    "checksum": "6a96aa3c77c1e7d4",
+    "size": 12416,
+    "triangles": 160,
+    "vertices": 292,
+    "sphere": [
+      0.017270433,
+      0.0073850583,
+      -0.09499999,
+      0.15722814
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/fx/fragment.glb",
+    "checksum": "644748b8d9de418d",
+    "size": 5660,
+    "triangles": 40,
+    "vertices": 78,
+    "sphere": [
+      0.0,
+      0.049999997,
+      0.060000002,
+      0.72616524
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/fx/mark.glb",
+    "checksum": "5f77921ff1b3b3a1",
+    "size": 9516,
+    "triangles": 85,
+    "vertices": 187,
+    "sphere": [
+      0.018140852,
+      0.023,
+      0.077677965,
+      1.5997188
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/fx/puff.glb",
+    "checksum": "25f819f55369c2f2",
+    "size": 3920,
+    "triangles": 66,
+    "vertices": 75,
+    "sphere": [
+      0.049515575,
+      0.0,
+      0.0,
+      1.6892766
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/fx/shell.glb",
+    "checksum": "0fe9ec1f7fb2ecde",
+    "size": 6512,
+    "triangles": 84,
+    "vertices": 120,
+    "sphere": [
+      0.0,
+      0.0,
+      -0.01925,
+      0.020815438
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/fx/spark.glb",
+    "checksum": "55bd7b07cbfba544",
+    "size": 2180,
+    "triangles": 16,
+    "vertices": 30,
+    "sphere": [
+      -0.047745734,
+      0.0,
+      2.9802322e-8,
+      0.8250218
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/kestrel.glb",
+    "checksum": "c2f766f3424f0680",
+    "size": 1429840,
+    "triangles": 21338,
+    "vertices": 30477,
+    "sphere": [
+      -0.071789026,
+      -0.07899611,
+      -0.19352616,
+      0.7745769
+    ],
+    "clips": [
+      [
+        "Idle",
+        2.0
+      ],
+      [
+        "Draw",
+        0.36666667
+      ],
+      [
+        "Holster",
+        0.36666667
+      ],
+      [
+        "Fire",
+        0.2
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Inspect",
+        2.3333333
+      ],
+      [
+        "Equip",
+        0.36666667
+      ],
+      [
+        "Switch",
+        0.3
+      ],
+      [
+        "Walk",
+        0.7333333
+      ],
+      [
+        "Run",
+        0.5333333
+      ]
+    ],
+    "original_keys": 3920,
+    "baked_keys": 3782,
+    "skin_bindings": 24
+  },
+  {
+    "file": "models/kestrel_lod.glb",
+    "checksum": "768116733e59e887",
+    "size": 93196,
+    "triangles": 1576,
+    "vertices": 2308,
+    "sphere": [
+      -7.450581e-9,
+      -0.02611588,
+      -0.2639044,
+      0.59901196
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/kestrel_world.glb",
+    "checksum": "b9e974a79bbe4132",
+    "size": 783812,
+    "triangles": 12770,
+    "vertices": 21600,
+    "sphere": [
+      -0.0070000067,
+      -0.02611588,
+      -0.26275003,
+      0.60088056
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/mist.glb",
+    "checksum": "3d72973102c0bb8d",
+    "size": 426108,
+    "triangles": 6332,
+    "vertices": 7255,
+    "sphere": [
+      0.12281449,
+      -0.12909558,
+      0.18868144,
+      0.36555034
+    ],
+    "clips": [
+      [
+        "Idle",
+        2.0
+      ],
+      [
+        "Draw",
+        0.36666667
+      ],
+      [
+        "Holster",
+        0.36666667
+      ],
+      [
+        "Fire",
+        0.59999996
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Inspect",
+        2.3333333
+      ],
+      [
+        "Equip",
+        0.36666667
+      ],
+      [
+        "Switch",
+        0.3
+      ],
+      [
+        "Walk",
+        0.7333333
+      ],
+      [
+        "Run",
+        0.5333333
+      ]
+    ],
+    "original_keys": 1734,
+    "baked_keys": 1682,
+    "skin_bindings": 12
+  },
+  {
+    "file": "models/mist_lod.glb",
+    "checksum": "fa2a6f1142aeb7de",
+    "size": 10756,
+    "triangles": 120,
+    "vertices": 180,
+    "sphere": [
+      0.0,
+      -0.013727061,
+      0.0031431671,
+      0.1172739
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/mist_world.glb",
+    "checksum": "429da79db2fdd01c",
+    "size": 113396,
+    "triangles": 2108,
+    "vertices": 2922,
+    "sphere": [
+      0.0,
+      -0.012800001,
+      0.0021886174,
+      0.12103599
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/pulse.glb",
+    "checksum": "fdac2d0e2df7b276",
+    "size": 425876,
+    "triangles": 6332,
+    "vertices": 7255,
+    "sphere": [
+      0.12006449,
+      -0.12909558,
+      0.18637961,
+      0.3684081
+    ],
+    "clips": [
+      [
+        "Idle",
+        2.0
+      ],
+      [
+        "Draw",
+        0.36666667
+      ],
+      [
+        "Holster",
+        0.36666667
+      ],
+      [
+        "Fire",
+        0.59999996
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Inspect",
+        2.3333333
+      ],
+      [
+        "Equip",
+        0.36666667
+      ],
+      [
+        "Switch",
+        0.3
+      ],
+      [
+        "Walk",
+        0.7333333
+      ],
+      [
+        "Run",
+        0.5333333
+      ]
+    ],
+    "original_keys": 1734,
+    "baked_keys": 1682,
+    "skin_bindings": 12
+  },
+  {
+    "file": "models/pulse_lod.glb",
+    "checksum": "9b7c8afd26ccb686",
+    "size": 10756,
+    "triangles": 120,
+    "vertices": 180,
+    "sphere": [
+      0.0,
+      -0.013727061,
+      0.0031431671,
+      0.1172739
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/pulse_world.glb",
+    "checksum": "af19c599f9221716",
+    "size": 113388,
+    "triangles": 2108,
+    "vertices": 2922,
+    "sphere": [
+      0.0,
+      -0.012800001,
+      0.0,
+      0.124672666
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/quarry.glb",
+    "checksum": "2170b629e0d54b71",
+    "size": 1336792,
+    "triangles": 19862,
+    "vertices": 28003,
+    "sphere": [
+      -0.07107109,
+      -0.13802858,
+      -0.14502616,
+      0.71603453
+    ],
+    "clips": [
+      [
+        "Idle",
+        2.0
+      ],
+      [
+        "Draw",
+        0.36666667
+      ],
+      [
+        "Holster",
+        0.36666667
+      ],
+      [
+        "Fire",
+        0.2
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Inspect",
+        2.3333333
+      ],
+      [
+        "Equip",
+        0.36666667
+      ],
+      [
+        "Switch",
+        0.3
+      ],
+      [
+        "Walk",
+        0.7333333
+      ],
+      [
+        "Run",
+        0.5333333
+      ]
+    ],
+    "original_keys": 3814,
+    "baked_keys": 3676,
+    "skin_bindings": 24
+  },
+  {
+    "file": "models/quarry_lod.glb",
+    "checksum": "76c4b0c073ab1813",
+    "size": 100936,
+    "triangles": 1476,
+    "vertices": 2600,
+    "sphere": [
+      0.0,
+      -0.04489135,
+      -0.21540439,
+      0.51988566
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/quarry_world.glb",
+    "checksum": "6a160907df99a0d9",
+    "size": 692764,
+    "triangles": 11294,
+    "vertices": 19126,
+    "sphere": [
+      -0.0145,
+      -0.044493057,
+      -0.21425001,
+      0.5230657
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/relay.glb",
+    "checksum": "18e6e89f274e8f75",
+    "size": 56684,
+    "triangles": 784,
+    "vertices": 1416,
+    "sphere": [
+      0.0,
+      0.2375,
+      0.0,
+      0.38578653
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/rift.glb",
+    "checksum": "599418db767e8b2a",
+    "size": 1381216,
+    "triangles": 20302,
+    "vertices": 29109,
+    "sphere": [
+      -0.071789026,
+      -0.101746105,
+      -0.08902614,
+      0.6848801
+    ],
+    "clips": [
+      [
+        "Idle",
+        2.0
+      ],
+      [
+        "Draw",
+        0.36666667
+      ],
+      [
+        "Holster",
+        0.36666667
+      ],
+      [
+        "Fire",
+        0.2
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Inspect",
+        2.3333333
+      ],
+      [
+        "Equip",
+        0.36666667
+      ],
+      [
+        "Switch",
+        0.3
+      ],
+      [
+        "Walk",
+        0.7333333
+      ],
+      [
+        "Run",
+        0.5333333
+      ]
+    ],
+    "original_keys": 3920,
+    "baked_keys": 3782,
+    "skin_bindings": 24
+  },
+  {
+    "file": "models/rift_lod.glb",
+    "checksum": "606a753cb6c848cb",
+    "size": 89076,
+    "triangles": 1244,
+    "vertices": 2212,
+    "sphere": [
+      0.0,
+      -0.048865877,
+      -0.15940437,
+      0.49263665
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/rift_world.glb",
+    "checksum": "1f9011b3661b26fb",
+    "size": 734956,
+    "triangles": 11734,
+    "vertices": 20232,
+    "sphere": [
+      -0.0145,
+      -0.048865877,
+      -0.15824999,
+      0.49596766
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/sounder.glb",
+    "checksum": "b3ad57f3dc9bbf80",
+    "size": 1121116,
+    "triangles": 11540,
+    "vertices": 16012,
+    "sphere": [
+      0.033791795,
+      0.90649235,
+      -0.1666031,
+      1.0750759
+    ],
+    "clips": [
+      [
+        "Idle",
+        1.8000001
+      ],
+      [
+        "Walk",
+        0.8333333
+      ],
+      [
+        "Run",
+        0.56666666
+      ],
+      [
+        "Strafe.L",
+        0.7333333
+      ],
+      [
+        "Strafe.R",
+        0.7333333
+      ],
+      [
+        "Jump",
+        0.6333333
+      ],
+      [
+        "Crouch",
+        1.2666667
+      ],
+      [
+        "Fire",
+        0.16666667
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Switch",
+        0.36666667
+      ],
+      [
+        "Hurt",
+        0.3
+      ],
+      [
+        "Death",
+        0.9
+      ]
+    ],
+    "original_keys": 3071,
+    "baked_keys": 2536,
+    "skin_bindings": 19
+  },
+  {
+    "file": "models/sounder_lod.glb",
+    "checksum": "7baaea592e85910b",
+    "size": 374332,
+    "triangles": 1970,
+    "vertices": 2810,
+    "sphere": [
+      0.030627146,
+      0.90649235,
+      -0.16845655,
+      1.0758809
+    ],
+    "clips": [
+      [
+        "Idle",
+        1.8000001
+      ],
+      [
+        "Walk",
+        0.8333333
+      ],
+      [
+        "Run",
+        0.56666666
+      ],
+      [
+        "Strafe.L",
+        0.7333333
+      ],
+      [
+        "Strafe.R",
+        0.7333333
+      ],
+      [
+        "Jump",
+        0.6333333
+      ],
+      [
+        "Crouch",
+        1.2666667
+      ],
+      [
+        "Fire",
+        0.16666667
+      ],
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Switch",
+        0.36666667
+      ],
+      [
+        "Hurt",
+        0.3
+      ],
+      [
+        "Death",
+        0.9
+      ]
+    ],
+    "original_keys": 3071,
+    "baked_keys": 2536,
+    "skin_bindings": 19
+  },
+  {
+    "file": "models/target.glb",
+    "checksum": "df3d2d9c9bc1cfc6",
+    "size": 132072,
+    "triangles": 2736,
+    "vertices": 3416,
+    "sphere": [
+      0.0,
+      0.8695,
+      0.0,
+      0.97875184
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  }
+]

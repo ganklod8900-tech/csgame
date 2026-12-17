@@ -39,3 +39,6 @@ if 'operator-preview' in args:
 if wants('effects'):
     import effects
     effects.build()
+if wants('library'):
+    import library
+    library.build()

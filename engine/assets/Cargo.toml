@@ -9,6 +9,6 @@ glam.workspace = true
 gltf.workspace = true
 bytemuck.workspace = true
 anyhow.workspace = true
-rayon.workspace = true
+tide-core.workspace = true
 tide-animation.workspace = true
 image.workspace = true

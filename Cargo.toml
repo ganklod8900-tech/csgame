@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine/*", "game/*", "tools/map_compiler", "tests"]
+members = ["engine/*", "game/*", "tools/map_compiler", "tools/asset_compiler", "tests"]
 
 [workspace.package]
 edition = "2024"

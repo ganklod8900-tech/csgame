@@ -110,7 +110,7 @@ class Mesh:
         o=obj('Type',f)
         dg=bpy.context.evaluated_depsgraph_get()
         me=bpy.data.meshes.new_from_object(o.evaluated_get(dg))
-        self.add([p.co[:] for p in me.vertices],[p.vertices[:] for p in me.polygons],m,c,(angle,0,yaw))
+        self.add([p.co[:] for p in me.vertices],[p.vertices[:] for p in me.polygons if p.area>1e-12],m,c,(angle,0,yaw))
         bpy.data.objects.remove(o,do_unlink=True)
         bpy.data.curves.remove(f);bpy.data.meshes.remove(me)
     def finish(self,parent=None,pivot=(0,0,0),uv=1.):

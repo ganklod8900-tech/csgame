@@ -149,8 +149,22 @@ def firearm(idx,body,slide,mag,hi):
         b((0,end-.02,.08),(.008,.016,.016),'led')
     return length
 
-def melee(g,idx,move):
+def melee(g,idx,move,hi):
     b,t=g.box,g.tube
+    if not hi:
+        if idx==5:
+            t((0,-.094,0),(0,.034,0),.023,'rubber',7)
+            b((0,.042,0),(.025,.017,.106),'receiver')
+            g.prism([(.049,-.019),(.168,-.017),(.241,.031),(.164,.026),(.051,.023)],.009,'blade')
+            move.torus((0,-.106,0),.018,.0035,'nickel',(0,pi/2,0),7,3)
+            return .248
+        tone='enamel' if idx==6 else 'copper'
+        t((0,0,-.102),(0,0,.029),.052,'carbon',8)
+        for z in [-.101,.012]:
+            t((0,0,z),(0,0,z+.019),.053,tone,8)
+        t((0,0,.028),(0,0,.053),.031,'nickel',7)
+        move.box((0,-.038,.034),(.028,.015,.081),'carbon',(-.36,0,0))
+        return .064
     if idx==5:
         t((0,-.094,0),(0,.034,0),.022,'rubber',14)
         for j in range(8):t((0,-.09+.014*j,0),(0,-.084+.014*j,0),.024,'carbon',14)
@@ -200,9 +214,12 @@ def hand(parent,k,idx):
     if k==-1:
         b(wrist-d*.061+Vector((-.017,0,.041)),(.08,.066,.02),'carbon',(.27,-.22,-.43),.008)
         b(wrist-d*.061+Vector((-.021,0,.05)),(.052,.041,.008),'enamel',(.27,-.22,-.43),.004)
+    groups=[range(len(g.verts))]
     s(center,(.045,.061,.056),'knit',16,10,(.44,0,0))
     s(center+Vector((k*.026,-.007,0)),(.028,.052,.044),'palm',14,9,(.36,0,0))
+    groups.append(range(groups[0].stop,len(g.verts)))
     for j in range(4):
+        begin=len(g.verts)
         if k>0 or idx==1:
             p=center+Vector((k*.011,.026,.038-.021*j))
             a=p+Vector((-k*.023,.025,-.002));q=a+Vector((-k*.039,-.002,.005))
@@ -214,13 +231,19 @@ def hand(parent,k,idx):
         r=.0128-j*.0008
         s(p,(.016,.015,.015),'palm',9,6)
         for u,v in [(p,a),(a,q)]:
+            if u==a:mid=len(g.verts)
             t(u,v,r,'knit',10,r*.93)
             s(v,(r,r,r),'rubber',9,6)
+        groups.append((p,a,q,range(begin,mid),range(mid,len(g.verts))))
+    begin=len(g.verts)
     p=center+Vector((k*.012,-.022,.028));a=p+Vector((0,.027,.041));q=a+Vector((-k*.018,.043,.01))
     for u,v in [(p,a),(a,q)]:
+        if u==a:mid=len(g.verts)
         t(u,v,.019,'palm',12,.015)
         s(v,(.015,.018,.015),'knit',10,6)
-    return g.finish(parent,center,uv=5)
+    groups.append((p,a,q,range(begin,mid),range(mid,len(g.verts))))
+    from glove import bind
+    return bind(parent,g,k,elbow,wrist,center,groups,weapon)
 def animate(root,slide,mag,left,idx):
     zero=(0,0,0);rest=(0,zero,zero)
     def end(t):return (t,zero,zero)
@@ -250,7 +273,7 @@ def build(idx,fp=True,hi=True):
     reset();colors()
     root=empty('Grip')
     body=Mesh('Receiver');slide=Mesh('Bolt');mag=Mesh('Magazine')
-    tip=firearm(idx,body,slide,mag,hi) if idx<5 else melee(body,idx,slide)
+    tip=firearm(idx,body,slide,mag,hi) if idx<5 else melee(body,idx,slide,hi)
     body.finish(root,uv=3.5)
     slide=slide.finish(root,pivot=(0,.03,.028),uv=4)
     mag=mag.finish(root,pivot=(0,.14,-.075),uv=4)

@@ -1,4 +1,5 @@
 //! Fixed-rate simulation clock and a right-handed, Y-up first-person camera.
+pub mod jobs;
 use glam::{Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]

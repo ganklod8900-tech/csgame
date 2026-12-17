@@ -25,10 +25,18 @@ def build(detailed):
     world={'name':'Caldera 07','bounds':[30,33],'solids':[],'spawns':[],'sites':[],'targets':[],'lights':[],'ladders':[],'cover':[],'props':[]}
     mesh=Mesh('Caldera' if detailed else 'Blockout')
     box=mesh.box
-    collision=Mesh('COL_static')
+    collisions=bpy.data.collections.new('Collision')
+    bpy.context.scene.collection.children.link(collisions)
     def solid(c,d,m='chalk',surface='Stone',b=0):
         world['solids'].append(dict(center=point(*c),size=size(*d),surface=surface))
+        order=len(world['solids'])-1
+        collision=Mesh(f'COL_{order:03d}')
         collision.box(c,d,'oxide')
+        col=collision.finish(pivot=c)
+        col.hide_render=True;col.display_type='WIRE';col.hide_set(True)
+        col['tide_role']='collision';col['tide_order']=order;col['tide_surface']=surface
+        collisions.objects.link(col)
+        bpy.context.collection.objects.unlink(col)
         box(c,d,m if detailed else ('concrete' if c[2]<=0. else m),b=b if detailed else 0)
     def wall(x,y,w,d,h,m='chalk',base=0):
         solid((x,y,base+h/2),(w,d,h),m)
@@ -95,19 +103,32 @@ def build(detailed):
     # Visible naming and separate, non-rendering collision/semantic layers.
     if detailed:decorate(mesh,world,lamp)
     mesh.finish(uv=.32)
-    col=collision.finish()
-    col.hide_render=True;col.display_type='WIRE';col.hide_set(True);col['tide_role']='collision'
+    scene=bpy.context.scene
+    scene['tide_label']=world['name']
+    scene['tide_bounds']=world['bounds']
     for key in ['spawns','sites','ladders','lights','targets','cover','props']:
         for i,item in enumerate(world[key]):
             p=item['center'] if type(item)==dict else item
             marker=empty(key+'_'+str(i),(p[0],-p[2],p[1]))
-            marker['tide_role']=key
+            marker['tide_role']=key;marker['tide_order']=i
+            if key=='spawns':
+                marker.rotation_euler.z=-item['yaw']
+                marker.empty_display_type='SINGLE_ARROW'
             marker.hide_render=True
-            marker.empty_display_type='SPHERE';marker.empty_display_size=.24
+            if key=='sites':
+                marker.empty_display_type='CIRCLE';marker.empty_display_size=item['radius']
+            elif key!='spawns':
+                marker.empty_display_type='SPHERE';marker.empty_display_size=.24
             if type(item)==dict:
                 for k,v in item.items():
                     if k!='center':marker[k]=v
     name='caldera' if detailed else 'greybox'
+    nav=root/'assets/maps'/(name+'.nav')
+    if nav.is_file():
+        import sys
+        sys.path.insert(0,str(root/'tools/blender_addon'))
+        from tide_bridge import import_navigation
+        print('Imported navigation cells',import_navigation(scene,nav))
     save('maps/'+name)
     export('maps/'+name)
     Path(output('assets/maps/'+name+'.json')).write_text(json.dumps(world,indent=1))
