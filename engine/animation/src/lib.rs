@@ -342,22 +342,6 @@ impl Machine {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn inverse() {
-        let p = elbow(Vec3::ZERO, Vec3::X, Vec3::Z, 0.8, 0.55);
-        assert!((p.length() - 0.8).abs() < 1e-5 && (p.distance(Vec3::X) - 0.55).abs() < 1e-5)
-    }
-    #[test]
-    fn blend() {
-        let mut m = Machine::default();
-        m.set(Sample::repeat("Idle", 0.), 0.1, 0.2);
-        assert!((m.set(Sample::once("Draw", 0.), 0.1, 0.2).weight - 0.5).abs() < 0.001)
-    }
-}
-
 impl Clip {
     fn valid(&self, nodes: usize) -> bool {
         self.start.is_finite()
@@ -420,4 +404,20 @@ pub fn fingerprint(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf29ce484222325u64, |hash, b| {
         (hash ^ *b as u64).wrapping_mul(0x100000001b3)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn inverse() {
+        let p = elbow(Vec3::ZERO, Vec3::X, Vec3::Z, 0.8, 0.55);
+        assert!((p.length() - 0.8).abs() < 1e-5 && (p.distance(Vec3::X) - 0.55).abs() < 1e-5)
+    }
+    #[test]
+    fn blend() {
+        let mut m = Machine::default();
+        m.set(Sample::repeat("Idle", 0.), 0.1, 0.2);
+        assert!((m.set(Sample::once("Draw", 0.), 0.1, 0.2).weight - 0.5).abs() < 0.001)
+    }
 }

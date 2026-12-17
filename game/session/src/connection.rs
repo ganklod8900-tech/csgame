@@ -122,10 +122,7 @@ impl Connection {
                         ErrorKind::WouldBlock
                             | ErrorKind::ConnectionRefused
                             | ErrorKind::ConnectionReset
-                    ) =>
-                {
-                    ()
-                }
+                    ) => {}
                 Err(e) => err = Some(e),
             }
         })?;
@@ -250,7 +247,7 @@ impl Connection {
                         && self.reliable.accept(note.id)
                     {
                         if let Notice::Roster(names) = &note.payload {
-                            self.names = names.clone()
+                            self.names.clone_from(names.as_ref())
                         }
                         self.events.push(note.payload)
                     }

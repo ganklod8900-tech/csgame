@@ -28,3 +28,4 @@ bw-bots.workspace = true
 bw-modes.workspace = true
 tide-audio.workspace = true
 tide-particles.workspace = true
+tide-ui.workspace = true

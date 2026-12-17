@@ -1,0 +1,68 @@
+"""Package already-built release targets. Includes no personal data, logs or recording files."""
+from pathlib import Path
+import argparse
+import hashlib
+import os
+import subprocess
+from zipfile import ZipFile, ZIP_DEFLATED
+
+root=Path(__file__).resolve().parents[1]
+os.chdir(root)
+parser=argparse.ArgumentParser()
+parser.add_argument('platform',choices=['win64','linux','source'])
+parser.add_argument('--bin-dir',type=Path)
+parser.add_argument('--client-only',action='store_true')
+parser.add_argument('--server',action='store_true')
+args=parser.parse_args()
+win=args.platform=='win64'
+source=args.platform=='source'
+folder='Breakwater-'+args.platform+('-server' if args.server else '')
+binaries=args.bin_dir or Path('target/x86_64-pc-windows-gnu/release' if win and os.name!='nt' else 'target/release')
+dist=root/'dist'
+dist.mkdir(exist_ok=True)
+target=dist/(folder+'.zip')
+temporary=target.with_suffix('.tmp')
+with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
+    def add(path,filename=None):
+        z.write(path,folder+'/'+(filename or Path(path).as_posix()))
+    if source:
+        paths=subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
+        for f in filter(bool,paths):
+            add(f)
+    else:
+        names=['breakwater-server']
+        if not args.server:
+            names+=['breakwater','map-compiler','asset-compiler']
+            if not args.client_only:
+                names+=['tide-editor']
+        for name in names:
+            exe=name+('.exe' if win else '')
+            add(binaries/exe,exe)
+        for path in sorted(Path('assets').rglob('*')):
+            if not path.is_file() or path.suffix in ('.tmp','.log') or '.new.' in path.name:
+                continue
+            if args.server and path.parts[1]!='config' and path.name not in ('caldera.nav','caldera.json'):
+                continue
+            add(path)
+        for f in ['README.md','ROADMAP.md','docs/CONTROLS.md','docs/NETWORK.md','docs/THIRD_PARTY.md']:
+            if Path(f).is_file():add(f)
+        if not args.server:
+            add('tools/blender_addon/tide_bridge.py','tools/tide_bridge.py')
+        if win:
+            def batch(key,command):
+                z.writestr(folder+'/'+key+'.cmd','@echo off\r\ncd /d "%~dp0"\r\n'+command+'\r\nif errorlevel 1 pause\r\n')
+            if not args.server:
+                batch('Play','breakwater.exe')
+                batch('Range','breakwater.exe --range')
+                batch('Bots','breakwater.exe --bots')
+                batch('Vulkan','set WGPU_BACKEND=vulkan\r\nbreakwater.exe')
+                batch('DirectX12','set WGPU_BACKEND=dx12\r\nbreakwater.exe')
+            batch('LocalServer','breakwater-server.exe --config assets/config/server.json --bind 127.0.0.1:29370')
+with ZipFile(temporary) as z:
+    bad=z.testzip()
+    if bad:raise RuntimeError('Broken archive member '+bad)
+    count=len(z.infolist())
+os.replace(temporary,target)
+digest=hashlib.sha256(target.read_bytes()).hexdigest()
+target.with_suffix('.zip.sha256').write_text(f'{digest}  {target.name}\n')
+print(target.name, count, target.stat().st_size, digest)

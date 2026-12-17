@@ -1,7 +1,9 @@
 //! CPU-side binary glTF, streaming and dependency tracking. No graphics dependency.
+pub mod material;
 use anyhow::{Context, Result, ensure};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
+use material::{Material, Materials, Region};
 use std::{
     path::{Path, PathBuf},
     sync::mpsc,
@@ -25,6 +27,7 @@ pub struct Model {
     pub indices: Vec<u32>,
     pub opaque: u32,
     pub rig: Rig,
+    pub regions: Vec<Region>,
     pub min: Vec3,
     pub max: Vec3,
 }
@@ -44,7 +47,20 @@ impl Model {
                 let data = std::fs::read(motion).ok()?;
                 tide_animation::unbake(&data, tide_animation::fingerprint(&bytes))
             });
-        Self::from_bytes(&bytes, cache).with_context(|| format!("decoding {}", p.display()))
+        let mut model =
+            Self::from_bytes(&bytes, cache).with_context(|| format!("decoding {}", p.display()))?;
+        if let Some(root) = p
+            .ancestors()
+            .skip(1)
+            .take(4)
+            .find(|d| d.join("config").is_dir())
+        {
+            let overrides = Materials::load(&root.join("config/materials.json"))?;
+            if !overrides.0.is_empty() {
+                overrides.apply(&mut model)
+            }
+        }
+        Ok(model)
     }
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         Self::from_bytes(bytes, None)
@@ -58,6 +74,7 @@ impl Model {
         );
         let mut rig = Rig::read_with_cache(&doc, blob, cache)?;
         let mut vertices = vec![];
+        let mut regions = vec![];
         let mut indices = vec![];
         let mut glass = vec![];
         let mut min = Vec3::splat(f32::INFINITY);
@@ -143,6 +160,17 @@ impl Model {
                         weights: weight,
                     });
                 }
+                regions.push(Region {
+                    name: m.name().unwrap_or("unassigned").to_owned(),
+                    vertices: base as usize..vertices.len(),
+                    source: Material {
+                        color: [color[0], color[1], color[2]],
+                        roughness: surface[0],
+                        metallic: surface[1],
+                        emission: emit,
+                        layer,
+                    },
+                });
                 let dst = if color[3] < 0.999 {
                     &mut glass
                 } else {
@@ -169,6 +197,7 @@ impl Model {
             vertices,
             indices,
             opaque,
+            regions,
             rig,
             min,
             max,

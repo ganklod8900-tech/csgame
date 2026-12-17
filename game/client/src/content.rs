@@ -17,6 +17,7 @@ pub struct Assets {
     pub operators: [[usize; 2]; 2],
     pub weapons: [[usize; 3]; 8],
     watch: Vec<Watch>,
+    paint: Watch,
     stream: Stream<Model>,
     check: f32,
 }
@@ -51,6 +52,7 @@ impl Assets {
             operators,
             weapons,
             watch: files.into_iter().map(Watch::new).collect(),
+            paint: Watch::new(root.join("config/materials.json")),
             stream,
             check: 0.,
         })
@@ -59,6 +61,11 @@ impl Assets {
         self.check -= dt;
         if self.check <= 0. {
             self.check = 0.7;
+            if self.paint.changed() {
+                for src in &mut self.watch {
+                    src.last = None;
+                }
+            }
             for (id, w) in self.watch.iter_mut().enumerate() {
                 let last = w.last;
                 if w.changed() {

@@ -12,3 +12,5 @@ anyhow.workspace = true
 tide-core.workspace = true
 tide-animation.workspace = true
 image.workspace = true
+serde.workspace = true
+serde_json.workspace = true

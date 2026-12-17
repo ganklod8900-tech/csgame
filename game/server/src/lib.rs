@@ -225,7 +225,7 @@ impl Host {
         }
     }
     fn announce(&mut self) {
-        self.broadcast(Notice::Roster(self.roster()))
+        self.broadcast(Notice::Roster(Box::new(self.roster())))
     }
     fn disconnect(&mut self, id: usize) {
         if let Some(p) = self.peers[id].take() {

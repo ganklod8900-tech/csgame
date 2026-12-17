@@ -50,8 +50,8 @@ impl Sound {
         }
         for (i, key) in ["stone", "wood", "metal", "glass"].into_iter().enumerate() {
             impact[i] = bank.id(&format!("impact_{key}"))?;
-            for j in 0..3 {
-                step[i][j] = bank.id(&format!("step_{key}{j}"))?;
+            for (j, step) in step[i].iter_mut().enumerate() {
+                *step = bank.id(&format!("step_{key}{j}"))?;
             }
         }
         let mut coast = Play::new(bank.id("coast")?, Bus::Ambience, 0.21);

@@ -160,8 +160,10 @@ impl Bank {
                 "Invalid HRTF bank"
             );
             let mut floats = bytes[8..]
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes(b.try_into().unwrap()));
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b));
             let mut read = || {
                 std::array::from_fn(|_| {
                     Vec4::from_array(std::array::from_fn(|_| floats.next().unwrap()))
@@ -281,7 +283,7 @@ impl Voice {
         let b = &self.buffer[self.index..self.index + TAPS];
         let mut l = Vec4::ZERO;
         let mut r = Vec4::ZERO;
-        for (i, chunk) in b.chunks_exact(4).enumerate() {
+        for (i, chunk) in b.as_chunks::<4>().0.iter().enumerate() {
             let input = Vec4::from_slice(chunk);
             l += input * f.left[i];
             r += input * f.right[i];

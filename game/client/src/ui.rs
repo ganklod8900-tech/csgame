@@ -1,87 +1,12 @@
 use super::{Prefs, content::Feedback};
-use anyhow::Result;
 use bw_shared::{Level, Player, Range};
 use bw_weapons::Kind;
 use egui::*;
 use glam::Vec3;
-use std::path::Path;
 use tide_profiler::Report;
 use tide_renderer::{Preset, Settings, Stats};
 
-pub const MINT: Color32 = Color32::from_rgb(103, 247, 211);
-pub const ORANGE: Color32 = Color32::from_rgb(255, 119, 70);
-pub const PAPER: Color32 = Color32::from_rgb(244, 247, 235);
-pub const INK: Color32 = Color32::from_rgb(10, 23, 30);
-pub const DIM: Color32 = Color32::from_rgb(162, 185, 191);
-pub fn glass(a: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(8, 21, 30, a)
-}
-pub fn configure(ctx: &Context, root: &Path) -> Result<()> {
-    let mut fonts = FontDefinitions::default();
-    for (id, path) in [
-        ("body", "OpenSans-Semibold.ttf"),
-        ("display", "BarlowCondensed-Bold.ttf"),
-    ] {
-        fonts.font_data.insert(
-            id.into(),
-            FontData::from_owned(std::fs::read(root.join("fonts").join(path))?).into(),
-        );
-    }
-    fonts
-        .families
-        .get_mut(&FontFamily::Proportional)
-        .unwrap()
-        .insert(0, "body".into());
-    let mut family = fonts.families[&FontFamily::Proportional].clone();
-    family.insert(0, "display".into());
-    fonts
-        .families
-        .insert(FontFamily::Name("title".into()), family);
-    ctx.set_fonts(fonts);
-    let mut style = (*ctx.style()).clone();
-    style.visuals = Visuals::dark();
-    style.visuals.panel_fill = INK;
-    style.visuals.window_fill = Color32::from_rgb(14, 31, 40);
-    style.visuals.window_corner_radius = CornerRadius::same(4);
-    style.visuals.window_stroke = Stroke::new(1_f32, glass(240));
-    style.visuals.selection.bg_fill = Color32::from_rgb(21, 109, 106);
-    style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(31, 54, 65);
-    style.visuals.widgets.active.bg_fill = Color32::from_rgb(25, 115, 105);
-    style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(34, 91, 98);
-    style.visuals.override_text_color = Some(PAPER);
-    style.spacing.button_padding = vec2(12., 7.);
-    style.spacing.item_spacing = vec2(10., 8.);
-    ctx.set_style(style);
-    Ok(())
-}
-pub fn title(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name("title".into()))
-}
-pub fn mono(size: f32) -> FontId {
-    FontId::monospace(size)
-}
-pub fn text(p: &Painter, at: Pos2, anchor: Align2, t: impl ToString, font: FontId, c: Color32) {
-    p.text(at, anchor, t.to_string(), font, c);
-}
-pub fn block(p: &Painter, r: Rect, color: Color32) {
-    p.rect_filled(r, 3., color);
-}
-pub fn logo(p: &Painter, at: Pos2, size: f32, c: Color32) {
-    let unit = size / 10.;
-    for (x, k) in [(0., 1.), (3.35, 1.), (6.7, 0.54)] {
-        let points = [
-            (x, 8.),
-            (x + 2.3, 8.),
-            (x + 2.3 + 3.5 * k, 8. - 7. * k),
-            (x + 3.5 * k, 8. - 7. * k),
-        ];
-        p.add(Shape::convex_polygon(
-            points.map(|(u, v)| at + vec2(u, v) * unit).to_vec(),
-            c,
-            Stroke::NONE,
-        ));
-    }
-}
+pub use tide_ui::*;
 pub fn radar(p: &Painter, r: Rect, level: &Level, me: &Player, allies: &[(Vec3, Color32)]) {
     let s = r.width() / 160.;
     let map = &level.world.map;
@@ -445,6 +370,8 @@ pub fn quality(ui: &mut Ui, p: &mut Prefs) {
         ui.end_row();
         ui.checkbox(&mut p.graphics.vsync, "Вертикальная синхронизация");
         ui.checkbox(&mut p.profile, "Профайлер  ·  F3");
+        ui.end_row();
+        ui.checkbox(&mut p.fullscreen, "На весь экран   ·   F11");
         ui.end_row();
     });
     ui.add(Slider::new(&mut p.graphics.exposure, 0.4..=1.6).text("Экспозиция"));

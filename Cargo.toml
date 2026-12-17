@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine/*", "game/*", "tools/map_compiler", "tools/asset_compiler", "tests"]
+members = ["engine/*", "game/*", "tools/map_compiler", "tools/asset_compiler", "tests", "editor"]
 
 [workspace.package]
 edition = "2024"
@@ -49,6 +49,9 @@ bw-session = { path = "game/session" }
 tide-audio = { path = "engine/audio" }
 tide-ecs = { path = "engine/ecs" }
 tide-particles = { path = "engine/particles" }
+tide-ui = { path = "engine/ui" }
+tide-scene = { path = "engine/scene" }
+breakwater = { path = "game/client" }
 [profile.dev]
 debug = 0
 incremental = false

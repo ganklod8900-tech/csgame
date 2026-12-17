@@ -1,9 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-mod content;
+use breakwater::{content, fx, sound};
+mod console;
 mod front;
-mod fx;
 mod reload;
-mod sound;
 use front::{Choice, Front, Tab};
 mod match_ui;
 use bw_bots::Difficulty;
@@ -42,6 +41,7 @@ struct Prefs {
     rules: Rules,
     difficulty: Difficulty,
     profile: bool,
+    fullscreen: bool,
     name: String,
 }
 impl Default for Prefs {
@@ -55,6 +55,7 @@ impl Default for Prefs {
             rules: Rules::default(),
             difficulty: Difficulty::Operator,
             profile: false,
+            fullscreen: false,
             name: "Pilot".into(),
         }
     }
@@ -65,6 +66,7 @@ enum Page {
     Play,
     Home,
     Chat,
+    Console,
     Score,
     Pause,
     Settings,
@@ -188,6 +190,7 @@ struct Game {
     assets: Assets,
     effects: fx::Fx,
     changes: reload::Changes,
+    console: tide_ui::Console,
     level: Level,
     live: Option<Live>,
     view: Option<View>,
@@ -288,6 +291,7 @@ impl Game {
             assets,
             effects,
             changes: reload::Changes::new(&root),
+            console: Default::default(),
             range,
             input,
             look,
@@ -430,6 +434,17 @@ impl Game {
                 }
             }
         }
+        if self.input.take(Key::F11) {
+            self.prefs.fullscreen = !self.prefs.fullscreen;
+            self.save();
+        }
+        if args.frames == 0 && self.g.window.fullscreen().is_some() != self.prefs.fullscreen {
+            self.g.window.set_fullscreen(
+                self.prefs
+                    .fullscreen
+                    .then_some(winit::window::Fullscreen::Borderless(None)),
+            );
+        }
         let size = self.g.window.inner_size();
         let scale = (size.width as f32 / 1030.)
             .min(size.height as f32 / 645.)
@@ -489,7 +504,14 @@ impl Game {
             }
             return Ok(self.quit);
         }
-        let text_input = self.page == Page::Chat;
+        if self.input.take(Key::F1) && self.page != Page::Chat {
+            self.open(if self.page == Page::Console {
+                Page::Play
+            } else {
+                Page::Console
+            });
+        }
+        let text_input = matches!(self.page, Page::Chat | Page::Console);
         if self.input.take(Key::Escape) {
             self.open(if self.page == Page::Play {
                 Page::Pause
@@ -609,15 +631,16 @@ impl Game {
         let mut allies = vec![];
         let mut player = if let Some(view) = &self.view {
             let own = &view.frame.players[view.id];
-            if !own.alive() && self.replay.is_none() && view.rules.mode == Mode::Relay {
-                if let Some(p) = view
+            if !own.alive()
+                && self.replay.is_none()
+                && view.rules.mode == Mode::Relay
+                && let Some(p) = view
                     .frame
                     .players
                     .iter()
                     .find(|p| p.side == own.side && p.alive())
-                {
-                    spectator = p.id as usize
-                }
+            {
+                spectator = p.id as usize
             }
             for other in &view.frame.players {
                 if other.id as usize != spectator
@@ -710,6 +733,7 @@ impl Game {
         let stats = self.g.stats;
         let mut menu = self.page;
         let mut equip = None;
+        let mut command = None;
         self.g.settings = self.prefs.graphics;
         let done = self.g.draw(
             &mut scene,
@@ -771,6 +795,15 @@ impl Game {
                 } else {
                     ui::range(ctx, &self.range, &self.level);
                 }
+                if menu == Page::Console {
+                    egui::Window::new("TIDE    /    F1   ·   help")
+                        .default_size([650., 298.])
+                        .show(ctx, |ui| {
+                            if let Some(cmd) = self.console.show(ui, true) {
+                                command = Some(cmd);
+                            }
+                        });
+                }
                 if matches!(menu, Page::Settings | Page::Pause)
                     || (menu == Page::Arsenal && self.live.is_none())
                 {
@@ -792,6 +825,9 @@ impl Game {
         if self.page != menu {
             self.open(menu);
             self.save();
+        }
+        if let Some(cmd) = command {
+            self.command(&cmd);
         }
         let cpu = start.elapsed().as_secs_f32() * 1000.;
         if done {

@@ -18,7 +18,23 @@ pub struct Level {
 }
 impl Level {
     pub fn load(root: &Path) -> Result<Self> {
-        let map = Map::load(root.join("maps/caldera.json"))?;
+        Self::from_data(
+            Map::load(root.join("maps/caldera.json"))?,
+            Catalog::load(root)?,
+            Hitboxes::load(root)?,
+        )
+    }
+    pub fn from_data(map: Map, catalog: Catalog, boxes: Hitboxes) -> Result<Self> {
+        map.validate()?;
+        boxes.validate()?;
+        ensure!(
+            catalog.0.len() == Kind::ALL.len(),
+            "Wrong number of weapons"
+        );
+        for (i, spec) in catalog.0.iter().enumerate() {
+            spec.validate()?;
+            ensure!(spec.kind.index() == i, "Wrong weapon ID");
+        }
         ensure!(
             map.sites.len() == 2
                 && (0..2).all(|side| map.spawns.iter().filter(|s| s.side == side).count() >= 5),
@@ -27,8 +43,8 @@ impl Level {
         ensure!(map.props.len() <= 32, "Prop mask overflow");
         Ok(Self {
             world: World::new(map),
-            catalog: Catalog::load(root)?,
-            boxes: Hitboxes::load(root)?,
+            catalog,
+            boxes,
         })
     }
     pub fn spawn(&self, side: u8, order: usize) -> (Body, Look) {
@@ -296,6 +312,7 @@ impl Objects {
             false
         });
     }
+    #[allow(clippy::too_many_arguments)] // Range and match use different damage sinks.
     pub fn shoot(
         &mut self,
         l: &Level,

@@ -459,7 +459,7 @@ impl Graphics {
                 cfg.format,
                 TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
             ) {
-                for px in data.chunks_exact_mut(4) {
+                for px in data.as_chunks_mut::<4>().0 {
                     px.swap(0, 2)
                 }
             }

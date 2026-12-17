@@ -63,7 +63,7 @@ pub enum Notice {
     Line { from: Option<u8>, text: String },
     Event(Event),
     Purchase { ok: bool },
-    Roster([String; 10]),
+    Roster(Box<[String; 10]>),
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ServerInfo {

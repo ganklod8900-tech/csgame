@@ -376,6 +376,11 @@ impl Hitboxes {
     pub fn load(root: &Path) -> Result<Self> {
         let boxes: Self =
             serde_json::from_slice(&std::fs::read(root.join("config/hitboxes.json"))?)?;
+        boxes.validate()?;
+        Ok(boxes)
+    }
+    pub fn validate(&self) -> Result<()> {
+        let boxes = self;
         ensure!(
             [boxes.head, boxes.body, boxes.legs]
                 .iter()
@@ -384,7 +389,7 @@ impl Hitboxes {
                 && boxes.multipliers.iter().all(|m| (0.1..10.).contains(m)),
             "Invalid hitboxes"
         );
-        Ok(boxes)
+        Ok(())
     }
     pub fn volumes(&self, t: Target) -> [(Zone, Vec3, Vec3); 3] {
         let scale = if t.crouch {

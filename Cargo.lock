@@ -232,6 +232,7 @@ dependencies = [
  "tide-physics",
  "tide-profiler",
  "tide-renderer",
+ "tide-ui",
  "tracing",
  "tracing-subscriber",
  "winit",
@@ -1463,10 +1464,9 @@ name = "map-compiler"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "glam 0.30.10",
  "tide-core",
- "tide-nav",
  "tide-physics",
+ "tide-scene",
 ]
 
 [[package]]
@@ -2751,6 +2751,8 @@ dependencies = [
  "glam 0.30.10",
  "gltf",
  "image",
+ "serde",
+ "serde_json",
  "tide-animation",
  "tide-core",
 ]
@@ -2782,6 +2784,37 @@ dependencies = [
 [[package]]
 name = "tide-ecs"
 version = "0.1.0"
+
+[[package]]
+name = "tide-editor"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "breakwater",
+ "bw-bots",
+ "bw-modes",
+ "bw-session",
+ "bw-shared",
+ "bw-weapons",
+ "egui",
+ "glam 0.30.10",
+ "serde",
+ "serde_json",
+ "tide-animation",
+ "tide-assets",
+ "tide-core",
+ "tide-input",
+ "tide-nav",
+ "tide-particles",
+ "tide-physics",
+ "tide-profiler",
+ "tide-renderer",
+ "tide-scene",
+ "tide-ui",
+ "tracing",
+ "tracing-subscriber",
+ "winit",
+]
 
 [[package]]
 name = "tide-input"
@@ -2862,6 +2895,26 @@ dependencies = [
  "tracing",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "tide-scene"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "glam 0.30.10",
+ "serde",
+ "tide-core",
+ "tide-nav",
+ "tide-physics",
+]
+
+[[package]]
+name = "tide-ui"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "egui",
 ]
 
 [[package]]

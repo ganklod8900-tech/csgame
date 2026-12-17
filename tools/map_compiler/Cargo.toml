@@ -5,8 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-tide-nav.workspace = true
+tide-scene.workspace = true
 tide-core.workspace = true
 tide-physics.workspace = true
 anyhow.workspace = true
-glam.workspace = true

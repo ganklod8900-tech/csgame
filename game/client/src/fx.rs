@@ -63,6 +63,9 @@ impl Fx {
             lights: Vec::with_capacity(12),
         })
     }
+    pub fn tune(&mut self, recipe: Tuning) {
+        self.recipe = recipe;
+    }
     pub fn reset(&mut self) {
         self.pool.clear();
         self.marks.clear();
@@ -130,7 +133,7 @@ impl Fx {
                 let n = normal.normalize();
                 let mut mark = Sprite::new(self.models.mark, point + n * 0.004, 38.);
                 mark.rotation = Quat::from_rotation_arc(Vec3::Y, n)
-                    * Quat::from_rotation_y(self.seed.unit() * 6.28);
+                    * Quat::from_rotation_y(self.seed.unit() * std::f32::consts::TAU);
                 mark.scale = Vec3::splat(self.recipe.mark * (0.77 + self.seed.unit() * 0.46));
                 mark.fade = 1.1;
                 self.marks.emit(mark, None);
