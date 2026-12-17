@@ -35,3 +35,7 @@ if 'operator-preview' in args:
     from preview import preview
     for name in ['sounder','cinder']:
         preview('characters/'+name,name,(2.3,4.,1.66),(0,.08,.92),orth=2.53,film=(640,540),samples=8)
+
+if wants('effects'):
+    import effects
+    effects.build()

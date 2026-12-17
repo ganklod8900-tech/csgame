@@ -10,6 +10,7 @@ use tide_renderer::{Draw, Graphics, PointLight, Scene};
 
 pub struct Assets {
     pub map: usize,
+    pub effects: crate::fx::Models,
     pub target: usize,
     pub drum: usize,
     pub relay: usize,
@@ -27,6 +28,7 @@ impl Assets {
             files.len() - 1
         };
         let map = add("maps/caldera");
+        let effects = crate::fx::Models::load(&mut add);
         let target = add("models/target");
         let drum = add("models/drum");
         let relay = add("models/relay");
@@ -42,6 +44,7 @@ impl Assets {
         let stream = Stream::new(files.len());
         Ok(Self {
             map,
+            effects,
             target,
             drum,
             relay,
@@ -212,6 +215,14 @@ impl Hands {
         if kit.since_fire < 0.067 && kind.index() < 5 {
             let length = [0.60, 0.18, 0.81, 0.43, 0.715][kind.index()];
             let muzzle = matrix.transform_point3(-Vec3::Z * length);
+            scene.draws.push(
+                crate::fx::flare(
+                    assets.effects.flare,
+                    matrix * Mat4::from_translation(-Vec3::Z * length),
+                    kit.since_fire,
+                )
+                .first(),
+            );
             scene.lights.push(PointLight {
                 center: muzzle + Vec3::Y * 0.07,
                 color: Vec3::new(4., 2.1, 0.5),
@@ -369,8 +380,15 @@ impl Actors {
                 .draws
                 .push(Draw::new(assets.weapons[kind.index()][1 + lod], weapon));
             if p.kit.since_fire < 0.08 && kind.index() < 5 {
+                let length = [0.603, 0.184, 0.812, 0.427, 0.715][kind.index()];
+                let flare = weapon * Mat4::from_translation(Vec3::NEG_Z * length);
+                scene.draws.push(crate::fx::flare(
+                    assets.effects.flare,
+                    flare,
+                    p.kit.since_fire,
+                ));
                 scene.lights.push(PointLight {
-                    center: weapon.transform_point3(Vec3::new(0., 0., -0.6)),
+                    center: flare.transform_point3(Vec3::ZERO),
                     color: Vec3::new(6., 3., 0.6),
                     radius: 3.6,
                 })

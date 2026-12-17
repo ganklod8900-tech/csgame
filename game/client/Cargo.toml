@@ -27,3 +27,4 @@ bw-session.workspace = true
 bw-bots.workspace = true
 bw-modes.workspace = true
 tide-audio.workspace = true
+tide-particles.workspace = true

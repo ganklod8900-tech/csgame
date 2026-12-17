@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod content;
 mod front;
+mod fx;
 mod sound;
 use front::{Choice, Front, Tab};
 mod match_ui;
@@ -184,6 +185,7 @@ struct Game {
     front: Front,
     sound: Option<sound::Sound>,
     assets: Assets,
+    effects: fx::Fx,
     level: Level,
     live: Option<Live>,
     view: Option<View>,
@@ -231,6 +233,7 @@ impl Game {
             .map_err(|e| tracing::warn!("audio disabled: {e:#}"))
             .ok();
         let assets = Assets::load(&mut g, &root, &level.catalog)?;
+        let effects = fx::Fx::new(&root, assets.effects)?;
         let range = Range::new(&level);
         let mut input = Input::default();
         let mut front = Front::default();
@@ -281,6 +284,7 @@ impl Game {
             actors: Default::default(),
             notes: vec![],
             assets,
+            effects,
             range,
             input,
             look,
@@ -309,7 +313,10 @@ impl Game {
             self.log = Default::default();
             self.feedback = Default::default();
             self.clock = Clock::new(128);
-            if let Some(sound)=self.sound.as_mut(){sound.reset()}
+            self.effects.reset();
+            if let Some(sound) = self.sound.as_mut() {
+                sound.reset()
+            }
             self.front.back();
             self.range = Range::new(&self.level);
             self.look = self.range.player.look;
@@ -622,12 +629,22 @@ impl Game {
                 p.kit.kind().index(),
             );
         }
+        let active = playing
+            || self
+                .live
+                .as_ref()
+                .is_some_and(|l| matches!(l.kind, MatchKind::Remote(_)))
+            || (self.live.is_some() && !matches!(self.page, Page::Pause | Page::Settings));
+        if active && self.replay.as_ref().is_none_or(|r| !r.paused) {
+            self.effects.tick(&self.level, dt);
+        }
         for note in self.notes.drain(..) {
             if let Some(view) = &self.view {
                 self.log.add(&note, view, self.elapsed, &self.level)
             }
             if let Notice::Event(event) = note {
                 self.feedback.event(id as u8, &event);
+                self.effects.event(camera, spectator as u8, event);
                 if let Some(sound) = &mut self.sound {
                     sound.event(&self.level, spectator as u8, event);
                 }
@@ -659,6 +676,7 @@ impl Game {
                 },
             );
         }
+        self.effects.append(&mut scene);
         let capture = if self.frame + 1 == args.frames {
             args.capture.as_deref()
         } else {

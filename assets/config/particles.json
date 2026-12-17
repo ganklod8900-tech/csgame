@@ -1,0 +1,9 @@
+{
+  "sparks": 11,
+  "lifetime": 0.36,
+  "speed": 6.4,
+  "gravity": 9.8,
+  "bounciness": 0.35,
+  "mark": 0.053,
+  "fragments": 19
+}

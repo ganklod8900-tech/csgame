@@ -210,6 +210,7 @@ dependencies = [
  "tide-audio",
  "tide-core",
  "tide-input",
+ "tide-particles",
  "tide-physics",
  "tide-profiler",
  "tide-renderer",
@@ -2759,6 +2760,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tide-ecs"
+version = "0.1.0"
+
+[[package]]
 name = "tide-input"
 version = "0.1.0"
 dependencies = [
@@ -2786,6 +2791,17 @@ dependencies = [
  "anyhow",
  "postcard",
  "serde",
+]
+
+[[package]]
+name = "tide-particles"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "glam 0.30.10",
+ "serde",
+ "tide-ecs",
+ "tide-physics",
 ]
 
 [[package]]
