@@ -497,10 +497,14 @@ pub fn menu(
                         if ui.button("Настройки     F2").clicked() {
                             *page = Page::Settings
                         }
+                        if ui.button("В главное меню").clicked() {
+                            *page = Page::Home
+                        }
                         if ui.button("Выйти из игры").clicked() {
                             *quit = true
                         }
                         ui.separator();
+                        ui.label("E  ·  Реле       Tab  ·  Счёт       Enter  ·  Чат");
                         ui.label("WASD  ·  Движение       Shift  ·  Тихий шаг");
                         ui.label("ЛКМ  ·  Огонь       ПКМ  ·  Прицел");
                         ui.label("R  ·  Перезарядка       F  ·  Осмотр");

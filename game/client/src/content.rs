@@ -13,6 +13,7 @@ pub struct Assets {
     pub target: usize,
     pub drum: usize,
     pub relay: usize,
+    pub operators: [[usize; 2]; 2],
     pub weapons: [[usize; 3]; 8],
     watch: Vec<Watch>,
     stream: Stream<Model>,
@@ -29,6 +30,8 @@ impl Assets {
         let target = add("models/target");
         let drum = add("models/drum");
         let relay = add("models/relay");
+        let operators = ["sounder", "cinder"]
+            .map(|name| ["", "_lod"].map(|suffix| add(&format!("models/{name}{suffix}"))));
         let weapons = std::array::from_fn(|i| {
             ["", "_world", "_lod"].map(|suffix| add(&format!("models/{}{suffix}", c.0[i].model)))
         });
@@ -42,6 +45,7 @@ impl Assets {
             target,
             drum,
             relay,
+            operators,
             weapons,
             watch: files.into_iter().map(Watch::new).collect(),
             stream,
@@ -274,6 +278,114 @@ pub fn targets(scene: &mut Scene<'_>, assets: &Assets, l: &Level, targets: &[(u1
                     Vec4::ONE
                 }),
             );
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Actors {
+    machines: [Machine; 10],
+    mounts: [Option<(usize, tide_animation::Pose, Mat4)>; 10],
+}
+impl Actors {
+    pub fn append(
+        &mut self,
+        g: &Graphics,
+        scene: &mut Scene<'static>,
+        assets: &Assets,
+        view: &bw_session::View,
+        dt: f32,
+        spectator: usize,
+    ) {
+        let f = &view.frame;
+        for (i, p) in f.players.iter().enumerate() {
+            if i == spectator || !view.visible[i] || p.dead_time > 4. {
+                continue;
+            }
+            let dist = scene.camera.eye.distance(p.body.eye());
+            let lod = usize::from(dist > 18.);
+            let body = assets.operators[p.side as usize][lod];
+            let base =
+                Mat4::from_rotation_translation(Quat::from_rotation_y(-p.look.yaw), p.body.feet);
+            let sec = f.tick as f32 * view.rules.dt() + i as f32 * 0.23;
+            let v = Quat::from_rotation_y(p.look.yaw) * p.body.velocity;
+            let clip = if !p.alive() {
+                Sample::once("Death", p.dead_time)
+            } else if p.body.crouched {
+                Sample::repeat("Crouch", sec)
+            } else if !p.body.grounded {
+                Sample::once("Jump", (5.36 - v.y) / 17.9)
+            } else if p.hurt > 0.15 {
+                Sample::once("Hurt", 0.36 - p.hurt)
+            } else if p.kit.reload > 0. {
+                Sample::once("Reload", (1.7 - p.kit.reload).max(0.))
+            } else if p.kit.since_fire < 0.19 {
+                Sample::once("Fire", p.kit.since_fire)
+            } else if p.kit.draw > 0. {
+                Sample::once("Switch", 0.31 - p.kit.draw)
+            } else if v.x.abs() > v.z.abs() && v.x.abs() > 1. {
+                Sample::repeat(if v.x > 0. { "Strafe.R" } else { "Strafe.L" }, sec)
+            } else if v.length() > 0.5 {
+                Sample::repeat(if v.length() > 3.1 { "Run" } else { "Walk" }, sec)
+            } else {
+                Sample::repeat("Idle", sec)
+            };
+            let blend = self.machines[i].set(clip, dt, 0.11);
+            let hue = match i % 5 {
+                1 => Vec4::new(0.82, 0.93, 0.84, 1.),
+                2 => Vec4::new(1., 0.87, 0.78, 1.),
+                3 => Vec4::new(0.79, 0.91, 1., 1.),
+                4 => Vec4::new(0.84, 0.8, 0.8, 1.),
+                _ => Vec4::ONE,
+            };
+            scene
+                .draws
+                .push(Draw::new(body, base).animation(blend).tint(hue));
+            if p.dead_time > 0.85 {
+                continue;
+            }
+            let kind = p.kit.kind();
+            let rig = g.rig(body);
+            let mut weapon = base;
+            if let Some(socket) = rig.node("Weapon") {
+                if self.mounts[i]
+                    .as_ref()
+                    .is_none_or(|(m, pose, _)| *m != body || pose.world.len() != rig.nodes.len())
+                {
+                    let pose = rig.rest_pose();
+                    let inverse = pose.world[socket].inverse();
+                    self.mounts[i] = Some((body, pose, inverse))
+                }
+                if let Some((_, pose, inverse)) = &mut self.mounts[i] {
+                    pose.evaluate(rig, blend, base);
+                    weapon = pose.world[socket] * *inverse;
+                }
+            }
+            weapon *= Mat4::from_rotation_translation(
+                Quat::from_rotation_x(p.look.pitch.clamp(-0.65, 0.65)),
+                Vec3::new(0.117, 1.341, -0.289),
+            );
+            scene
+                .draws
+                .push(Draw::new(assets.weapons[kind.index()][1 + lod], weapon));
+            if p.kit.since_fire < 0.08 && kind.index() < 5 {
+                scene.lights.push(PointLight {
+                    center: weapon.transform_point3(Vec3::new(0., 0., -0.6)),
+                    color: Vec3::new(6., 3., 0.6),
+                    radius: 3.6,
+                })
+            }
+        }
+        if let Some(pos) = f.status.device {
+            scene
+                .draws
+                .push(Draw::new(assets.relay, Mat4::from_translation(pos)));
+            let blink = (f.status.remaining * 7.).sin().max(0.);
+            scene.lights.push(PointLight {
+                center: pos + Vec3::Y * 0.42,
+                color: Vec3::new(3., 0.28, 0.04) * blink,
+                radius: 2.6,
+            });
         }
     }
 }

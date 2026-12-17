@@ -173,7 +173,10 @@ name = "breakwater"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bw-bots",
+ "bw-modes",
  "bw-movement",
+ "bw-session",
  "bw-shared",
  "bw-weapons",
  "egui",

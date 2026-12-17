@@ -1,5 +1,13 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod content;
+mod front;
+use front::{Choice, Front, Tab};
+mod match_ui;
+use bw_bots::Difficulty;
+use bw_modes::{Mode, Phase, Rules};
+use bw_session::{Live, MatchKind, View};
+use bw_shared::{replay, wire::Notice};
+use content::Actors;
 mod ui;
 use anyhow::{Context, Result};
 use bw_movement::Motion;
@@ -27,7 +35,11 @@ struct Prefs {
     sensitivity: f32,
     fov: f32,
     volume: f32,
+    endpoint: String,
+    rules: Rules,
+    difficulty: Difficulty,
     profile: bool,
+    name: String,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -36,14 +48,21 @@ impl Default for Prefs {
             sensitivity: 1.85,
             fov: 71.,
             volume: 0.7,
+            endpoint: "127.0.0.1:29370".into(),
+            rules: Rules::default(),
+            difficulty: Difficulty::Operator,
             profile: false,
+            name: "Pilot".into(),
         }
     }
 }
-#[derive(Default, PartialEq, Clone, Copy)]
+#[derive(Default, PartialEq, Clone, Copy, Debug)]
 enum Page {
     #[default]
     Play,
+    Home,
+    Chat,
+    Score,
     Pause,
     Settings,
     Arsenal,
@@ -54,6 +73,14 @@ struct Args {
     frames: u32,
     size: (u32, u32),
     script: bool,
+    range: bool,
+    tab: Tab,
+    address: Option<std::net::SocketAddr>,
+    bots: bool,
+    rules: Rules,
+    replay: Option<PathBuf>,
+    score: bool,
+    shop: bool,
     settings: bool,
     preset: Option<tide_renderer::Preset>,
 }
@@ -83,7 +110,18 @@ impl Args {
                 }
                 "--test-play" => out.script = true,
                 "--settings" => out.settings = true,
-                "--range" => {}
+                "--range" => out.range = true,
+                "--inventory" => out.tab = Tab::Collection,
+                "--servers" => out.tab = Tab::Servers,
+                "--custom" => out.tab = Tab::Match,
+                "--connect" => out.address = Some(val()?.parse()?),
+                "--bots" => out.bots = true,
+                "--replay" => out.replay = Some(val()?.into()),
+                "--mode" => out.rules.mode = val()?.parse()?,
+                "--buy" => out.rules.buy = val()?.parse()?,
+                "--tickrate" => out.rules.hz = val()?.parse()?,
+                "--score" => out.score = true,
+                "--shop" => out.shop = true,
                 "--preset" => {
                     let v = val()?;
                     out.preset = Some(
@@ -102,10 +140,55 @@ impl Args {
         Ok(out)
     }
 }
+struct Playback {
+    reader: replay::Reader,
+    time: f32,
+    paused: bool,
+    id: usize,
+    last: usize,
+}
+impl Playback {
+    fn new(path: &std::path::Path, level: &Level) -> Result<Self> {
+        Ok(Self {
+            reader: replay::Reader::open(path, level)?,
+            time: 0.,
+            paused: false,
+            id: 0,
+            last: usize::MAX,
+        })
+    }
+    fn read(&mut self, dt: f32, notes: &mut Vec<Notice>) -> Result<Option<View>> {
+        if !self.paused {
+            self.time += dt
+        }
+        let idx = ((self.time * 16.) as usize).min(self.reader.count() - 1);
+        if idx == self.last {
+            return Ok(None);
+        }
+        let sample = self.reader.at(idx)?;
+        self.last = idx;
+        notes.extend(sample.events.iter().copied().map(Notice::Event));
+        Ok(Some(View {
+            id: self.id,
+            frame: sample.frame,
+            visible: [true; 10],
+            rules: self.reader.rules,
+            stats: Default::default(),
+            instant: Instant::now(),
+        }))
+    }
+}
 struct Game {
     g: Graphics,
+    front: Front,
     assets: Assets,
     level: Level,
+    live: Option<Live>,
+    view: Option<View>,
+    actors: Actors,
+    log: match_ui::Log,
+    replay: Option<Playback>,
+    notes: Vec<Notice>,
     range: Range,
     hands: Hands,
     feedback: Feedback,
@@ -145,11 +228,52 @@ impl Game {
         let assets = Assets::load(&mut g, &root, &level.catalog)?;
         let range = Range::new(&level);
         let mut input = Input::default();
-        input.capture(&g.window, !args.settings);
+        let mut front = Front::default();
+        front.tab = args.tab;
+        let page = if args.settings {
+            Page::Settings
+        } else if args.shop {
+            Page::Arsenal
+        } else if !(args.range
+            || args.script
+            || args.bots
+            || args.replay.is_some()
+            || args.address.is_some())
+        {
+            Page::Home
+        } else {
+            Page::Play
+        };
+        input.capture(&g.window, page == Page::Play);
+        let game = if let Some(addr) = args.address {
+            Some(MatchKind::Remote(addr))
+        } else if args.bots && args.rules.mode != Mode::Training {
+            Some(MatchKind::Local(
+                args.rules.validate()?,
+                Difficulty::Operator,
+            ))
+        } else {
+            None
+        };
+        let live = game
+            .map(|game| Live::launch(game, prefs.name.clone()))
+            .transpose()?;
+        let replay = args
+            .replay
+            .as_deref()
+            .map(|p| Playback::new(p, &level))
+            .transpose()?;
         let look = range.player.look;
         Ok(Self {
             g,
             level,
+            front,
+            live,
+            view: None,
+            replay,
+            log: Default::default(),
+            actors: Default::default(),
+            notes: vec![],
             assets,
             range,
             input,
@@ -163,17 +287,54 @@ impl Game {
             elapsed: 0.,
             frame: 0,
             seq: 0,
-            page: if args.settings {
-                Page::Settings
-            } else {
-                Page::Play
-            },
+            page,
             quit: false,
         })
     }
     fn open(&mut self, page: Page) {
+        tracing::info!(?page, "screen");
+        if page == Page::Home {
+            self.live = None;
+            self.view = None;
+            self.replay = None;
+            self.hands = Hands::default();
+            self.actors = Default::default();
+            self.notes.clear();
+            self.log = Default::default();
+            self.feedback = Default::default();
+            self.clock = Clock::new(128);
+            self.front.back();
+            self.range = Range::new(&self.level);
+            self.look = self.range.player.look;
+        }
         self.page = page;
         self.input.capture(&self.g.window, page == Page::Play);
+    }
+    fn save(&self) {
+        if let Err(e) =
+            tide_core::atomic_save(std::path::Path::new("user/preferences.json"), &self.prefs)
+        {
+            tracing::warn!("preferences: {e:#}")
+        }
+    }
+    fn enter(&mut self, choice: Choice) -> Result<()> {
+        self.prefs.name = bw_shared::wire::clean(&self.prefs.name, 18);
+        if self.prefs.name.is_empty() {
+            self.prefs.name = "Pilot".into()
+        }
+        self.save();
+        match choice {
+            Choice::Quit => {
+                self.quit = true;
+                return Ok(());
+            }
+            Choice::Range(k) => self.range.equip(&self.level, k),
+            Choice::Record(file) => self.replay = Some(Playback::new(&file, &self.level)?),
+            Choice::Join(kind) => self.live = Some(Live::launch(kind, self.prefs.name.clone())?),
+        }
+        self.front.back();
+        self.open(Page::Play);
+        Ok(())
     }
     fn read_command(&mut self) -> Command {
         self.seq = self.seq.wrapping_add(1);
@@ -188,10 +349,14 @@ impl Game {
             }
         }
         if input.wheel != 0 {
-            let mut slot = self.range.player.kit.slot as i32;
+            let kit = self
+                .view
+                .as_ref()
+                .map_or(self.range.player.kit, |v| v.frame.players[v.id].kit);
+            let mut slot = kit.slot as i32;
             for _ in 0..4 {
                 slot = (slot - input.wheel.signum()).rem_euclid(4);
-                if self.range.player.kit.slots[slot as usize].is_some() {
+                if kit.slots[slot as usize].is_some() {
                     select = slot as u8 + 1;
                     break;
                 }
@@ -224,6 +389,65 @@ impl Game {
         self.now = start;
         let dt = if args.script { 1. / 60. } else { real.min(0.1) };
         self.elapsed += dt;
+        self.log.timer = (self.log.timer - dt).max(0.);
+        self.assets.refresh(&mut self.g, dt);
+        let size = self.g.window.inner_size();
+        let scale = (size.width as f32 / 1030.)
+            .min(size.height as f32 / 645.)
+            .clamp(0.5, 1.55)
+            / self.g.window.scale_factor() as f32;
+        if (self.g.gui.zoom_factor() - scale).abs() > 0.012 {
+            self.g.gui.set_zoom_factor(scale)
+        }
+        if self.page == Page::Home {
+            if self.input.take(Key::Escape) {
+                self.front.back();
+                self.save();
+            }
+            if self.input.take(Key::F2) {
+                self.front.tab = Tab::Options;
+            }
+            self.g.settings = self.prefs.graphics;
+            let mut scene = self
+                .front
+                .scene(&self.g, &self.assets, &self.level, self.elapsed);
+            let capture = if self.frame + 1 == args.frames {
+                args.capture.as_deref()
+            } else {
+                None
+            };
+            let tab = self.front.tab;
+            let mut choice = None;
+            if self.g.draw(
+                &mut scene,
+                |ctx| {
+                    if let Some(action) = self.front.panel(ctx, &mut self.prefs, &self.level) {
+                        choice = Some(action);
+                    }
+                },
+                capture,
+            )? {
+                self.frame += 1;
+            }
+            if let Some(action) = choice
+                && let Err(e) = self.enter(action)
+            {
+                self.front.message = format!("{e:#}");
+            }
+            if tab != self.front.tab {
+                self.save()
+            }
+            if args.frames > 0 && self.frame >= args.frames {
+                anyhow::ensure!(
+                    args.address.is_none(),
+                    "No connection: {}",
+                    self.front.message
+                );
+                return Ok(true);
+            }
+            return Ok(self.quit);
+        }
+        let text_input = self.page == Page::Chat;
         if self.input.take(Key::Escape) {
             self.open(if self.page == Page::Play {
                 Page::Pause
@@ -231,25 +455,33 @@ impl Game {
                 Page::Play
             });
         }
-        if self.input.take(Key::KeyB) {
-            self.open(if self.page == Page::Arsenal {
-                Page::Play
-            } else {
-                Page::Arsenal
-            });
+        if !text_input {
+            if self.input.take(Key::KeyB) && self.replay.is_none() {
+                self.open(if self.page == Page::Arsenal {
+                    Page::Play
+                } else {
+                    Page::Arsenal
+                });
+            }
+            if self.input.take(Key::F3) {
+                self.prefs.profile = !self.prefs.profile
+            }
+            if self.input.take(Key::F2) {
+                self.open(Page::Settings)
+            }
+            if self.input.take(Key::F4) && self.view.is_some() {
+                self.open(Page::Score)
+            }
+            if self.input.take(Key::KeyF) {
+                self.hands.inspect = 2.34
+            }
+            if self.input.take(Key::Enter) && self.live.is_some() {
+                self.open(Page::Chat)
+            }
         }
-        if self.input.take(Key::F3) {
-            self.prefs.profile = !self.prefs.profile
-        }
-        if self.input.take(Key::F2) {
-            self.open(Page::Settings)
-        }
-        if self.input.take(Key::KeyF) {
-            self.hands.inspect = 2.34
-        }
-        self.assets.refresh(&mut self.g, dt);
         self.feedback.update(dt);
-        if self.page == Page::Play {
+        let playing = self.page == Page::Play;
+        if playing {
             self.hands.sway = (self.hands.sway
                 + self.input.motion * glam::Vec2::new(-0.00013, 0.00008))
             .clamp(glam::Vec2::splat(-0.017), glam::Vec2::splat(0.017));
@@ -257,6 +489,65 @@ impl Game {
                 &mut self.look,
                 self.prefs.sensitivity * (1. - 0.42 * self.hands.zoom),
             );
+        }
+        let incoming = if let Some(live) = &self.live {
+            match live.read(&mut self.notes) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.open(Page::Home);
+                    self.front.tab = Tab::Servers;
+                    self.front.message = format!("{e:#}");
+                    return Ok(false);
+                }
+            }
+        } else if let Some(r) = self.replay.as_mut() {
+            if playing {
+                if self.input.take(Key::Space) {
+                    r.paused = !r.paused
+                }
+                if self.input.take(Key::ArrowRight) {
+                    r.time = (r.time + 5.).min((r.reader.count() - 1) as f32 / 16.);
+                }
+                if self.input.take(Key::ArrowLeft) {
+                    r.time = (r.time - 5.).max(0.);
+                }
+                if self.input.take(Key::KeyV) {
+                    r.id = (r.id + 1) % 10;
+                    r.last = usize::MAX
+                }
+            }
+            r.read(if playing { real.min(0.4) } else { 0. }, &mut self.notes)?
+        } else {
+            None
+        };
+        if let Some(v) = incoming {
+            if self.view.as_ref().is_none_or(|prev| {
+                prev.id != v.id
+                    || prev.frame.status.round != v.frame.status.round
+                    || !prev.frame.players[v.id].alive() && v.frame.players[v.id].alive()
+            }) {
+                self.look = v.frame.players[v.id].look;
+                self.hands = Default::default();
+            }
+            if v.frame.status.phase == Phase::Final
+                && self
+                    .view
+                    .as_ref()
+                    .is_none_or(|prev| prev.frame.status.phase != Phase::Final)
+            {
+                self.open(Page::Score)
+            }
+            self.view = Some(v);
+        }
+        if self.live.is_some() {
+            let cmd = if playing {
+                self.read_command()
+            } else {
+                Command::idle(self.look)
+            };
+            let live = self.live.as_ref().unwrap();
+            live.send(cmd, matches!(self.page, Page::Pause | Page::Settings));
+        } else if self.replay.is_none() && playing {
             for _ in 0..self.clock.advance(dt as f64) {
                 let mut cmd = self.read_command();
                 if args.script {
@@ -267,24 +558,81 @@ impl Game {
                     }
                 }
                 self.range.step(&self.level, cmd, self.clock.dt as f32);
-                for event in self.range.events.drain(..) {
-                    self.feedback.event(0, &event)
-                }
+                self.notes
+                    .extend(self.range.events.drain(..).map(Notice::Event));
             }
         }
-        let p = &self.range.player;
+        let id = self.view.as_ref().map_or(0, |v| v.id);
+        for note in self.notes.drain(..) {
+            if let Some(view) = &self.view {
+                self.log.add(&note, view, self.elapsed, &self.level)
+            }
+            if let Notice::Event(event) = note {
+                self.feedback.event(id as u8, &event)
+            }
+        }
+        let mut spectator = id;
+        let mut allies = vec![];
+        let mut player = if let Some(view) = &self.view {
+            let own = &view.frame.players[view.id];
+            if !own.alive() && self.replay.is_none() && view.rules.mode == Mode::Relay {
+                if let Some(p) = view
+                    .frame
+                    .players
+                    .iter()
+                    .find(|p| p.side == own.side && p.alive())
+                {
+                    spectator = p.id as usize
+                }
+            }
+            for other in &view.frame.players {
+                if other.id as usize != spectator
+                    && other.side == own.side
+                    && other.alive()
+                    && view.rules.mode != Mode::Deathmatch
+                {
+                    allies.push((other.body.feet, ui::MINT));
+                }
+            }
+            let mut p = view.frame.players[spectator].clone();
+            if spectator == id && self.replay.is_none() {
+                p.look = self.look
+            }
+            p
+        } else {
+            self.range.player.clone()
+        };
+        if !player.alive() {
+            player.body.crouched = true
+        }
+        let p = &player;
         let camera = self.hands.camera(p, self.prefs.fov, dt);
         let mut scene = Scene::new(camera, self.elapsed);
-        self.assets
-            .world(&mut scene, &self.level, &self.range.objects);
-        content::targets(&mut scene, &self.assets, &self.level, &self.range.targets);
-        self.hands.weapon(
-            &mut scene,
-            p,
-            &self.level.catalog,
-            &self.assets,
-            if self.page == Page::Play { dt } else { 0. },
-        );
+        if let Some(view) = &self.view {
+            self.assets
+                .world(&mut scene, &self.level, &view.frame.objects);
+            self.actors
+                .append(&self.g, &mut scene, &self.assets, view, dt, spectator);
+        } else {
+            self.assets
+                .world(&mut scene, &self.level, &self.range.objects);
+            if self.live.is_none() {
+                content::targets(&mut scene, &self.assets, &self.level, &self.range.targets)
+            }
+        }
+        if p.alive() {
+            self.hands.weapon(
+                &mut scene,
+                p,
+                &self.level.catalog,
+                &self.assets,
+                if playing || self.live.is_some() {
+                    dt
+                } else {
+                    0.
+                },
+            );
+        }
         let capture = if self.frame + 1 == args.frames {
             args.capture.as_deref()
         } else {
@@ -305,17 +653,67 @@ impl Game {
                     self.profiler.report,
                     stats,
                     self.prefs.profile,
-                    &[],
+                    &allies,
                 );
-                ui::range(ctx, &self.range, &self.level);
-                ui::menu(
-                    ctx,
-                    &mut menu,
-                    &mut self.prefs,
-                    &mut self.quit,
-                    &self.level,
-                    &mut equip,
-                );
+                if let Some(v) = &self.view {
+                    match_ui::overlay(
+                        ctx,
+                        v,
+                        &self.level,
+                        &mut self.log,
+                        self.elapsed,
+                        self.input.down(Key::Tab) || args.score,
+                        self.prefs.profile,
+                        self.live.as_ref(),
+                        &mut menu,
+                    );
+                    if menu == Page::Arsenal
+                        && let Some(live) = self.live.as_ref()
+                    {
+                        match_ui::shop(ctx, v, &self.level, live, &mut menu);
+                    }
+                    if let Some(r) = self.replay.as_ref() {
+                        let screen = ctx.content_rect();
+                        let paint = ctx.debug_painter();
+                        ui::text(
+                            &paint,
+                            egui::pos2(screen.center().x, screen.bottom() - 49.),
+                            egui::Align2::CENTER_CENTER,
+                            format!(
+                                "REPLAY  {:.1}s    {}    V  /  {}   ◀  ▶",
+                                r.time,
+                                if r.paused { "PAUSED" } else { "PLAY" },
+                                p.name
+                            ),
+                            ui::mono(14.),
+                            ui::PAPER,
+                        );
+                    }
+                } else if self.live.is_some() {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(ui.available_height() * 0.41);
+                            ui.heading("Подключение к матчу…");
+                            if ui.button("Отмена").clicked() {
+                                menu = Page::Home;
+                            }
+                        });
+                    });
+                } else {
+                    ui::range(ctx, &self.range, &self.level);
+                }
+                if matches!(menu, Page::Settings | Page::Pause)
+                    || (menu == Page::Arsenal && self.live.is_none())
+                {
+                    ui::menu(
+                        ctx,
+                        &mut menu,
+                        &mut self.prefs,
+                        &mut self.quit,
+                        &self.level,
+                        &mut equip,
+                    );
+                }
             },
             capture,
         )?;
@@ -324,8 +722,7 @@ impl Game {
         }
         if self.page != menu {
             self.open(menu);
-            let _ =
-                tide_core::atomic_save(std::path::Path::new("user/preferences.json"), &self.prefs);
+            self.save();
         }
         let cpu = start.elapsed().as_secs_f32() * 1000.;
         if done {
@@ -335,7 +732,20 @@ impl Game {
             }
         }
         if args.frames > 0 && self.frame >= args.frames {
-            tracing::info!(shots=self.range.shots,kills=self.range.kills,feet=?self.range.player.body.feet,ammo=self.range.player.kit.gun().ammo,frames=self.frame,calls=stats.calls,profile=?self.profiler.summary(),"run complete");
+            if let Some(v) = &self.view {
+                tracing::info!(tick=v.frame.tick,id=v.id,phase=?v.frame.status.phase,visible=?v.visible,ping=v.stats.ping_ms,"match state")
+            }
+            if args.address.is_some() {
+                anyhow::ensure!(self.view.is_some(), "no snapshots received");
+            }
+            if self.view.is_none() {
+                tracing::info!(
+                    shots = self.range.shots,
+                    kills = self.range.kills,
+                    "training"
+                );
+            }
+            tracing::info!(feet=?p.body.feet,ammo=p.kit.gun().ammo,frames=self.frame,calls=stats.calls,profile=?self.profiler.summary(),"run complete");
             if args.script && self.frame >= 8 {
                 anyhow::ensure!(self.range.kills >= 1, "scripted hit missing");
             }
@@ -374,7 +784,10 @@ impl ApplicationHandler for App {
         g.g.event(&event);
         g.input.event(&event);
         match event {
-            WindowEvent::CloseRequested => e.exit(),
+            WindowEvent::CloseRequested => {
+                g.save();
+                e.exit()
+            }
             WindowEvent::Focused(false) if self.args.frames == 0 && g.page == Page::Play => {
                 g.open(Page::Pause)
             }
