@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod content;
 mod front;
+mod sound;
 use front::{Choice, Front, Tab};
 mod match_ui;
 use bw_bots::Difficulty;
@@ -34,7 +35,7 @@ struct Prefs {
     graphics: Settings,
     sensitivity: f32,
     fov: f32,
-    volume: f32,
+    audio: tide_audio::Levels,
     endpoint: String,
     rules: Rules,
     difficulty: Difficulty,
@@ -47,7 +48,7 @@ impl Default for Prefs {
             graphics: Settings::default(),
             sensitivity: 1.85,
             fov: 71.,
-            volume: 0.7,
+            audio: Default::default(),
             endpoint: "127.0.0.1:29370".into(),
             rules: Rules::default(),
             difficulty: Difficulty::Operator,
@@ -181,6 +182,7 @@ impl Playback {
 struct Game {
     g: Graphics,
     front: Front,
+    sound: Option<sound::Sound>,
     assets: Assets,
     level: Level,
     live: Option<Live>,
@@ -225,6 +227,9 @@ impl Game {
         let mut g = Graphics::new(window, &root, prefs.graphics)?;
         ui::configure(&g.gui, &root)?;
         let level = Level::load(&root)?;
+        let sound = sound::Sound::load(&root, prefs.audio)
+            .map_err(|e| tracing::warn!("audio disabled: {e:#}"))
+            .ok();
         let assets = Assets::load(&mut g, &root, &level.catalog)?;
         let range = Range::new(&level);
         let mut input = Input::default();
@@ -268,6 +273,7 @@ impl Game {
             g,
             level,
             front,
+            sound,
             live,
             view: None,
             replay,
@@ -303,6 +309,7 @@ impl Game {
             self.log = Default::default();
             self.feedback = Default::default();
             self.clock = Clock::new(128);
+            if let Some(sound)=self.sound.as_mut(){sound.reset()}
             self.front.back();
             self.range = Range::new(&self.level);
             self.look = self.range.player.look;
@@ -416,6 +423,9 @@ impl Game {
             } else {
                 None
             };
+            if let Some(sound) = self.sound.as_mut() {
+                sound.ears(scene.camera, self.prefs.audio);
+            }
             let tab = self.front.tab;
             let mut choice = None;
             if self.g.draw(
@@ -563,14 +573,6 @@ impl Game {
             }
         }
         let id = self.view.as_ref().map_or(0, |v| v.id);
-        for note in self.notes.drain(..) {
-            if let Some(view) = &self.view {
-                self.log.add(&note, view, self.elapsed, &self.level)
-            }
-            if let Notice::Event(event) = note {
-                self.feedback.event(id as u8, &event)
-            }
-        }
         let mut spectator = id;
         let mut allies = vec![];
         let mut player = if let Some(view) = &self.view {
@@ -607,6 +609,30 @@ impl Game {
         }
         let p = &player;
         let camera = self.hands.camera(p, self.prefs.fov, dt);
+        if let Some(sound) = &mut self.sound {
+            sound.ears(camera, self.prefs.audio);
+            let status = self
+                .view
+                .as_ref()
+                .map_or_else(Default::default, |v| v.frame.status);
+            sound.device(
+                &self.level,
+                status.device,
+                status.remaining,
+                p.kit.kind().index(),
+            );
+        }
+        for note in self.notes.drain(..) {
+            if let Some(view) = &self.view {
+                self.log.add(&note, view, self.elapsed, &self.level)
+            }
+            if let Notice::Event(event) = note {
+                self.feedback.event(id as u8, &event);
+                if let Some(sound) = &mut self.sound {
+                    sound.event(&self.level, spectator as u8, event);
+                }
+            }
+        }
         let mut scene = Scene::new(camera, self.elapsed);
         if let Some(view) = &self.view {
             self.assets

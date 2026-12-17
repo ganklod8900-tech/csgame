@@ -451,6 +451,19 @@ pub fn quality(ui: &mut Ui, p: &mut Prefs) {
     ui.add(Slider::new(&mut p.fov, 54.0..=96.0).text("Поле зрения по вертикали"));
     ui.separator();
     ui.add(Slider::new(&mut p.sensitivity, 0.1..=7.).text("Чувствительность"));
+    ui.collapsing("Звук", |ui| {
+        let a = &mut p.audio;
+        for (label, val) in [
+            ("Общая", &mut a.master),
+            ("Выстрелы и эффекты", &mut a.effects),
+            ("Шаги", &mut a.steps),
+            ("Окружение", &mut a.ambience),
+            ("Сигналы", &mut a.cues),
+        ] {
+            ui.add(Slider::new(val, 0.0..=1.).text(label));
+        }
+        ui.checkbox(&mut a.headphones, "Наушники   ·   HRTF   /   MIT KEMAR");
+    });
 }
 pub fn menu(
     ctx: &Context,

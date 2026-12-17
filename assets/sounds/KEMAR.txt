@@ -1,0 +1,15 @@
+Breakwater uses the MIT KEMAR normal pinna measurements by Bill Gardner
+and Keith Martin, MIT Media Lab Machine Listening Group, 1994.
+Gardner, B. and Martin, K., HRTF Measurements of a KEMAR Dummy-Head
+Microphone, MIT Media Lab Perceptual Computing Technical Report 280 (1994).
+
+Original permission notice
+
+This data is Copyright 1994 by the MIT Media Laboratory.  It is
+provided free with no restrictions on use, provided the authors
+are cited when the data is used in any research or commercial
+application.
+
+kemar.bin is a derived, trimmed 48 kHz impulse response bank sampled
+from MIT_KEMAR_normal_pinna.sofa using libmysofa at build time.
+No libmysofa code is included in the executable.

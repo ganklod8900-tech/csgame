@@ -1,0 +1,530 @@
+//! 48 kHz spatial mixer. Events, not samples, cross the bounded command queue.
+//! Stereo convolution uses short measured HRIRs. The device callback never
+//! touches the map, files or render thread state.
+use anyhow::{Context, Result, ensure};
+use cpal::{
+    self, FromSample, SizedSample,
+    traits::{DeviceTrait, HostTrait, StreamTrait},
+};
+use glam::{Quat, Vec2, Vec3, Vec4};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::mpsc::{self, Receiver, SyncSender},
+};
+
+const RATE: u32 = 48000;
+const TAPS: usize = 96;
+const AZ: usize = 24;
+const EL: usize = 7;
+const LIMIT: usize = 48;
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Levels {
+    pub master: f32,
+    pub effects: f32,
+    pub steps: f32,
+    pub ambience: f32,
+    pub cues: f32,
+    pub headphones: bool,
+}
+impl Default for Levels {
+    fn default() -> Self {
+        Self {
+            master: 0.8,
+            effects: 0.89,
+            steps: 1.,
+            ambience: 0.47,
+            cues: 0.83,
+            headphones: true,
+        }
+    }
+}
+#[derive(Debug, Copy, Clone, Default)]
+pub enum Bus {
+    #[default]
+    Effects,
+    Steps,
+    Ambience,
+    Cues,
+}
+impl Levels {
+    fn gain(self, bus: Bus) -> f32 {
+        (self.master
+            * match bus {
+                Bus::Effects => self.effects,
+                Bus::Steps => self.steps,
+                Bus::Ambience => self.ambience,
+                Bus::Cues => self.cues,
+            })
+        .clamp(0., 1.)
+    }
+}
+#[derive(Default, Debug, Clone, Copy)]
+pub struct Listener {
+    pub origin: Vec3,
+    pub rotation: Quat,
+    pub levels: Levels,
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Id(usize);
+#[derive(Debug, Clone, Copy)]
+pub struct Play {
+    pub id: Id,
+    pub bus: Bus,
+    pub gain: f32,
+    pub pitch: f32,
+    pub point: Option<Vec3>,
+    pub obstruction: f32,
+    pub repeat: bool,
+}
+impl Play {
+    pub fn new(id: Id, bus: Bus, gain: f32) -> Self {
+        Self {
+            id,
+            bus,
+            gain,
+            pitch: 1.,
+            point: None,
+            obstruction: 0.,
+            repeat: false,
+        }
+    }
+    pub fn at(mut self, point: Vec3, obstruction: f32) -> Self {
+        self.point = Some(point);
+        self.obstruction = obstruction;
+        self
+    }
+    pub fn pitch(mut self, pitch: f32) -> Self {
+        self.pitch = pitch;
+        self
+    }
+}
+type Filter = [Vec4; TAPS / 4];
+struct Response {
+    left: Filter,
+    right: Filter,
+}
+struct Library {
+    samples: Vec<Vec<f32>>,
+    filters: Vec<Response>,
+}
+pub struct Bank {
+    data: Library,
+    names: HashMap<String, Id>,
+}
+impl Bank {
+    pub fn load(root: &Path) -> Result<Self> {
+        let mut names = HashMap::new();
+        let mut samples = Vec::new();
+        let mut paths = std::fs::read_dir(root)?
+            .map(|x| x.map(|e| e.path()))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        paths.sort();
+        for p in paths {
+            if !p.extension().is_some_and(|x| x == "wav") {
+                continue;
+            }
+            let mut wav = hound::WavReader::open(&p)?;
+            let spec = wav.spec();
+            ensure!(
+                spec.sample_rate == RATE
+                    && spec.channels == 1
+                    && spec.bits_per_sample == 16
+                    && wav.len() <= RATE * 300,
+                "Expected mono PCM16 48 kHz, at most five minutes in {}",
+                p.display()
+            );
+            let signal = wav
+                .samples::<i16>()
+                .map(|s| s.map(|v| v as f32 / 32768.))
+                .collect::<Result<Vec<_>, _>>()?;
+            ensure!(signal.len() > 1, "Empty {}", p.display());
+            names.insert(
+                p.file_stem()
+                    .context("unnamed wave")?
+                    .to_string_lossy()
+                    .to_string(),
+                Id(samples.len()),
+            );
+            samples.push(signal);
+        }
+        ensure!(!samples.is_empty(), "No WAVs in {}", root.display());
+        let path = root.join("kemar.bin");
+        let mut filters = vec![];
+        if path.is_file() {
+            let bytes = std::fs::read(path)?;
+            ensure!(
+                bytes.len() == 8 + AZ * EL * 2 * TAPS * 4 && &bytes[..8] == b"BWKEMAR1",
+                "Invalid HRTF bank"
+            );
+            let mut floats = bytes[8..]
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes(b.try_into().unwrap()));
+            let mut read = || {
+                std::array::from_fn(|_| {
+                    Vec4::from_array(std::array::from_fn(|_| floats.next().unwrap()))
+                })
+            };
+            for _ in 0..AZ * EL {
+                let response = Response {
+                    left: read(),
+                    right: read(),
+                };
+                ensure!(
+                    response
+                        .left
+                        .iter()
+                        .chain(&response.right)
+                        .all(|v| v.is_finite() && v.abs().max_element() <= 4.),
+                    "Invalid HRTF coefficient"
+                );
+                filters.push(response);
+            }
+        }
+        Ok(Self {
+            data: Library { samples, filters },
+            names,
+        })
+    }
+    pub fn id(&self, key: &str) -> Result<Id> {
+        self.names
+            .get(key)
+            .copied()
+            .with_context(|| format!("Missing sound {key}"))
+    }
+    pub fn count(&self) -> usize {
+        self.names.len()
+    }
+    pub fn hrtf(&self) -> bool {
+        !self.data.filters.is_empty()
+    }
+}
+#[derive(Clone, Copy)]
+struct Route {
+    gain: Vec2,
+    filter: Option<usize>,
+    damp: f32,
+}
+impl Play {
+    fn route(self, listener: Listener, hrtf: bool) -> Route {
+        let mut volume = self.gain.clamp(0., 3.) * listener.levels.gain(self.bus);
+        let mut pan = Vec2::splat(0.707);
+        let mut filter = None;
+        let mut damp = 1.;
+        if let Some(pos) = self.point {
+            let offset = listener.rotation.inverse() * (pos - listener.origin);
+            let dir = offset.normalize_or_zero();
+            let blocked = self.obstruction.clamp(0., 1.);
+            let d = offset.length();
+            volume *= (1. - blocked * 0.73) / (1. + 0.115 * (d - 1.).max(0.) + d * d * 0.002);
+            damp = 0.96 / (1. + blocked * 8. + d * 0.021);
+            if listener.levels.headphones && hrtf && d > 0.2 {
+                let az = (dir.x.atan2(-dir.z) * AZ as f32 / std::f32::consts::TAU).round() as isize;
+                let row = (dir.y.clamp(-1., 1.).asin().to_degrees() / 20.)
+                    .round()
+                    .clamp(-3., 3.) as isize
+                    + 3;
+                filter = Some(row as usize * AZ + az.rem_euclid(AZ as isize) as usize);
+                pan = Vec2::splat(0.67);
+            } else {
+                let x = 0.92 * dir.x;
+                pan = Vec2::new(((1. - x) * 0.5).sqrt(), ((1. + x) * 0.5).sqrt());
+            }
+        }
+        Route {
+            gain: pan * volume,
+            filter,
+            damp,
+        }
+    }
+}
+struct Voice {
+    play: Play,
+    cursor: f32,
+    route: Route,
+    sample: f32,
+    buffer: [f32; TAPS * 2],
+    index: usize,
+    previous: Option<usize>,
+    transition: f32,
+    volume: Vec2,
+}
+impl Voice {
+    fn new(p: Play, route: Route) -> Self {
+        Self {
+            play: p,
+            cursor: 0.,
+            route,
+            sample: 0.,
+            buffer: [0.; TAPS * 2],
+            index: 0,
+            previous: route.filter,
+            transition: 1.,
+            volume: route.gain,
+        }
+    }
+    fn update(&mut self, route: Route) {
+        if self.route.filter != route.filter {
+            self.previous = self.route.filter;
+            self.transition = 0.;
+        }
+        self.route = route;
+    }
+    #[inline]
+    fn spatial(&self, filters: &[Response], key: Option<usize>) -> Vec2 {
+        let Some(i) = key else {
+            return Vec2::splat(self.sample);
+        };
+        let f = &filters[i];
+        let b = &self.buffer[self.index..self.index + TAPS];
+        let mut l = Vec4::ZERO;
+        let mut r = Vec4::ZERO;
+        for (i, chunk) in b.chunks_exact(4).enumerate() {
+            let input = Vec4::from_slice(chunk);
+            l += input * f.left[i];
+            r += input * f.right[i];
+        }
+        Vec2::new(l.element_sum(), r.element_sum())
+    }
+    #[inline]
+    fn next(&mut self, data: &Library) -> Option<Vec2> {
+        let samples = &data.samples[self.play.id.0];
+        if self.cursor >= samples.len() as f32 {
+            if self.play.repeat {
+                self.cursor -= samples.len() as f32;
+            } else if self.cursor >= (samples.len() + TAPS * 2) as f32 {
+                return None;
+            }
+        }
+        let i = self.cursor as usize;
+        let f = self.cursor.fract();
+        let x = samples.get(i).copied().unwrap_or_default();
+        let y = samples.get(i + 1).copied().unwrap_or_default();
+        self.cursor += self.play.pitch;
+        self.sample += ((x + (y - x) * f) - self.sample) * self.route.damp;
+        self.volume += (self.route.gain - self.volume) * 0.012;
+        if self.play.point.is_some() {
+            self.index = if self.index == 0 {
+                TAPS - 1
+            } else {
+                self.index - 1
+            };
+            self.buffer[self.index] = self.sample;
+            self.buffer[self.index + TAPS] = self.sample;
+        }
+        let mut value = self.spatial(&data.filters, self.route.filter);
+        if self.transition < 1. {
+            value = self
+                .spatial(&data.filters, self.previous)
+                .lerp(value, self.transition);
+            self.transition += 1. / 240.;
+        }
+        Some(value * self.volume)
+    }
+}
+pub struct Mixer {
+    data: Library,
+    active: Vec<Voice>,
+    ears: Listener,
+}
+impl Mixer {
+    pub fn new(bank: Bank) -> Self {
+        Self {
+            data: bank.data,
+            active: Vec::with_capacity(LIMIT),
+            ears: Listener::default(),
+        }
+    }
+    pub fn listen(&mut self, ears: Listener) {
+        self.ears = ears;
+        for v in &mut self.active {
+            v.update(v.play.route(ears, !self.data.filters.is_empty()));
+        }
+    }
+    pub fn start(&mut self, mut play: Play) {
+        if play.id.0 >= self.data.samples.len()
+            || !play.gain.is_finite()
+            || !play.pitch.is_finite()
+            || play.point.is_some_and(|p| !p.is_finite())
+        {
+            return;
+        }
+        play.pitch = play.pitch.clamp(0.51, 1.94);
+        let route = play.route(self.ears, !self.data.filters.is_empty());
+        let priority = |r: Route| r.gain.max_element();
+        if !play.repeat && priority(route) < 0.001 {
+            return;
+        }
+        if self.active.len() >= LIMIT {
+            let Some((i, v)) = self
+                .active
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| !v.play.repeat)
+                .min_by(|a, b| priority(a.1.route).total_cmp(&priority(b.1.route)))
+            else {
+                return;
+            };
+            if priority(v.route) > priority(route) {
+                return;
+            }
+            self.active.swap_remove(i);
+        }
+        self.active.push(Voice::new(play, route))
+    }
+    pub fn frame(&mut self) -> [f32; 2] {
+        let mut s = Vec2::ZERO;
+        self.active.retain_mut(|v| {
+            if let Some(y) = v.next(&self.data) {
+                s += y;
+                true
+            } else {
+                false
+            }
+        });
+        let s = s * 1.17;
+        (s / (Vec2::ONE + s.abs() * 0.52))
+            .clamp(-Vec2::ONE, Vec2::ONE)
+            .to_array()
+    }
+}
+enum Command {
+    Ears(Listener),
+    Start(Play),
+    Reset,
+}
+pub struct Audio {
+    _output: cpal::Stream,
+    tx: SyncSender<Command>,
+}
+impl Audio {
+    pub fn open(bank: Bank) -> Result<Self> {
+        let host = cpal::default_host();
+        let device = host.default_output_device().context("No playback device")?;
+        let config = device.default_output_config()?;
+        let fmt = config.sample_format();
+        let config = config.config();
+        ensure!(
+            config.channels > 0 && config.sample_rate.0 >= 8000,
+            "Unsupported output"
+        );
+        let (tx, rx) = mpsc::sync_channel(384);
+        tracing::info!(name=?device.name(),hz=config.sample_rate.0,channels=config.channels,hrtf=bank.hrtf(),"audio output");
+        let mixer = Mixer::new(bank);
+        let stream = match fmt {
+            cpal::SampleFormat::F32 => stream::<f32>(&device, &config, rx, mixer),
+            cpal::SampleFormat::I16 => stream::<i16>(&device, &config, rx, mixer),
+            cpal::SampleFormat::U16 => stream::<u16>(&device, &config, rx, mixer),
+            cpal::SampleFormat::I32 => stream::<i32>(&device, &config, rx, mixer),
+            cpal::SampleFormat::F64 => stream::<f64>(&device, &config, rx, mixer),
+            _ => anyhow::bail!("Unsupported output format {fmt:?}"),
+        }?;
+        stream.play()?;
+        Ok(Self {
+            _output: stream,
+            tx,
+        })
+    }
+    pub fn play(&self, request: Play) {
+        let _ = self.tx.try_send(Command::Start(request));
+    }
+    pub fn update(&self, listener: Listener) {
+        let _ = self.tx.try_send(Command::Ears(listener));
+    }
+    pub fn clear_oneshots(&self) {
+        let _ = self.tx.try_send(Command::Reset);
+    }
+}
+fn stream<T: SizedSample + FromSample<f32>>(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    rx: Receiver<Command>,
+    mut mixer: Mixer,
+) -> Result<cpal::Stream> {
+    let ratio = RATE as f32 / config.sample_rate.0 as f32;
+    let n = config.channels as usize;
+    let mut phase = 0.;
+    let mut a = Vec2::ZERO;
+    let mut b = a;
+    Ok(device.build_output_stream(
+        config,
+        move |samples: &mut [T], _| {
+            for cmd in rx.try_iter().take(384) {
+                match cmd {
+                    Command::Ears(ears) => mixer.listen(ears),
+                    Command::Start(fx) => mixer.start(fx),
+                    Command::Reset => mixer.active.retain(|v| v.play.repeat),
+                }
+            }
+            for channels in samples.chunks_exact_mut(n) {
+                while phase >= 1. {
+                    phase -= 1.;
+                    a = b;
+                    b = Vec2::from(mixer.frame());
+                }
+                let v = a.lerp(b, phase);
+                phase += ratio;
+                if n == 1 {
+                    channels[0] = T::from_sample((v.x + v.y) * 0.5)
+                } else {
+                    channels[0] = T::from_sample(v.x);
+                    channels[1] = T::from_sample(v.y);
+                    channels[2..].fill(T::from_sample(0.));
+                }
+            }
+        },
+        |e| tracing::warn!("audio stream: {e}"),
+        None,
+    )?)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn load() -> Bank {
+        Bank::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sounds")).unwrap()
+    }
+    fn energy(x: f32, occlusion: f32, phones: bool) -> Vec2 {
+        let bank = load();
+        let sound =
+            Play::new(bank.id("rift").unwrap(), Bus::Effects, 0.5).at(Vec3::X * x, occlusion);
+        let mut mixer = Mixer::new(bank);
+        let mut ears = Listener::default();
+        ears.levels.headphones = phones;
+        mixer.listen(ears);
+        mixer.start(sound);
+        (0..12000)
+            .map(|_| {
+                let f = Vec2::from(mixer.frame());
+                f * f
+            })
+            .sum()
+    }
+    #[test]
+    fn stereo_tracks_direction_and_obstruction() {
+        assert!(load().hrtf());
+        for h in [false, true] {
+            let r = energy(2., 0., h);
+            let l = energy(-2., 0., h);
+            assert!(r.y > r.x * 1.75 && l.x > l.y * 1.75, "{r} {l}");
+            let wall = energy(2., 1., h);
+            let far = energy(20., 0., h);
+            assert!(r.y > wall.y * 4. && r.y > far.y * 4.);
+        }
+    }
+    #[test]
+    fn command_burst_caps_voices_and_does_not_clip() {
+        let bank = load();
+        let id = bank.id("confirm").unwrap();
+        let mut m = Mixer::new(bank);
+        for _ in 0..512 {
+            m.start(Play::new(id, Bus::Cues, 2.));
+        }
+        assert_eq!(m.active.len(), LIMIT);
+        for _ in 0..25000 {
+            assert!(m.frame().into_iter().all(|v| v.abs() <= 1.));
+        }
+        assert!(m.active.is_empty());
+    }
+}

@@ -1,0 +1,187 @@
+use anyhow::Result;
+use bw_shared::{Event, Level};
+use glam::Vec3;
+use std::path::Path;
+use tide_audio::{Audio, Bank, Bus, Id, Levels, Listener, Play};
+use tide_core::Camera;
+use tide_physics::Surface;
+
+pub struct Sound {
+    output: Audio,
+    shots: [Id; 8],
+    step: [[Id; 3]; 4],
+    impact: [Id; 4],
+    reload: Id,
+    detonate: Id,
+    smoke: Id,
+    discard: Id,
+    confirm: Id,
+    hit: Id,
+    online: Id,
+    offline: Id,
+    tick: Id,
+    switch: Id,
+    seq: usize,
+    ear: Vec3,
+    next: f32,
+    slot: usize,
+}
+fn index(surface: Surface) -> usize {
+    match surface {
+        Surface::Stone => 0,
+        Surface::Wood => 1,
+        Surface::Metal => 2,
+        Surface::Glass => 3,
+    }
+}
+impl Sound {
+    pub fn load(root: &Path, levels: Levels) -> Result<Self> {
+        let bank = Bank::load(&root.join("sounds"))?;
+        let mut shots = [Id::default(); 8];
+        let mut step = [[Id::default(); 3]; 4];
+        let mut impact = [Id::default(); 4];
+        for (i, key) in [
+            "rift", "aster", "kestrel", "flux", "quarry", "fin", "throw", "throw",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            shots[i] = bank.id(key)?;
+        }
+        for (i, key) in ["stone", "wood", "metal", "glass"].into_iter().enumerate() {
+            impact[i] = bank.id(&format!("impact_{key}"))?;
+            for j in 0..3 {
+                step[i][j] = bank.id(&format!("step_{key}{j}"))?;
+            }
+        }
+        let mut coast = Play::new(bank.id("coast")?, Bus::Ambience, 0.21);
+        coast.repeat = true;
+        let sound = Self {
+            shots,
+            step,
+            impact,
+            reload: bank.id("reload")?,
+            detonate: bank.id("burst")?,
+            smoke: bank.id("mist")?,
+            discard: bank.id("break")?,
+            confirm: bank.id("confirm")?,
+            hit: bank.id("hit")?,
+            online: bank.id("online")?,
+            offline: bank.id("offline")?,
+            tick: bank.id("tick")?,
+            switch: bank.id("switch")?,
+            output: Audio::open(bank)?,
+            seq: 0,
+            ear: Vec3::ZERO,
+            next: 0.,
+            slot: usize::MAX,
+        };
+        sound.output.update(Listener {
+            levels,
+            ..Default::default()
+        });
+        sound.output.play(coast);
+        Ok(sound)
+    }
+    pub fn ears(&mut self, cam: Camera, levels: Levels) {
+        self.ear = cam.eye;
+        self.output.update(Listener {
+            origin: cam.eye,
+            rotation: cam.look.rotation(),
+            levels,
+        })
+    }
+    pub fn reset(&mut self) {
+        self.output.clear_oneshots();
+        self.next = 0.;
+        self.slot = usize::MAX;
+    }
+    pub fn device(&mut self, level: &Level, device: Option<Vec3>, remaining: f32, slot: usize) {
+        if slot != self.slot {
+            if self.slot != usize::MAX {
+                self.output.play(Play::new(self.switch, Bus::Effects, 0.52))
+            }
+            self.slot = slot;
+        }
+        if let Some(pos) = device {
+            if self.next == 0. || remaining <= self.next || remaining > self.next + 1.2 {
+                self.emit(level, Some(pos), Play::new(self.tick, Bus::Cues, 1.1));
+                self.next = remaining - (remaining / 28.).clamp(0.14, 0.92);
+            }
+        } else {
+            self.next = 0.
+        }
+    }
+    fn emit(&self, l: &Level, pos: Option<Vec3>, mut play: Play) {
+        if let Some(p) = pos {
+            let end = p + (self.ear - p).normalize_or_zero() * 0.045;
+            let obstruction = if l.world.clear(self.ear, end) { 0. } else { 1. };
+            play = play.at(p, obstruction)
+        }
+        self.output.play(play)
+    }
+    pub fn event(&mut self, l: &Level, own: u8, event: Event) {
+        let point = |source: u8, pos: Vec3| (own != source).then_some(pos);
+        let (p, play) = match event {
+            Event::Shot {
+                source, pos, kind, ..
+            } => (
+                point(source, pos),
+                Play::new(
+                    self.shots[kind.index()],
+                    Bus::Effects,
+                    if own == source { 0.94 } else { 1.25 },
+                )
+                .pitch(0.977 + ((self.seq * 13) % 8) as f32 * 0.006),
+            ),
+            Event::Hit { source, kill, .. } if source == own => (
+                None,
+                Play::new(if kill { self.confirm } else { self.hit }, Bus::Cues, 0.7),
+            ),
+            Event::Step {
+                source,
+                pos,
+                surface,
+            } => {
+                if self.ear.distance_squared(pos) > 19. * 19. {
+                    return;
+                }
+                let v = if own == source { 0.38 } else { 1.16 };
+                (
+                    point(source, pos + Vec3::Y * 0.07),
+                    Play::new(self.step[index(surface)][self.seq % 3], Bus::Steps, v),
+                )
+            }
+            Event::Impact {
+                point,
+                normal,
+                surface,
+                ..
+            } => (
+                Some(point + normal * 0.04),
+                Play::new(self.impact[index(surface)], Bus::Effects, 0.53),
+            ),
+            Event::Reload { source, pos } => (
+                point(source, pos),
+                Play::new(self.reload, Bus::Effects, 0.69),
+            ),
+            Event::Burst { pos, smoke } => (
+                Some(pos),
+                Play::new(
+                    if smoke { self.smoke } else { self.detonate },
+                    Bus::Effects,
+                    1.62,
+                ),
+            ),
+            Event::Break { pos } => (
+                Some(pos + Vec3::Y * 0.4),
+                Play::new(self.discard, Bus::Effects, 1.1),
+            ),
+            Event::Plant { pos } => (Some(pos), Play::new(self.online, Bus::Cues, 1.3)),
+            Event::Defuse { pos } => (Some(pos), Play::new(self.offline, Bus::Cues, 1.3)),
+            _ => return,
+        };
+        self.seq = self.seq.wrapping_add(1);
+        self.emit(l, p, play)
+    }
+}

@@ -46,6 +46,7 @@ tide-net = { path = "engine/networking" }
 tide-nav = { path = "engine/navigation" }
 bw-bots = { path = "game/bots" }
 bw-session = { path = "game/session" }
+tide-audio = { path = "engine/audio" }
 [profile.dev]
 debug = 0
 incremental = false

@@ -26,3 +26,4 @@ tracing-subscriber.workspace = true
 bw-session.workspace = true
 bw-bots.workspace = true
 bw-modes.workspace = true
+tide-audio.workspace = true

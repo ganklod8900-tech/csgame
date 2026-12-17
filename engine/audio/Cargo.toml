@@ -1,0 +1,13 @@
+[package]
+name = "tide-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cpal.workspace = true
+hound.workspace = true
+anyhow.workspace = true
+glam.workspace = true
+serde.workspace = true
+tracing.workspace = true
