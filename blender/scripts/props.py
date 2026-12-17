@@ -1,0 +1,48 @@
+from arsenal import *
+def build():
+    reset();colors()
+    mat('target','ef5636',.41,.24,2)
+    g=Mesh('Stencil')
+    # Ballistic range plate, matching the independent head, body and leg volumes.
+    for s in [-1,1]:
+        g.box((s*.145,0,.355),(.102,.09,.69),'receiver',b=.016)
+        g.box((s*.145,-.053,.354),(.079,.016,.4),'target')
+        g.box((0,s*.18,.055),(.74,.093,.11),'carbon',b=.018)
+    g.box((0,0,.047),(.21,.51,.083),'nickel',b=.014)
+    g.box((0,0,.997),(.56,.16,.806),'carbon',b=.056)
+    for s in [-1,1]:
+        g.box((0,s*.076,1.032),(.546,.02,.728),'target',b=.01)
+        g.tube((0,s*.086,1.172),(0,s*.088,1.172),.186,'ceramic',36)
+        g.tube((0,s*.088,1.172),(0,s*.089,1.172),.142,'carbon',36)
+        g.tube((0,s*.089,1.172),(0,s*.09,1.172),.083,'safety',36)
+        g.torus((0,s*.095,1.172),.055,.009,'target',(pi/2,0,0))
+        g.box((0,s*.087,.8),(.3,.006,.057),'carbon')
+        for k in [-1,1]:g.box((k*.21,s*.087,.8),(.037,.006,.062),'ceramic')
+    g.box((0,0,1.39),(.16,.088,.19),'nickel')
+    g.box((0,0,1.573),(.34,.22,.332),'target',b=.063)
+    for s in [-1,1]:
+        g.box((0,s*.113,1.61),(.289,.016,.088),'carbon',b=.007)
+        g.box((0,s*.124,1.61),(.144,.01,.041),'led',b=.004)
+    g.finish()
+    save('props/range');export('models/target')
+    reset();colors();g=Mesh('ServiceStrip')
+    g.tube((0,0,0),(0,0,.92),.29,'enamel',18,bevel=.02)
+    for j in [.04,.29,.65,.88]:
+        g.tube((0,0,j-.023),(0,0,j+.023),.313,'carbon',18,bevel=.012)
+    g.tube((0,0,.37),(0,0,.55),.294,'safety',18)
+    g.tube((.164,0,.9),(.164,0,.96),.066,'nickel')
+    g.finish()
+    save('props/drum');export('models/drum')
+    reset();colors();g=Mesh('Relay')
+    g.box((0,0,.079),(.49,.34,.158),'carbon',b=.03)
+    for k in [-1,1]:
+        g.box((.17*k,0,.09),(.14,.36,.18),'copper',b=.02)
+        g.box((.17*k,0,.194),(.06,.31,.018),'rubber',b=.006)
+        for j in [-1,1]:g.box((.17*k,.105*j,.205),(.09,.042,.012),'nickel',b=.004)
+    g.box((0,0,.16),(.202,.315,.062),'receiver',b=.014)
+    g.box((0,.016,.196),(.154,.174,.015),'led',b=.004)
+    for j in range(3):g.box((0,.064-.05*j,.205),(.107-.025*j,.013,.002),'carbon')
+    g.tube((-.08,.13,.16),(-.08,.13,.445),.012,'rubber')
+    g.tube((-.08,.13,.445),(-.08,.13,.475),.014,'safety')
+    g.finish()
+    save('props/relay');export('models/relay')

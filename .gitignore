@@ -1,0 +1,9 @@
+/target
+/dist
+/.run
+*.blend[0-9]
+__pycache__
+*.log
+*.tmp
+*.replay
+/user

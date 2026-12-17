@@ -1,0 +1,30 @@
+"""Run with Blender 4.3+, -- followed by build targets and optional preview."""
+from pathlib import Path
+import os, sys
+root=Path(__file__).resolve().parents[2]
+os.chdir(root)
+sys.path.insert(0,str(root/'blender/scripts'))
+args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+def wants(name): return not args or name in args or 'all' in args
+if wants('greybox') or wants('map'):
+    import caldera
+    if wants('greybox'):caldera.build(False)
+    if wants('map'):caldera.build(True)
+if 'map-preview' in args:
+    from preview import preview
+    preview('maps/caldera','caldera-spawn',(0,-28,1.6),(0,0,4.7),18,is_map=True)
+    preview('maps/caldera','caldera-air',(-42,-65,61),(0,0,1),41,is_map=True)
+if wants('weapons') or 'rifle' in args:
+    import arsenal
+    for index in range(1 if 'rifle' in args else len(arsenal.names)):
+        for fp,hi in [(True,True),(False,True),(False,False)]:arsenal.build(index,fp,hi)
+if 'rifle-preview' in args:
+    from preview import preview
+    preview('weapons/rift_world','rift',(-1.33,-.55,.5),(0,.14,-.042),orth=1.1,samples=10)
+if wants('textures'):
+    import surfaces
+    surfaces.build()
+    surfaces.bake()
+if wants('props'):
+    import props
+    props.build()
