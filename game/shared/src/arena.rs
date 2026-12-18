@@ -133,8 +133,57 @@ impl Arena {
         a
     }
     pub fn set_enabled(&mut self, id: usize, active: bool) {
+        if self.enabled[id] == active {
+            return;
+        }
         self.enabled[id] = active;
-        self.frame.players[id].hp = if active { 100 } else { 0 };
+        let spawn =
+            active && (self.rules.mode != Mode::Relay || self.frame.status.phase == Phase::Buy);
+        self.frame.players[id].hp = if spawn { 100 } else { 0 };
+        self.frame.players[id].dead_time = if spawn { 0. } else { 5. };
+    }
+    /// Activating a vacant relay slot during combat waits for the next round.
+    /// Resuming a connected slot never resets money, damage or inventory.
+    pub fn occupy(&mut self, l: &Level, id: usize, name: String) {
+        if !self.enabled[id] {
+            let side = (id / 5) as u8;
+            let mut p = Player::new(l, id as u8, side, self.rules.mode != Mode::Relay);
+            (p.body, p.look) = l.spawn(side ^ self.frame.status.attack, id % 5);
+            self.frame.players[id] = p;
+            self.set_enabled(id, true);
+        }
+        let p = &mut self.frame.players[id];
+        p.bot = false;
+        p.name = name;
+    }
+    pub fn change_squad(&mut self, l: &Level, id: usize, other: usize) -> bool {
+        if self.frame.status.phase != Phase::Buy
+            || id >= 10
+            || other >= 10
+            || id / 5 == other / 5
+            || !self.enabled[id]
+            || self.frame.players[id].bot
+            || !self.frame.players[other].bot
+        {
+            return false;
+        }
+        self.frame.players.swap(id, other);
+        self.enabled.swap(id, other);
+        for index in [id, other] {
+            let p = &mut self.frame.players[index];
+            p.id = index as u8;
+            p.side = (index / 5) as u8;
+            (p.body, p.look) = l.spawn(p.side ^ self.frame.status.attack, index % 5);
+            if p.tool && p.side == self.frame.status.attack {
+                p.tool = false;
+                p.credits = p
+                    .credits
+                    .saturating_add(Purchase::Tool.price(&l.catalog))
+                    .min(16000);
+            }
+        }
+        self.history.clear();
+        true
     }
     pub fn buy(&mut self, l: &Level, id: usize, purchase: Purchase) -> bool {
         let mode = self.rules.mode;
@@ -472,6 +521,35 @@ mod tests {
     use super::*;
     fn level() -> Level {
         Level::load(Path::new("../../assets")).unwrap()
+    }
+    #[test]
+    fn late_join_and_squad_change_keep_the_right_body() {
+        let l = level();
+        let mut a = Arena::new(&l, Rules::default());
+        a.set_enabled(0, false);
+        a.set_enabled(5, false);
+        a.occupy(&l, 5, "Ada".into());
+        assert!(a.buy(&l, 5, Purchase::Tool));
+        assert_eq!(a.frame.players[5].credits, 520);
+        assert!(a.change_squad(&l, 5, 0));
+        let p = &a.frame.players[0];
+        assert_eq!(p.credits, 900);
+        assert!(!p.tool && !p.bot && a.enabled[0] && !a.enabled[5]);
+        assert_eq!(p.id, 0);
+        assert_eq!(p.side, 0);
+        assert_eq!(p.body.feet, l.spawn(0, 0).0.feet);
+        a.frame.status.phase = Phase::Live;
+        a.frame.players[0].hp = 42;
+        a.frame.players[0].credits = 237;
+        a.occupy(&l, 0, "Ada".into());
+        assert_eq!(a.frame.players[0].hp, 42);
+        assert_eq!(a.frame.players[0].credits, 237);
+        assert!(!a.change_squad(&l, 0, 5));
+        a.occupy(&l, 5, "Bo".into());
+        assert!(!a.frame.players[5].alive());
+        a.reset(&l, false);
+        assert!(a.frame.players[5].alive());
+        assert_eq!(a.frame.players[5].look.yaw, l.spawn(1, 0).1.yaw);
     }
     #[test]
     fn no_forged_action() {

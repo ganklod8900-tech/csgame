@@ -92,6 +92,7 @@ struct Args {
     tab: Tab,
     address: Option<std::net::SocketAddr>,
     bots: bool,
+    team: usize,
     rules: Rules,
     replay: Option<PathBuf>,
     score: bool,
@@ -153,6 +154,13 @@ impl Args {
                 "--custom" => out.tab = Tab::Match,
                 "--connect" => out.address = Some(val()?.parse()?),
                 "--bots" => out.bots = true,
+                "--team" => {
+                    out.team = match val()?.to_ascii_lowercase().as_str() {
+                        "sounder" => 0,
+                        "cinder" => 1,
+                        _ => anyhow::bail!("--team sounder|cinder"),
+                    }
+                }
                 "--replay" => out.replay = Some(val()?.into()),
                 "--mode" => out.rules.mode = val()?.parse()?,
                 "--buy" => out.rules.buy = val()?.parse()?,
@@ -318,6 +326,7 @@ impl Game {
         let mut input = Input::default();
         let mut front = Front::default();
         front.tab = args.tab;
+        front.faction = args.team;
         let page = if args.settings {
             Page::Settings
         } else if args.shop {
@@ -339,6 +348,7 @@ impl Game {
             Some(MatchKind::Local(
                 args.rules.validate()?,
                 Difficulty::Operator,
+                args.team,
             ))
         } else {
             None
@@ -689,7 +699,11 @@ impl Game {
                 Command::idle(self.look)
             };
             let live = self.live.as_ref().unwrap();
-            live.send(cmd, matches!(self.page, Page::Pause | Page::Settings));
+            live.send(
+                cmd,
+                matches!(self.page, Page::Pause | Page::Settings),
+                self.view.as_ref(),
+            );
         } else if self.replay.is_none() && playing && args.tour.is_none() {
             for _ in 0..self.clock.advance(dt as f64) {
                 let mut cmd = self.read_command();

@@ -4,32 +4,50 @@ use super::*;
 use crate::arena::{Frame, PLAYERS, Purchase};
 use bw_modes::{Mode, Rules, Status};
 use tide_net::{Delta, Reliable};
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
+pub const DISCOVERY_BYTES: usize = 448;
 pub const PORT: u16 = 29370;
 pub fn content_id(level: &Level) -> u32 {
     let bytes = serde_json::to_vec(&(&level.world.map, &level.catalog.0, level.boxes))
         .expect("finite game data");
     tide_net::fingerprint(&bytes)
 }
+fn displayable(c: char) -> bool {
+    !c.is_control()
+        && !matches!(c, '\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{200b}'..='\u{200f}'|'\u{feff}'|'\u{2028}'|'\u{2029}')
+}
 pub fn clean(s: &str, len: usize) -> String {
     s.trim()
         .chars()
-        .filter(|c| !c.is_control() && !matches!(*c, '\u{202e}' | '\u{202d}'))
+        .filter(|&c| displayable(c))
         .take(len)
-        .collect()
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+pub fn is_clean(s: &str, len: usize) -> bool {
+    s.len() <= len * 4
+        && s.trim() == s
+        && s.chars()
+            .enumerate()
+            .all(|(i, c)| i < len && displayable(c))
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Request {
-    Probe,
+    Probe {
+        nonce: u64,
+        padding: Vec<u8>,
+    },
     Join {
         version: u32,
         content: u32,
         name: String,
         nonce: u64,
-        resume: u64,
+        resume: u128,
+        proof: u64,
     },
     Input {
-        token: u64,
+        token: u128,
         clock: u32,
         baseline: u32,
         echo: u32,
@@ -38,7 +56,7 @@ pub enum Request {
         cmds: Vec<Command>,
     },
     Bye {
-        token: u64,
+        token: u128,
     },
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -78,21 +96,28 @@ pub struct ServerInfo {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Answer {
-    Info(ServerInfo),
+    Info {
+        nonce: u64,
+        info: ServerInfo,
+    },
+    Challenge {
+        nonce: u64,
+        proof: u64,
+    },
     Reject {
         nonce: u64,
         reason: String,
     },
     Welcome {
         nonce: u64,
-        token: u64,
+        token: u128,
         id: u8,
         rules: Rules,
         names: [String; 10],
         tick: u32,
     },
     Snapshot {
-        token: u64,
+        token: u128,
         packet: u32,
         clock: u32,
         tick: u32,
@@ -196,22 +221,19 @@ impl Snapshot {
             objects: frame.objects.clone(),
         }
     }
-    pub fn validate(&self, id: u8) -> bool {
-        let p = &self.me;
-        p.id == id
-            && id < 10
-            && p.side < 2
-            && p.body.feet.is_finite()
-            && p.body.velocity.is_finite()
-            && p.look.valid()
-            && p.kit.slot < 4
-            && p.kit.slots[p.kit.slot as usize].is_some()
-            && self.status.attack < 2
-            && self.status.site < 2
-            && self.status.remaining.is_finite()
-            && self.status.actor.is_none_or(|v| v < 10)
-            && self.objects.smoke.len() <= 8
-            && self.objects.flying.len() <= 30
+    pub fn validate(&self, id: u8, catalog: &Catalog) -> bool {
+        self.me.valid_for(id, catalog)
+            && validation::status(&self.status)
+            && self.objects.valid()
+            && self.actors.iter().all(|p| {
+                p.flags & !(VISIBLE | CROUCH | GROUND | BOT) == 0
+                    && p.hp <= 100
+                    && p.armor <= 100
+                    && p.credits <= 16000
+                    && p.angles[0].unsigned_abs() <= 31500
+                    && p.angles[1].unsigned_abs() <= 15500
+            })
+            && self.actors[id as usize].flags & VISIBLE != 0
     }
     pub fn materialize(&self, l: &Level, names: &[String; 10]) -> (Frame, [bool; 10]) {
         let seen = self.actors.each_ref().map(|r| r.flags & VISIBLE != 0);
@@ -258,6 +280,32 @@ impl Snapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn invalid_snapshots_are_rejected_before_prediction() {
+        let l = Level::load(Path::new("../../assets")).unwrap();
+        let a = arena::Arena::new(&l, Rules::default());
+        let s = Snapshot::capture(&a.frame, &l, Mode::Relay, 0);
+        assert!(s.validate(0, &l.catalog));
+        assert!(!s.validate(10, &l.catalog));
+        let mut bad = s.clone();
+        bad.me.kit.slot = 255;
+        assert!(!bad.validate(0, &l.catalog));
+        let mut bad = s.clone();
+        bad.me.kit.slots[1].as_mut().unwrap().ammo = 255;
+        assert!(!bad.validate(0, &l.catalog));
+        let mut bad = s.clone();
+        bad.status.actor = Some(10);
+        assert!(!bad.validate(0, &l.catalog));
+        let mut bad = s.clone();
+        bad.me.look.pitch = f32::NAN;
+        assert!(!bad.validate(0, &l.catalog));
+        assert!(
+            !Event::Plant {
+                pos: Vec3::splat(f32::INFINITY)
+            }
+            .valid()
+        );
+    }
     #[test]
     fn interest_and_size() {
         let l = Level::load(Path::new("../../assets")).unwrap();

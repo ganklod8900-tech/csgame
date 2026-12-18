@@ -357,6 +357,16 @@ impl<T> Commands<T> {
             false
         }
     }
+    pub fn backlog(&self) -> usize {
+        self.queued.len()
+    }
+    /// Drop all outstanding input while keeping the cumulative acknowledgement.
+    pub fn discard(&mut self) {
+        if let Some((seq, _)) = self.queued.last_key_value() {
+            self.consumed = *seq;
+        }
+        self.queued.clear();
+    }
     pub fn pop(&mut self) -> Option<T> {
         let (s, v) = self.queued.pop_first()?;
         self.consumed = s;

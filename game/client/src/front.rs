@@ -41,7 +41,7 @@ pub struct Front {
     files: Vec<PathBuf>,
     selected: Kind,
     rotation: f32,
-    faction: usize,
+    pub faction: usize,
 }
 impl Default for Front {
     fn default() -> Self {
@@ -361,7 +361,7 @@ impl Front {
                                 }else{ui.add(Slider::new(&mut m.limit,5..=180).text("Очки"));}
                                 if ui.button("Сбросить").clicked(){*m=Rules{mode:m.mode,..Default::default()}}
                             });
-                            if action(ui,"Начать матч","CALDERA  07",true){next=Some(Choice::Join(MatchKind::Local(prefs.rules,prefs.difficulty)))}
+                            if action(ui,"Начать матч","CALDERA  07",true){next=Some(Choice::Join(MatchKind::Local(prefs.rules,prefs.difficulty,self.faction)))}
                         }
                         Tab::Servers=>{
                             ui.horizontal(|ui|{

@@ -28,7 +28,8 @@ pub struct Connection {
     name: String,
     content: u32,
     nonce: u64,
-    token: u64,
+    token: u128,
+    proof: u64,
     started: Instant,
     joined: Option<Instant>,
     last: Instant,
@@ -74,7 +75,8 @@ impl Connection {
             socket,
             name: clean(name, 18),
             content: content_id(level),
-            nonce: rand::random(),
+            nonce: rand::random::<u64>().max(1),
+            proof: 0,
             token: 0,
             started: now,
             joined: None,
@@ -142,7 +144,8 @@ impl Connection {
     }
     pub fn reconnect(&mut self) {
         self.id = None;
-        self.nonce = rand::random();
+        self.nonce = rand::random::<u64>().max(1);
+        self.proof = 0;
         self.sent = None;
         self.joined = None;
         self.started = Instant::now();
@@ -188,7 +191,15 @@ impl Connection {
                 continue;
             };
             match msg {
-                Answer::Reject { nonce, reason } if nonce == self.nonce => {
+                Answer::Challenge { nonce, proof }
+                    if nonce == self.nonce && self.id.is_none() && proof != 0 =>
+                {
+                    if self.proof != proof {
+                        self.proof = proof;
+                        self.sent = None;
+                    }
+                }
+                Answer::Reject { nonce, reason } if nonce == self.nonce && self.id.is_none() => {
                     anyhow::bail!("Server refused: {reason}")
                 }
                 Answer::Welcome {
@@ -198,7 +209,13 @@ impl Connection {
                     rules,
                     names,
                     tick,
-                } if nonce == self.nonce && id < 10 && token != 0 => {
+                } if nonce == self.nonce
+                    && self.proof != 0
+                    && id < 10
+                    && token != 0
+                    && (self.id.is_none() || tick >= self.newest_tick)
+                    && names.iter().all(|s| is_clean(s, 18)) =>
+                {
                     if self.id.is_some() && self.token == token {
                         continue;
                     }
@@ -234,6 +251,38 @@ impl Connection {
                     update,
                     sounds,
                 } if token == self.token && self.id.is_some() && tick > self.newest_tick => {
+                    if cmd_ack > self.seq
+                        || cmd_ack < self.ack
+                        || sounds.len() > 16
+                        || !sounds.iter().all(Event::valid)
+                        || reliable.as_ref().is_some_and(|v| !v.payload.valid())
+                    {
+                        continue;
+                    }
+                    let Ok(bytes) = update.decode(self.history.get(update.base)) else {
+                        self.baseline = 0;
+                        continue;
+                    };
+                    let Ok(snap) = unpack::<Snapshot>(&bytes) else {
+                        self.baseline = 0;
+                        continue;
+                    };
+                    let id = snap.me.id as usize;
+                    if !snap.validate(snap.me.id, &l.catalog) || snap.tick != tick {
+                        continue;
+                    }
+                    if self.id != Some(id)
+                        || self.frame.as_ref().is_some_and(|f| {
+                            f.status.round != snap.status.round
+                                || f.players[id].alive() != snap.me.alive()
+                        })
+                    {
+                        self.pending.clear();
+                        self.id = Some(id);
+                        self.timeline.clear();
+                        self.frame = None;
+                        self.offset = Vec3::ZERO;
+                    }
                     self.last = now;
                     self.stats.packet(packet);
                     self.stats.tick_ms = tick_us as f32 * 0.001;
@@ -250,18 +299,6 @@ impl Connection {
                             self.names.clone_from(names.as_ref())
                         }
                         self.events.push(note.payload)
-                    }
-                    let Ok(bytes) = update.decode(self.history.get(update.base)) else {
-                        self.baseline = 0;
-                        continue;
-                    };
-                    let Ok(snap) = unpack::<Snapshot>(&bytes) else {
-                        self.baseline = 0;
-                        continue;
-                    };
-                    let id = self.id.unwrap();
-                    if !snap.validate(id as u8) || snap.tick != tick || cmd_ack > self.seq {
-                        continue;
                     }
                     self.history.insert(tick, bytes);
                     self.baseline = tick;
@@ -311,7 +348,10 @@ impl Connection {
     pub fn update(&mut self, level: &Level, mut cmd: Command) -> Result<()> {
         let now = Instant::now();
         self.clock = now.duration_since(self.started).as_millis() as u32;
-        let awaiting = self.frame.is_none();
+        let previous = self
+            .id
+            .zip(self.frame.as_ref())
+            .map(|(id, f)| super::Control::of(id, f));
         self.receive(level, now)?;
         if self.id.is_some() && now.duration_since(self.last) > Duration::from_secs(2) {
             self.reconnect()
@@ -331,12 +371,14 @@ impl Connection {
                     name: self.name.clone(),
                     nonce: self.nonce,
                     resume: self.token,
+                    proof: self.proof,
                 })?;
                 self.sent = Some(now)
             }
             return Ok(());
         };
-        if awaiting {
+        if previous.is_none() || previous != self.frame.as_ref().map(|f| super::Control::of(id, f))
+        {
             let look = self.frame.as_ref().map_or_else(
                 || level.spawn((id / 5) as u8, id % 5).1,
                 |f| f.players[id].look,
@@ -434,7 +476,11 @@ pub fn probe(
     socket.set_broadcast(true)?;
     socket.set_read_timeout(Some(Duration::from_millis(20)))?;
     let start = Instant::now();
-    let probe = pack(&Request::Probe)?;
+    let nonce = rand::random::<u64>();
+    let probe = pack(&Request::Probe {
+        nonce,
+        padding: vec![0; DISCOVERY_BYTES],
+    })?;
     for &addr in addresses {
         fragment(&probe, 0, |p| {
             let _ = socket.send_to(p, addr);
@@ -450,7 +496,14 @@ pub fn probe(
         let Ok(Some(data)) = assembler.push(&b[..n], false) else {
             continue;
         };
-        if let Ok(Answer::Info(info)) = unpack(&data)
+        if let Ok(Answer::Info { nonce: reply, info }) = unpack(&data)
+            && reply == nonce
+            && matches!(info.hz, 64 | 128)
+            && info.capacity == 10
+            && info.humans <= info.capacity
+            && clean(&info.map, 48) == info.map
+            && clean(&info.name, 48) == info.name
+            && list.len() < 256
             && !list.iter().any(|(a, _, _)| *a == addr)
         {
             list.push((addr, info, start.elapsed().as_millis() as u32));

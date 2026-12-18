@@ -1,5 +1,6 @@
 //! Headless UDP host. Socket polling, input budgets, rules, records and replication.
 //! Deliberately has no dependency on winit, audio, wgpu, glTF or Blender.
+mod handshake;
 use anyhow::{Context, Result, ensure};
 use bw_bots::{Difficulty, Squad};
 use bw_modes::{Mode, Phase, Rules};
@@ -9,6 +10,7 @@ use bw_shared::{
     replay,
     wire::*,
 };
+use handshake::{Budget, Gate};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, VecDeque},
@@ -52,7 +54,7 @@ impl Default for Config {
 }
 struct Peer {
     addr: SocketAddr,
-    token: u64,
+    token: u128,
     nonce: u64,
     seen: Instant,
     ack: u32,
@@ -60,6 +62,7 @@ struct Peer {
     sequence: u32,
     commands: Commands<Command>,
     latest: Command,
+    control_since: u32,
     missed: u8,
     notices: Channel<Notice>,
     sent: History,
@@ -67,6 +70,8 @@ struct Peer {
     rate: Bucket,
     actions: Bucket,
     confirmed: bool,
+    swapped_round: Option<u16>,
+    reports: Bucket,
     times: VecDeque<(u32, Instant)>,
     latency: f32,
     echo: u32,
@@ -75,7 +80,7 @@ impl Peer {
     fn new(addr: SocketAddr, nonce: u64, look: tide_core::Look, hz: u16) -> Self {
         Self {
             addr,
-            token: rand::random::<u64>().max(1),
+            token: rand::random::<u128>().max(1),
             nonce,
             seen: Instant::now(),
             ack: 0,
@@ -83,6 +88,7 @@ impl Peer {
             sequence: 0,
             commands: Commands::new(hz as u32 * 4),
             latest: Command::idle(look),
+            control_since: 0,
             missed: 0,
             notices: Channel::default(),
             sent: Default::default(),
@@ -90,13 +96,33 @@ impl Peer {
             rate: Bucket::new(hz as f32 * 1.7, 72.),
             actions: Bucket::new(6., 10.),
             confirmed: false,
+            swapped_round: None,
+            reports: Bucket::new(0.10, 2.),
             times: Default::default(),
             latency: 0.,
             echo: 0,
         }
     }
+    fn spawn(&mut self, look: tide_core::Look, tick: u32) {
+        self.latest = Command::idle(look);
+        self.control_since = tick;
+        self.missed = 0;
+        self.commands.discard();
+    }
     fn command(&mut self) -> Command {
-        if let Some(c) = self.commands.pop() {
+        if let Some(mut c) = self.commands.pop() {
+            // A burst of late packets is one simulation step. Keep at most
+            // two more commands queued and merge discrete button edges.
+            while self.commands.backlog() > 2 {
+                let mut next = self.commands.pop().unwrap();
+                next.trigger.fire |= c.trigger.fire;
+                next.trigger.reload |= c.trigger.reload;
+                next.motion.jump |= c.motion.jump;
+                if next.trigger.select == 0 {
+                    next.trigger.select = c.trigger.select;
+                }
+                c = next;
+            }
             self.latest = c;
             self.missed = 0;
             return c;
@@ -163,7 +189,8 @@ pub struct Host {
     assembler: Assembler,
     pub metrics: Metrics,
     recorder: Option<replay::Writer>,
-    rates: HashMap<IpAddr, Bucket>,
+    rates: HashMap<IpAddr, Budget>,
+    gate: Gate,
     tick_us: u32,
     samples: Vec<u32>,
     record_ready: bool,
@@ -211,6 +238,7 @@ impl Host {
             metrics: Default::default(),
             recorder,
             rates: Default::default(),
+            gate: Default::default(),
             tick_us: 0,
             samples: Vec::with_capacity(16384),
             record_ready: true,
@@ -263,7 +291,7 @@ impl Host {
             .filter(|p| p.confirmed && p.seen.elapsed().as_secs_f32() < 4.)
             .count() as u8
     }
-    fn slot(&self, addr: SocketAddr, token: u64) -> Option<usize> {
+    fn slot(&self, addr: SocketAddr, token: u128) -> Option<usize> {
         self.peers.iter().position(|p| {
             p.as_ref()
                 .is_some_and(|p| p.addr == addr && p.token == token)
@@ -289,17 +317,24 @@ impl Host {
         nonce: u64,
         name: String,
     ) -> Result<()> {
-        if !self.arena.enabled[id] {
-            self.arena.set_enabled(id, true)
-        }
-        let p = &mut self.arena.frame.players[id];
-        p.name = if name.is_empty() {
+        let name = if name.is_empty() {
             format!("Pilot {}", id + 1)
         } else {
             name
         };
-        p.bot = false;
-        self.peers[id] = Some(Peer::new(addr, nonce, p.look, self.config.rules.hz));
+        self.arena.occupy(&self.level, id, name);
+        let mut peer = Peer::new(
+            addr,
+            nonce,
+            self.arena.frame.players[id].look,
+            self.config.rules.hz,
+        );
+        if let Some(old) = self.peers[id].take() {
+            peer.actions = old.actions;
+            peer.reports = old.reports;
+            peer.swapped_round = old.swapped_round;
+        }
+        self.peers[id] = Some(peer);
         self.metrics.joins += 1;
         info!(id,peer=%addr,"assigned slot");
         self.welcome(socket, id)?;
@@ -311,12 +346,7 @@ impl Host {
         if self.rates.len() >= 1024 && !self.rates.contains_key(&addr.ip()) {
             return Ok(());
         }
-        if !self
-            .rates
-            .entry(addr.ip())
-            .or_insert_with(|| Bucket::new(1800., 192.))
-            .allow(now)
-        {
+        if !self.rates.entry(addr.ip()).or_default().packets.allow(now) {
             self.reject(addr, "source rate");
             return Ok(());
         }
@@ -324,28 +354,57 @@ impl Host {
             return Ok(());
         };
         let msg = unpack::<Request>(&bytes)?;
+        if matches!(msg, Request::Probe { .. } | Request::Join { .. })
+            && (!self
+                .rates
+                .get_mut(&addr.ip())
+                .unwrap()
+                .handshakes
+                .allow(now)
+                || !self.gate.allow(now))
+        {
+            self.reject(addr, "handshake rate");
+            return Ok(());
+        }
         match msg {
-            Request::Probe => self.send(
-                socket,
-                addr,
-                &Answer::Info(ServerInfo {
-                    name: self.config.name.clone(),
-                    mode: self.config.rules.mode,
-                    hz: self.config.rules.hz,
-                    version: VERSION,
-                    humans: self.humans(),
-                    capacity: 10,
-                    map: self.level.world.map.name.clone(),
-                    content: self.content,
-                }),
-            )?,
+            Request::Probe { nonce, padding } => {
+                if padding.len() != DISCOVERY_BYTES || padding.iter().any(|b| *b != 0) {
+                    self.reject(addr, "probe size");
+                    return Ok(());
+                }
+                self.send(
+                    socket,
+                    addr,
+                    &Answer::Info {
+                        nonce,
+                        info: ServerInfo {
+                            name: self.config.name.clone(),
+                            mode: self.config.rules.mode,
+                            hz: self.config.rules.hz,
+                            version: VERSION,
+                            humans: self.humans(),
+                            capacity: 10,
+                            map: clean(&self.level.world.map.name, 48),
+                            content: self.content,
+                        },
+                    },
+                )?
+            }
             Request::Join {
                 version,
                 content,
                 name,
                 nonce,
                 resume,
+                proof,
             } => {
+                if name.len() > 72 || nonce == 0 {
+                    self.reject(addr, "join fields");
+                    return Ok(());
+                }
+                if let Err(proof) = self.gate.verify(addr, nonce, proof, now) {
+                    return self.send(socket, addr, &Answer::Challenge { nonce, proof });
+                }
                 if version != VERSION || content != self.content {
                     return self.send(
                         socket,
@@ -366,7 +425,12 @@ impl Host {
                     .peers
                     .iter()
                     .position(|p| p.as_ref().is_some_and(|p| p.token == resume && resume != 0));
-                if existing.is_none() && self.peers.iter().flatten().any(|p| p.addr == addr) {
+                if self
+                    .peers
+                    .iter()
+                    .enumerate()
+                    .any(|(i, p)| Some(i) != existing && p.as_ref().is_some_and(|p| p.addr == addr))
+                {
                     self.reject(addr, "address already active");
                     return Ok(());
                 }
@@ -428,14 +492,16 @@ impl Host {
                 peer.acknowledge(echo, now);
                 peer.notices.confirm(ack);
                 self.arena.frame.players[id].bot = false;
-                for c in cmds {
-                    peer.commands.push(c.seq, c);
+                if baseline >= peer.control_since && baseline <= self.arena.frame.tick {
+                    for c in cmds {
+                        peer.commands.push(c.seq, c);
+                    }
                 }
                 if let Some(action) = reliable
                     && peer.notices.accept(action.id)
                 {
                     if peer.actions.allow(now) {
-                        self.action(socket, id, action.payload)?
+                        self.action(id, action.payload)?
                     } else {
                         self.reject(addr, "action rate")
                     }
@@ -444,7 +510,7 @@ impl Host {
         }
         Ok(())
     }
-    fn action(&mut self, socket: &UdpSocket, id: usize, action: Action) -> Result<()> {
+    fn action(&mut self, id: usize, action: Action) -> Result<()> {
         match action {
             Action::Buy(item) => {
                 let ok = self.arena.buy(&self.level, id, item);
@@ -458,7 +524,13 @@ impl Host {
                 text: clean(&t, 96),
             }),
             Action::Report { target, reason } => {
-                if id != target as usize {
+                if id != target as usize
+                    && self.peers[id]
+                        .as_mut()
+                        .unwrap()
+                        .reports
+                        .allow(Instant::now())
+                {
                     let p = &self.config.reports;
                     if let Some(dir) = p.parent() {
                         std::fs::create_dir_all(dir)?
@@ -475,15 +547,30 @@ impl Host {
                 }
             }
             Action::SwitchTeam => {
-                if self.arena.frame.status.phase == Phase::Buy
+                let round = self.arena.frame.status.round;
+                if self.peers[id]
+                    .as_ref()
+                    .is_some_and(|p| p.swapped_round != Some(round))
                     && let Some(other) =
                         (0..10).find(|i| i / 5 != id / 5 && self.peers[*i].is_none())
+                    && self.arena.change_squad(&self.level, id, other)
                 {
-                    let name = self.arena.frame.players[id].name.clone();
-                    let p = self.peers[id].as_ref().unwrap();
-                    let (addr, nonce) = (p.addr, p.nonce);
-                    self.disconnect(id);
-                    self.assign(socket, other, addr, nonce, name)?
+                    let mut p = self.peers[id].take().unwrap();
+                    p.swapped_round = Some(round);
+                    p.sent = History::default();
+                    p.ack = 0;
+                    p.events.clear();
+                    p.spawn(
+                        self.arena.frame.players[other].look,
+                        self.arena.frame.tick.saturating_add(1),
+                    );
+                    self.peers[other] = Some(p);
+                    self.announce();
+                } else {
+                    self.peers[id].as_mut().unwrap().notify(Notice::Line {
+                        from: None,
+                        text: "Смена команды сейчас недоступна".into(),
+                    });
                 }
             }
             Action::Rematch => {
@@ -509,6 +596,12 @@ impl Host {
                 self.arena.set_enabled(i, false)
             }
         }
+        for (i, entry) in self.peers.iter_mut().enumerate() {
+            if let Some(peer) = entry {
+                peer.swapped_round = None;
+                peer.spawn(self.arena.frame.players[i].look, tick.saturating_add(1));
+            }
+        }
         self.record_ready = true;
     }
     fn apply(&mut self) {
@@ -531,6 +624,8 @@ impl Host {
             return;
         }
         let old = self.arena.frame.status.phase;
+        let old_round = self.arena.frame.status.round;
+        let alive = self.arena.frame.players.each_ref().map(|p| p.alive());
         let mut inputs = self.bots.update(&self.level, &self.nav, &mut self.arena);
         let mut rewind = [0u8; 10];
         for (i, slot) in self.peers.iter_mut().enumerate() {
@@ -561,7 +656,11 @@ impl Host {
         }
         for (i, entry) in self.peers.iter_mut().enumerate() {
             let Some(p) = entry else { continue };
-            let ear = self.arena.frame.players[i].body.eye();
+            let player = &self.arena.frame.players[i];
+            if self.arena.frame.status.round != old_round || (!alive[i] && player.alive()) {
+                p.spawn(player.look, self.arena.frame.tick);
+            }
+            let ear = player.body.eye();
             for &event in &self.arena.events {
                 match event {
                     Event::Kill { .. } | Event::Plant { .. } | Event::Defuse { .. } => {
@@ -697,5 +796,75 @@ impl Host {
         }
         info!(?self.metrics,"server stopped");
         Ok(self.metrics)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn delayed_burst_is_bounded_to_one_step() {
+        let mut peer = Peer::new(
+            "127.0.0.1:42712".parse().unwrap(),
+            43,
+            Default::default(),
+            64,
+        );
+        for seq in 1..=36 {
+            let mut c = Command {
+                seq,
+                ..Default::default()
+            };
+            c.trigger.reload = seq == 4;
+            peer.commands.push(seq, c);
+        }
+        let c = peer.command();
+        assert_eq!(c.seq, 34);
+        assert!(c.trigger.reload);
+        assert_eq!(peer.commands.backlog(), 2);
+        peer.spawn(Default::default(), 42);
+        assert_eq!(peer.commands.consumed, 36);
+        assert!(!peer.command().trigger.reload);
+    }
+    #[tokio::test(flavor = "current_thread")]
+    async fn slot_requires_challenge_and_survives_team_switch() -> Result<()> {
+        let mut host = Host::new(
+            Config {
+                bots: false,
+                ..Default::default()
+            },
+            Path::new("../../assets"),
+        )?;
+        let socket = UdpSocket::bind("127.0.0.1:0").await?;
+        socket.writable().await?;
+        let client = UdpSocket::bind("127.0.0.1:0").await?;
+        let addr = client.local_addr()?;
+        let content = host.content;
+        let join = |host: &mut Host, proof| -> Result<()> {
+            let bytes = pack(&Request::Join {
+                version: VERSION,
+                content,
+                name: "Pilot".into(),
+                nonce: 2026,
+                resume: 0,
+                proof,
+            })?;
+            let mut pkt = vec![];
+            fragment(&bytes, 1, |d| pkt.extend_from_slice(d))?;
+            host.handle(&socket, addr, &pkt)
+        };
+        join(&mut host, 0)?;
+        assert!(host.peers.iter().all(Option::is_none));
+        let proof = host.gate.verify(addr, 2026, 0, Instant::now()).unwrap_err();
+        join(&mut host, proof)?;
+        let token = host.peers[0].as_ref().unwrap().token;
+        join(&mut host, proof)?;
+        assert_eq!(host.metrics.joins, 1);
+        host.action(0, Action::SwitchTeam)?;
+        assert_eq!(host.slot(addr, token), Some(5));
+        host.action(5, Action::SwitchTeam)?;
+        assert_eq!(host.slot(addr, token), Some(5));
+        assert_eq!(host.arena.frame.players[5].name, "Pilot");
+        assert!(!host.arena.enabled[0]);
+        Ok(())
     }
 }

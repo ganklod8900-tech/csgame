@@ -416,6 +416,14 @@ pub fn overlay(
                         }
                     });
                 }
+                if status.phase == Phase::Buy
+                    && *page == Page::Score
+                    && let Some(m) = live
+                    && ui.button("Сменить отряд").clicked()
+                {
+                    m.action(Action::SwitchTeam);
+                    *page = Page::Play;
+                }
                 if status.phase == Phase::Final {
                     if let Some(m) = live
                         && ui.button("Ещё матч").clicked()

@@ -25,7 +25,7 @@ use tide_net::NetworkStats;
 
 #[derive(Clone, Copy, Debug)]
 pub enum MatchKind {
-    Local(Rules, Difficulty),
+    Local(Rules, Difficulty, usize),
     Remote(SocketAddr),
 }
 #[derive(Clone)]
@@ -37,8 +37,25 @@ pub struct View {
     pub stats: NetworkStats,
     pub instant: Instant,
 }
+// Input sampled before a spawn or a change of team cannot control the new body.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Control {
+    id: usize,
+    round: u16,
+    alive: bool,
+}
+impl Control {
+    fn of(id: usize, frame: &Frame) -> Self {
+        Self {
+            id,
+            round: frame.status.round,
+            alive: frame.players[id].alive(),
+        }
+    }
+}
 #[derive(Default)]
 struct Exchange {
+    controlled: Option<Control>,
     command: Command,
     updated: bool,
     actions: Vec<Action>,
@@ -71,10 +88,11 @@ impl Live {
             kind,
         })
     }
-    pub fn send(&self, mut cmd: Command, paused: bool) {
+    pub fn send(&self, mut cmd: Command, paused: bool, view: Option<&View>) {
         let mut state = self.state.lock().unwrap();
         // Preserve edges from frames shorter than a network step.
-        if state.updated {
+        let controlled = view.map(|v| Control::of(v.id, &v.frame));
+        if state.updated && state.controlled == controlled {
             cmd.trigger.reload |= state.command.trigger.reload;
             cmd.trigger.fire |= state.command.trigger.fire;
             cmd.motion.jump |= state.command.motion.jump;
@@ -82,6 +100,7 @@ impl Live {
                 cmd.trigger.select = state.command.trigger.select
             }
         }
+        state.controlled = controlled;
         state.command = cmd;
         state.updated = true;
         state.paused = paused;
@@ -115,14 +134,18 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
     let level = Level::load(&root)?;
     let mut remote = None;
     let mut local = None;
+    let mut owner = 0;
+    let mut switched = None;
     match kind {
         MatchKind::Remote(addr) => remote = Some(Connection::connect(addr, &name, &level)?),
-        MatchKind::Local(rules, difficulty) => {
+        MatchKind::Local(rules, difficulty, faction) => {
+            anyhow::ensure!(faction < 2, "Bad team");
+            owner = faction * 5;
             let nav = NavMesh::load(root.join("maps/caldera.nav"), &level.world)
                 .unwrap_or_else(|_| NavMesh::bake(&level.world));
             let mut arena = Arena::new(&level, rules.validate()?);
-            arena.frame.players[0].bot = false;
-            arena.frame.players[0].name = name.clone();
+            arena.frame.players[owner].bot = false;
+            arena.frame.players[owner].name = name.clone();
             local = Some((arena, nav, Squad::new(difficulty)));
         }
     }
@@ -139,14 +162,14 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
         if now.saturating_duration_since(due) > Duration::from_millis(125) {
             due = now
         }
-        let (mut cmd, paused) = {
+        let (mut cmd, paused, controlled) = {
             let mut x = state.lock().unwrap();
             actions.append(&mut x.actions);
             let c = x.command;
             x.updated = false;
             x.command.trigger.reload = false;
             x.command.trigger.select = 0;
-            (c, x.paused)
+            (c, x.paused, x.controlled)
         };
         seq = seq.wrapping_add(1);
         cmd.seq = seq;
@@ -155,6 +178,11 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
                 if !c.request(a) {
                     tracing::warn!("Reliable action backlog")
                 }
+            }
+            if let (Some(id), Some(frame)) = (c.id, &c.frame)
+                && controlled != Some(Control::of(id, frame))
+            {
+                cmd = Command::idle(frame.players[id].look);
             }
             c.update(&level, cmd)?;
             notices.extend(c.notices());
@@ -172,16 +200,24 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
             for action in actions.drain(..) {
                 match action {
                     Action::Buy(item) => notices.push(Notice::Purchase {
-                        ok: arena.buy(&level, 0, item),
+                        ok: arena.buy(&level, owner, item),
                     }),
                     Action::Say(text) => notices.push(Notice::Line {
-                        from: Some(0),
+                        from: Some(owner as u8),
                         text,
                     }),
+                    Action::SwitchTeam if switched != Some(arena.frame.status.round) => {
+                        let other = (owner + 5) % 10;
+                        if arena.change_squad(&level, owner, other) {
+                            owner = other;
+                            switched = Some(arena.frame.status.round);
+                        }
+                    }
                     Action::Rematch if arena.frame.status.phase == Phase::Final => {
                         *arena = Arena::new(&level, arena.rules);
-                        arena.frame.players[0].bot = false;
-                        arena.frame.players[0].name = name.clone();
+                        switched = None;
+                        arena.frame.players[owner].bot = false;
+                        arena.frame.players[owner].name = name.clone();
                         *squad = Squad::new(squad.difficulty)
                     }
                     _ => (),
@@ -189,7 +225,13 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
             }
             if !paused {
                 let mut commands = squad.update(&level, nav, arena);
-                commands[0] = cmd;
+                if controlled != Some(Control::of(owner, &arena.frame)) {
+                    cmd = Command {
+                        seq,
+                        ..Command::idle(arena.frame.players[owner].look)
+                    };
+                }
+                commands[owner] = cmd;
                 arena.step(&level, commands, [0; 10]);
                 notices.extend(arena.events.iter().copied().map(Notice::Event));
             }
@@ -198,7 +240,7 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
             (
                 arena.rules.hz,
                 Some(View {
-                    id: 0,
+                    id: owner,
                     frame: arena.frame.clone(),
                     visible: [true; 10],
                     rules: arena.rules,

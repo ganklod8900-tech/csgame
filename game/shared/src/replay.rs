@@ -1,9 +1,6 @@
 //! Seekable match recordings. Each independently checksummed frame can start playback.
 use super::*;
-use crate::{
-    arena::Frame,
-    wire::{VERSION, content_id},
-};
+use crate::{arena::Frame, wire::content_id};
 use anyhow::Context;
 use bw_modes::Rules;
 use std::{
@@ -21,6 +18,8 @@ struct Header {
     content: u32,
     rules: Rules,
 }
+// Independent of the live transport handshake version.
+const FORMAT: u32 = 7;
 fn write_record<T: Serialize>(writer: &mut impl Write, record: &T) -> Result<()> {
     let value = tide_net::pack(record)?;
     writer.write_all(&(value.len() as u32).to_le_bytes())?;
@@ -53,7 +52,7 @@ impl Writer {
         write_record(
             &mut out,
             &Header {
-                version: VERSION,
+                version: FORMAT,
                 content: content_id(l),
                 rules,
             },
@@ -88,6 +87,7 @@ pub struct Reader {
     input: BufReader<File>,
     pub rules: Rules,
     offsets: Vec<u64>,
+    catalog: Catalog,
 }
 impl Reader {
     pub fn open(path: &Path, l: &Level) -> Result<Self> {
@@ -97,7 +97,7 @@ impl Reader {
         ensure!(&magic == b"TIDEPLAY", "Unknown recording");
         let head: Header = read_record(&mut input)?;
         ensure!(
-            head.version == VERSION && head.content == content_id(l),
+            head.version == FORMAT && head.content == content_id(l),
             "Recording requires matching game data"
         );
         let mut offsets = vec![];
@@ -125,6 +125,7 @@ impl Reader {
             input,
             rules: head.rules.validate()?,
             offsets,
+            catalog: l.catalog.clone(),
         })
     }
     pub fn count(&self) -> usize {
@@ -141,11 +142,12 @@ impl Reader {
                 .players
                 .iter()
                 .enumerate()
-                .all(|(i, p)| p.id as usize == i
-                    && p.side < 2
-                    && p.kit.slot < 4
-                    && p.kit.slots[p.kit.slot as usize].is_some()),
-            "Invalid players"
+                .all(|(i, p)| p.valid_for(i as u8, &self.catalog))
+                && validation::status(&sample.frame.status)
+                && sample.frame.objects.valid()
+                && sample.events.len() <= 96
+                && sample.events.iter().all(Event::valid),
+            "Invalid replay state"
         );
         Ok(sample)
     }
