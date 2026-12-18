@@ -4,7 +4,9 @@ use super::*;
 use crate::arena::{Frame, PLAYERS, Purchase};
 use bw_modes::{Mode, Rules, Status};
 use tide_net::{Delta, Reliable};
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 10;
+pub const ACTIONS: usize = 4;
+pub const NOTICES: usize = 12;
 pub const DISCOVERY_BYTES: usize = 448;
 pub const PORT: u16 = 29370;
 pub fn content_id(level: &Level) -> u32 {
@@ -52,7 +54,7 @@ pub enum Request {
         baseline: u32,
         echo: u32,
         ack: u32,
-        reliable: Option<Reliable<Action>>,
+        reliable: Vec<Reliable<Action>>,
         cmds: Vec<Command>,
     },
     Bye {
@@ -124,7 +126,7 @@ pub enum Answer {
         cmd_ack: u32,
         ack: u32,
         tick_us: u32,
-        reliable: Option<Reliable<Notice>>,
+        reliable: Vec<Reliable<Notice>>,
         update: Delta,
         sounds: Vec<Event>,
     },
@@ -144,12 +146,19 @@ pub struct Remote {
     pub kind: Kind,
     pub since: u8,
     pub reload: u8,
+    pub draw: u8,
+    pub hurt: u8,
+    pub ammo: u8,
+    pub reserve: u16,
     pub dead: u8,
 }
 const VISIBLE: u8 = 1;
 const CROUCH: u8 = 2;
 const GROUND: u8 = 4;
 const BOT: u8 = 8;
+const EMPTY: u8 = 16;
+const ZOOM: u8 = 32;
+const CAMERA: u8 = 64;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Snapshot {
     pub tick: u32,
@@ -158,13 +167,69 @@ pub struct Snapshot {
     pub actors: [Remote; PLAYERS],
     pub objects: Objects,
 }
+impl Frame {
+    /// Keep distant events off the wire. A player heard through a wall can be
+    /// localized coarsely, but the packet carries no exact transform or aim.
+    pub fn spatial_event(
+        &self,
+        l: &Level,
+        mode: Mode,
+        eye: usize,
+        mut event: Event,
+    ) -> Option<Event> {
+        let ear = self.players[eye].body.eye();
+        let approx = |pos: Vec3| (pos * 0.5).round() * 2.;
+        let hidden = |source: u8| !self.can_see(l, mode, eye, source as usize);
+        if matches!(event,Event::Reload{pos,..} if pos.distance(ear)>=13.) {
+            return None;
+        }
+        match &mut event {
+            Event::Step { source, pos, .. } | Event::Reload { source, pos } => {
+                if pos.distance(ear) >= 19. {
+                    return None;
+                }
+                if hidden(*source) {
+                    *pos = approx(*pos);
+                }
+            }
+            Event::Shot {
+                source, pos, dir, ..
+            } => {
+                if pos.distance(ear) >= 48. {
+                    return None;
+                }
+                if hidden(*source) {
+                    *pos = approx(*pos);
+                    *dir = Vec3::ZERO;
+                }
+            }
+            Event::Impact { point, normal, .. } => {
+                if point.distance(ear) >= 30. {
+                    return None;
+                }
+                if !l.world.clear(ear, *point + *normal * 0.01) {
+                    *point = approx(*point);
+                    *normal = Vec3::ZERO;
+                }
+            }
+            Event::Burst { pos, .. } | Event::Break { pos } => {
+                if pos.distance(ear) >= 56. {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        Some(event)
+    }
+}
 impl Snapshot {
     pub fn capture(frame: &Frame, l: &Level, mode: Mode, observer: usize) -> Self {
         let me = &frame.players[observer];
+        let eye = frame.camera(mode, observer);
         let actors = std::array::from_fn(|i| {
             let p = &frame.players[i];
-            let ally = i == observer || me.side == p.side && mode != Mode::Deathmatch;
-            let seen = ally || me.alive() && frame.visible(l, observer, i);
+            let ally = frame.allied(mode, observer, i);
+            let seen = frame.can_see(l, mode, eye, i);
             let kit = p.kit;
             let quant = |pos: Vec3, scale: f32| {
                 pos.to_array()
@@ -175,6 +240,9 @@ impl Snapshot {
                     VISIBLE
                         | ((p.body.crouched as u8) * CROUCH)
                         | ((p.body.grounded as u8) * GROUND)
+                        | (u8::from(kit.reload > 0. && kit.gun().ammo == 0) * EMPTY)
+                        | (u8::from(kit.zoom) * ZOOM)
+                        | (u8::from(i == eye) * CAMERA)
                 } else {
                     0
                 } | ((p.bot as u8) * BOT),
@@ -201,7 +269,19 @@ impl Snapshot {
                 } else {
                     255
                 },
-                reload: if seen { (kit.reload * 90.) as u8 } else { 0 },
+                reload: if seen { (kit.reload * 50.) as u8 } else { 0 },
+                draw: if seen { (kit.draw * 255.) as u8 } else { 0 },
+                hurt: if seen { (p.hurt * 255.) as u8 } else { 0 },
+                ammo: if i == eye && i != observer {
+                    kit.gun().ammo
+                } else {
+                    0
+                },
+                reserve: if i == eye && i != observer {
+                    kit.gun().reserve
+                } else {
+                    0
+                },
                 dead: if seen { (p.dead_time * 50.) as u8 } else { 0 },
             }
         });
@@ -226,7 +306,9 @@ impl Snapshot {
             && validation::status(&self.status)
             && self.objects.valid()
             && self.actors.iter().all(|p| {
-                p.flags & !(VISIBLE | CROUCH | GROUND | BOT) == 0
+                p.flags & !(VISIBLE | CROUCH | GROUND | BOT | EMPTY | ZOOM | CAMERA) == 0
+                    && p.ammo <= catalog[p.kind].clip
+                    && p.reserve <= catalog[p.kind].reserve
                     && p.hp <= 100
                     && p.armor <= 100
                     && p.credits <= 16000
@@ -262,7 +344,18 @@ impl Snapshot {
             p.kit.give(&l.catalog[g.kind]);
             p.kit.slot = g.kind.slot() as u8;
             p.kit.since_fire = g.since as f32 / 100.;
-            p.kit.reload = g.reload as f32 / 90.;
+            p.kit.reload = g.reload as f32 / 50.;
+            p.kit.draw = g.draw as f32 / 255.;
+            p.kit.zoom = g.flags & ZOOM != 0;
+            p.hurt = g.hurt as f32 / 255.;
+            let gun = p.kit.slots[p.kit.slot as usize].as_mut().unwrap();
+            if g.flags & EMPTY != 0 {
+                gun.ammo = 0;
+            }
+            if g.flags & CAMERA != 0 {
+                gun.ammo = g.ammo;
+                gun.reserve = g.reserve;
+            }
             p.dead_time = g.dead as f32 / 50.;
             p
         });
@@ -304,6 +397,66 @@ mod tests {
                 pos: Vec3::splat(f32::INFINITY)
             }
             .valid()
+        );
+    }
+    #[test]
+    fn dead_player_watches_teammate_without_receiving_other_angles() {
+        let l = Level::load(Path::new("../../assets")).unwrap();
+        let mut a = arena::Arena::new(&l, Rules::default());
+        a.frame.players[0].hp = 0;
+        a.frame.players[1].body.feet = Vec3::new(0., 0., 18.);
+        a.frame.players[5].body.feet = Vec3::new(0., 0., 16.);
+        let p = &mut a.frame.players[1];
+        p.kit.slots[1].as_mut().unwrap().ammo = 3;
+        p.kit.reload = 1.8;
+        p.hurt = 0.2;
+        let s = Snapshot::capture(&a.frame, &l, Mode::Relay, 0);
+        assert!(s.validate(0, &l.catalog));
+        assert_ne!(s.actors[5].flags & VISIBLE, 0);
+        assert_eq!(s.actors[5].ammo, 0);
+        assert_eq!(s.actors[5].credits, 0);
+        let (f, _) = s.materialize(&l, &a.frame.players.each_ref().map(|p| p.name.clone()));
+        let eye = f.camera(Mode::Relay, 0);
+        assert_eq!(eye, 1);
+        assert_eq!(f.players[eye].kit.gun().ammo, 3);
+        assert!(f.players[eye].hurt > 0.19);
+        assert!((f.players[eye].kit.reload - 1.8).abs() < 0.025);
+        let s = Snapshot::capture(&a.frame, &l, Mode::Deathmatch, 0);
+        assert_eq!(s.actors[5].flags & VISIBLE, 0);
+        assert_eq!(s.actors[1].flags & VISIBLE, 0);
+        assert_eq!(a.frame.camera(Mode::Deathmatch, 0), 0);
+    }
+    #[test]
+    fn hearing_behind_cover_does_not_reveal_weapon_aim() {
+        let l = Level::load(Path::new("../../assets")).unwrap();
+        let mut a = arena::Arena::new(&l, Rules::default());
+        let f = &mut a.frame;
+        f.players[0].body.feet = Vec3::new(1., 0., 9.);
+        f.players[5].body.feet = Vec3::new(1.23, 0., 3.);
+        let pos = f.players[5].body.eye();
+        let shot = Event::Shot {
+            source: 5,
+            kind: Kind::Rifle,
+            pos,
+            dir: Vec3::Z,
+        };
+        let Some(Event::Shot {
+            pos: reported, dir, ..
+        }) = f.spatial_event(&l, Mode::Relay, 0, shot)
+        else {
+            panic!("lost nearby shot")
+        };
+        assert!(reported.distance(pos) < 1.74 && reported != pos);
+        assert_eq!(dir, Vec3::ZERO);
+        f.players[0].body.feet = Vec3::new(1., 0., 4.);
+        assert!(matches!(
+            f.spatial_event(&l, Mode::Relay, 0, shot),
+            Some(Event::Shot { dir: Vec3::Z, .. })
+        ));
+        f.players[0].body.feet = Vec3::new(1., 0., 24.);
+        assert!(
+            f.spatial_event(&l, Mode::Relay, 0, Event::Reload { source: 5, pos })
+                .is_none()
         );
     }
     #[test]

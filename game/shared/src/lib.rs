@@ -1,6 +1,7 @@
 //! Game state independent of rendering, audio, transport and wall clock.
 pub mod arena;
 pub mod replay;
+mod spawns;
 mod validation;
 pub mod wire;
 use anyhow::{Result, ensure};

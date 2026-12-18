@@ -725,16 +725,8 @@ impl Game {
         let mut allies = vec![];
         let mut player = if let Some(view) = &self.view {
             let own = &view.frame.players[view.id];
-            if !own.alive()
-                && self.replay.is_none()
-                && view.rules.mode == Mode::Relay
-                && let Some(p) = view
-                    .frame
-                    .players
-                    .iter()
-                    .find(|p| p.side == own.side && p.alive())
-            {
-                spectator = p.id as usize
+            if self.replay.is_none() {
+                spectator = view.frame.camera(view.rules.mode, id)
             }
             for other in &view.frame.players {
                 if other.id as usize != spectator

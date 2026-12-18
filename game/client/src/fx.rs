@@ -164,6 +164,13 @@ impl Fx {
                 pos,
                 dir,
             } if kind.index() < 5 => {
+                // A zero vector is a sound-only shot without a visible source.
+                if dir.length_squared() < 0.5 {
+                    if let Some(v) = self.last.get_mut(source as usize) {
+                        *v = None;
+                    }
+                    return;
+                }
                 let loc = if source == own {
                     cam.eye + cam.look.rotation() * Vec3::new(0.175, -0.14, -0.5)
                 } else {

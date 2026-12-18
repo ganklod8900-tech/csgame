@@ -98,6 +98,7 @@ pub fn overlay(
     let frame = &v.frame;
     let status = &frame.status;
     let me = &frame.players[v.id];
+    let solo = v.rules.mode == Mode::Deathmatch;
     let screen = ctx.content_rect();
     let u = (screen.height() / 800.).clamp(0.72, 1.75);
     let p = ctx.layer_painter(LayerId::new(Order::Background, Id::new("match")));
@@ -117,33 +118,58 @@ pub fn overlay(
             PAPER
         },
     );
-    for t in 0..2 {
-        let sign = t as f32 * 2. - 1.;
-        let col = color(t);
-        text(
-            &p,
-            c + vec2(sign * 65. * u, 0.),
-            Align2::CENTER_CENTER,
-            status.score[t as usize],
-            title(29. * u),
-            col,
-        );
-        let alive = frame
-            .players
-            .iter()
-            .filter(|p| p.side == t && p.alive())
-            .count();
-        for j in 0..5 {
-            let pt = c + vec2(sign * (92. + j as f32 * 13.), 0.) * u;
-            block(
+    if solo {
+        for (x, label, value, col) in [
+            (-110., "ВЫ", me.kills, MINT),
+            (110., "ЛИДЕР", status.score[0], ORANGE),
+        ] {
+            let half = c + vec2(x, 0.) * u;
+            text(
                 &p,
-                Rect::from_center_size(pt, vec2(8., 17.) * u),
-                if j < alive {
-                    col
-                } else {
-                    DIM.gamma_multiply(0.24)
-                },
+                half + vec2(-15., 0.) * u,
+                Align2::CENTER_CENTER,
+                label,
+                title(15. * u),
+                col,
             );
+            text(
+                &p,
+                half + vec2(27., 0.) * u,
+                Align2::CENTER_CENTER,
+                value,
+                title(26. * u),
+                PAPER,
+            );
+        }
+    } else {
+        for t in 0..2 {
+            let sign = t as f32 * 2. - 1.;
+            let col = color(t);
+            text(
+                &p,
+                c + vec2(sign * 65. * u, 0.),
+                Align2::CENTER_CENTER,
+                status.score[t as usize],
+                title(29. * u),
+                col,
+            );
+            let alive = frame
+                .players
+                .iter()
+                .filter(|p| p.side == t && p.alive())
+                .count();
+            for j in 0..5 {
+                let pt = c + vec2(sign * (92. + j as f32 * 13.), 0.) * u;
+                block(
+                    &p,
+                    Rect::from_center_size(pt, vec2(8., 17.) * u),
+                    if j < alive {
+                        col
+                    } else {
+                        DIM.gamma_multiply(0.24)
+                    },
+                );
+            }
         }
     }
     let line = match status.phase {
@@ -161,7 +187,14 @@ pub fn overlay(
                 "ЗАЩИТА"
             }
         ),
-        Phase::Live => mode_label(v.rules.mode).to_owned(),
+        Phase::Live => format!(
+            "{}   /   ДО {}",
+            mode_label(v.rules.mode).to_uppercase(),
+            v.rules.limit
+        ),
+        _ if solo => frame
+            .solo_winner()
+            .map_or_else(|| "НИЧЬЯ".into(), |p| format!("ПОБЕДА  /  {}", p.name)),
         _ => status
             .victor
             .map_or_else(|| "НИЧЬЯ".into(), |i| format!("ПОБЕДА  /  {}", side(i))),
@@ -183,9 +216,19 @@ pub fn overlay(
         &p,
         r.center(),
         Align2::CENTER_CENTER,
-        format!("{}    /   {} ¤", side(me.side), me.credits),
+        if solo {
+            format!(
+                "МЕСТО   {}  /  {}",
+                1 + frame.players.iter().filter(|p| p.kills > me.kills).count(),
+                frame.players.iter().filter(|p| !p.name.is_empty()).count()
+            )
+        } else if v.rules.mode == Mode::Relay {
+            format!("{}    /   {} ¤", side(me.side), me.credits)
+        } else {
+            side(me.side).to_owned()
+        },
         mono(11. * u),
-        color(me.side),
+        if solo { MINT } else { color(me.side) },
     );
     if profile {
         let s = &v.stats;
@@ -245,9 +288,17 @@ pub fn overlay(
             screen.center() + vec2(0., 140.) * u,
             Align2::CENTER_CENTER,
             if v.rules.mode == Mode::Relay {
-                "НАБЛЮДЕНИЕ"
+                let watching = frame.camera(v.rules.mode, v.id);
+                if watching == v.id {
+                    "ОЖИДАНИЕ РАУНДА".to_owned()
+                } else {
+                    format!("НАБЛЮДЕНИЕ  /  {}", frame.players[watching].name)
+                }
             } else {
-                "ВОЗРОЖДЕНИЕ"
+                format!(
+                    "ВОЗРОЖДЕНИЕ  /  {:.1}",
+                    (v.rules.respawn - me.dead_time).max(0.)
+                )
             },
             FontId::proportional(17. * u),
             PAPER,
@@ -330,6 +381,7 @@ pub fn overlay(
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .max_height(screen.height() - 32.)
+            .vscroll(true)
             .show(ctx, |ui| {
                 ui.set_min_width((screen.width() - 56.).min(575.));
                 ui.horizontal(|ui| {
@@ -344,24 +396,37 @@ pub fn overlay(
                     );
                     ui.label(mode_label(v.rules.mode));
                 });
-                for t in 0..2 {
+                for t in 0..if solo { 1 } else { 2 } {
                     ui.separator();
                     ui.label(
-                        RichText::new(format!("{}   /   {}", side(t), status.score[t as usize]))
-                            .font(title(20.))
-                            .color(color(t)),
+                        RichText::new(if solo {
+                            format!("РЕЙТИНГ   /   ДО {}", v.rules.limit)
+                        } else {
+                            format!("{}   /   {}", side(t), status.score[t as usize])
+                        })
+                        .font(title(20.))
+                        .color(color(t)),
                     );
                     Grid::new(("score", t))
                         .striped(true)
                         .min_col_width(48.)
                         .show(ui, |ui| {
-                            for label in ["Игрок", "ОЗ", "Устр.", "Смерти", "Очки", "Кредиты"]
-                            {
+                            for label in [
+                                "Игрок",
+                                "ОЗ",
+                                "Устр.",
+                                "Смерти",
+                                "Очки",
+                                if solo { "Место" } else { "Кредиты" },
+                            ] {
                                 ui.weak(label);
                             }
                             ui.end_row();
-                            let mut players: Vec<_> =
-                                frame.players.iter().filter(|p| p.side == t).collect();
+                            let mut players: Vec<_> = frame
+                                .players
+                                .iter()
+                                .filter(|p| !p.name.is_empty() && (solo || p.side == t))
+                                .collect();
                             players.sort_by_key(|p| std::cmp::Reverse(p.kills));
                             for player in players {
                                 let name = format!(
@@ -375,7 +440,7 @@ pub fn overlay(
                                 );
                                 ui.label(if !player.alive() {
                                     "×".into()
-                                } else if player.side == me.side {
+                                } else if frame.allied(v.rules.mode, v.id, player.id as usize) {
                                     player.hp.to_string()
                                 } else {
                                     "—".into()
@@ -383,7 +448,16 @@ pub fn overlay(
                                 ui.label(player.kills.to_string());
                                 ui.label(player.deaths.to_string());
                                 ui.label(player.points.to_string());
-                                ui.label(if player.side == me.side {
+                                ui.label(if solo {
+                                    format!(
+                                        "#{}",
+                                        1 + frame
+                                            .players
+                                            .iter()
+                                            .filter(|p| p.kills > player.kills)
+                                            .count()
+                                    )
+                                } else if player.side == me.side {
                                     player.credits.to_string()
                                 } else {
                                     "—".into()

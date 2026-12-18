@@ -255,7 +255,8 @@ impl Connection {
                         || cmd_ack < self.ack
                         || sounds.len() > 16
                         || !sounds.iter().all(Event::valid)
-                        || reliable.as_ref().is_some_and(|v| !v.payload.valid())
+                        || reliable.len() > NOTICES
+                        || reliable.iter().any(|v| !v.payload.valid())
                     {
                         continue;
                     }
@@ -272,6 +273,7 @@ impl Connection {
                         continue;
                     }
                     if self.id != Some(id)
+                        || self.frame.is_none()
                         || self.frame.as_ref().is_some_and(|f| {
                             f.status.round != snap.status.round
                                 || f.players[id].alive() != snap.me.alive()
@@ -292,9 +294,10 @@ impl Connection {
                     }
                     self.last_seq = packet;
                     self.reliable.confirm(ack);
-                    if let Some(note) = reliable
-                        && self.reliable.accept(note.id)
-                    {
+                    for note in reliable {
+                        if !self.reliable.accept(note.id) {
+                            continue;
+                        }
                         if let Notice::Roster(names) = &note.payload {
                             self.names.clone_from(names.as_ref())
                         }
@@ -417,13 +420,14 @@ impl Connection {
         }
         self.offset *= (-25. * self.rules.dt()).exp();
         let cmds = self.pending.iter().rev().take(4).rev().copied().collect();
+        let reliable = self.reliable.batch(ACTIONS, 640);
         self.transmit(Request::Input {
             token: self.token,
             clock: self.clock,
             baseline: self.baseline,
             echo: self.last_seq,
             ack: self.reliable.ack(),
-            reliable: self.reliable.outgoing().cloned(),
+            reliable,
             cmds,
         })
     }

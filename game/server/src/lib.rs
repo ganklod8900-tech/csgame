@@ -155,6 +155,9 @@ impl Peer {
         }
     }
     fn notify(&mut self, n: Notice) {
+        if self.notices.backlog() >= 40 && matches!(n, Notice::Line { from: Some(_), .. }) {
+            return;
+        }
         if !self.notices.queue(n) {
             warn!(peer=%self.addr,"reliable queue full")
         }
@@ -329,6 +332,10 @@ impl Host {
             self.arena.frame.players[id].look,
             self.config.rules.hz,
         );
+        peer.spawn(
+            self.arena.frame.players[id].look,
+            self.arena.frame.tick.saturating_add(1),
+        );
         if let Some(old) = self.peers[id].take() {
             peer.actions = old.actions;
             peer.reports = old.reports;
@@ -480,7 +487,8 @@ impl Host {
                             || c.seq.saturating_sub(peer.commands.consumed)
                                 > self.config.rules.hz as u32 * 4
                     })
-                    || reliable.as_ref().is_some_and(|e| !e.payload.valid())
+                    || reliable.len() > ACTIONS
+                    || reliable.iter().any(|e| !e.payload.valid())
                 {
                     self.reject(addr, "invalid command");
                     return Ok(());
@@ -497,9 +505,15 @@ impl Host {
                         peer.commands.push(c.seq, c);
                     }
                 }
-                if let Some(action) = reliable
-                    && peer.notices.accept(action.id)
-                {
+                // A squad change can move the owner during this same batch.
+                for action in reliable {
+                    let Some(id) = self.slot(addr, token) else {
+                        break;
+                    };
+                    let peer = self.peers[id].as_mut().unwrap();
+                    if !peer.notices.accept(action.id) {
+                        continue;
+                    }
                     if peer.actions.allow(now) {
                         self.action(id, action.payload)?
                     } else {
@@ -660,7 +674,7 @@ impl Host {
             if self.arena.frame.status.round != old_round || (!alive[i] && player.alive()) {
                 p.spawn(player.look, self.arena.frame.tick);
             }
-            let ear = player.body.eye();
+            let eye = self.arena.frame.camera(self.config.rules.mode, i);
             for &event in &self.arena.events {
                 match event {
                     Event::Kill { .. } | Event::Plant { .. } | Event::Defuse { .. } => {
@@ -672,16 +686,15 @@ impl Host {
                         }
                     }
                     _ => {
-                        let (pos, range) = match event {
-                            Event::Step { pos, .. } => (pos, 19.),
-                            Event::Reload { pos, .. } => (pos, 13.),
-                            Event::Shot { pos, .. } => (pos, 48.),
-                            Event::Impact { point, .. } => (point, 30.),
-                            Event::Burst { pos, .. } | Event::Break { pos } => (pos, 56.),
-                            _ => continue,
-                        };
-                        if p.events.len() < 16 && pos.distance(ear) < range {
-                            p.events.push(event)
+                        if p.events.len() < 16
+                            && let Some(sound) = self.arena.frame.spatial_event(
+                                &self.level,
+                                self.config.rules.mode,
+                                eye,
+                                event,
+                            )
+                        {
+                            p.events.push(sound);
                         }
                     }
                 }
@@ -715,7 +728,7 @@ impl Host {
             cmd_ack: p.commands.consumed,
             ack: p.notices.ack(),
             tick_us: self.tick_us,
-            reliable: p.notices.outgoing().cloned(),
+            reliable: p.notices.batch(NOTICES, 840),
             update,
             sounds: std::mem::take(&mut p.events),
         };

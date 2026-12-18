@@ -205,8 +205,11 @@ impl Status {
         if r.mode != Mode::Relay {
             if self.remaining <= 0. || self.score.iter().any(|n| *n >= r.limit) {
                 self.phase = Phase::Final;
-                self.reason = Some(Reason::Score);
-                self.victor = (self.score[0] != self.score[1])
+                let tied = self.score[0] == self.score[1];
+                self.reason = Some(if tied { Reason::Draw } else { Reason::Score });
+                // Only team modes have a winning squad. Free-for-all identifies
+                // its winning player through the final scoreboard.
+                self.victor = (!tied && r.mode == Mode::TeamDeathmatch)
                     .then_some((self.score[1] > self.score[0]) as u8);
                 return Some(Change::Finished);
             }

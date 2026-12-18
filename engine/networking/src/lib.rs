@@ -117,6 +117,7 @@ pub struct Reliable<T> {
 }
 pub struct Channel<T> {
     pending: VecDeque<Reliable<T>>,
+    offered: usize,
     tx: u32,
     rx: u32,
 }
@@ -124,6 +125,7 @@ impl<T> Default for Channel<T> {
     fn default() -> Self {
         Self {
             pending: VecDeque::new(),
+            offered: 0,
             tx: 0,
             rx: 0,
         }
@@ -141,8 +143,25 @@ impl<T> Channel<T> {
         });
         true
     }
-    pub fn outgoing(&self) -> Option<&Reliable<T>> {
-        self.pending.front()
+    /// Sliding window, bounded by both wire bytes and message count. Every
+    /// unconfirmed prefix can be retransmitted without skipping a sequence.
+    pub fn batch(&mut self, count: usize, mut budget: usize) -> Vec<Reliable<T>>
+    where
+        T: Serialize + Clone,
+    {
+        let mut batch = Vec::with_capacity(self.pending.len().min(count));
+        for item in self.pending.iter().take(count) {
+            let Ok(n) = postcard::experimental::serialized_size(item) else {
+                break;
+            };
+            if n > budget {
+                break;
+            }
+            budget -= n;
+            batch.push(item.clone());
+        }
+        self.offered = self.offered.max(batch.len());
+        batch
     }
     pub fn accept(&mut self, id: u32) -> bool {
         if id == self.rx.wrapping_add(1) {
@@ -156,8 +175,14 @@ impl<T> Channel<T> {
         self.rx
     }
     pub fn confirm(&mut self, id: u32) {
-        if self.pending.front().is_some_and(|n| n.id == id) {
-            self.pending.pop_front();
+        if let Some(last) = self
+            .pending
+            .iter()
+            .take(self.offered)
+            .position(|n| n.id == id)
+        {
+            self.pending.drain(..=last);
+            self.offered -= last + 1;
         }
     }
     pub fn backlog(&self) -> usize {
@@ -422,13 +447,35 @@ mod tests {
         let mut ch = Channel::default();
         ch.queue(5);
         ch.queue(8);
-        let id = ch.outgoing().unwrap().id;
+        let id = ch.batch(1, 64)[0].id;
         assert!(ch.accept(id));
         assert!(!ch.accept(id));
         ch.confirm(99);
         assert_eq!(ch.backlog(), 2);
         ch.confirm(ch.ack());
-        assert_eq!(ch.outgoing().unwrap().payload, 8);
+        assert_eq!(ch.batch(1, 64)[0].payload, 8);
+    }
+    #[test]
+    fn window_repeats_prefix_and_never_confirms_an_unsent_sequence() {
+        let mut tx = Channel::<u8>::default();
+        let mut rx = Channel::<u8>::default();
+        for i in 1..=12 {
+            assert!(tx.queue(i));
+        }
+        let first = tx.batch(8, 8);
+        assert_eq!(first.len(), 4);
+        tx.confirm(5);
+        assert_eq!(tx.backlog(), 12);
+        assert!(!rx.accept(first[2].id));
+        for item in first {
+            assert!(rx.accept(item.id));
+        }
+        let more = tx.batch(8, 64);
+        assert_eq!(more.into_iter().filter(|r| rx.accept(r.id)).count(), 4);
+        tx.confirm(rx.ack());
+        assert_eq!(tx.backlog(), 4);
+        tx.confirm(4);
+        assert_eq!(tx.batch(8, 64)[0].payload, 9);
     }
     #[test]
     fn enforce_tick() {

@@ -30,6 +30,35 @@ pub struct Frame {
     pub objects: Objects,
 }
 impl Frame {
+    /// Live and replay clients must choose the same camera as the host for
+    /// interest management. In a respawn mode the camera stays with its owner.
+    pub fn camera(&self, mode: Mode, observer: usize) -> usize {
+        let me = &self.players[observer];
+        if mode == Mode::Relay
+            && !me.alive()
+            && let Some(i) = self
+                .players
+                .iter()
+                .position(|p| p.side == me.side && p.alive())
+        {
+            return i;
+        }
+        observer
+    }
+    pub fn allied(&self, mode: Mode, observer: usize, other: usize) -> bool {
+        observer == other
+            || mode != Mode::Deathmatch && self.players[observer].side == self.players[other].side
+    }
+    pub fn can_see(&self, l: &Level, mode: Mode, eye: usize, other: usize) -> bool {
+        self.allied(mode, eye, other) || self.players[eye].alive() && self.visible(l, eye, other)
+    }
+    /// A tie at the top is a draw, independent of points/ordering in the UI.
+    pub fn solo_winner(&self) -> Option<&Player> {
+        let highest = self.players.iter().map(|p| p.kills).max()?;
+        let mut players = self.players.iter().filter(|p| p.kills == highest);
+        let first = players.next()?;
+        players.next().is_none().then_some(first)
+    }
     pub fn can_shop(&self, id: usize, mode: Mode) -> bool {
         self.players.get(id).is_some_and(|p| {
             p.alive()
@@ -77,6 +106,7 @@ pub struct Arena {
     history: VecDeque<[Option<Target>; PLAYERS]>,
     pub match_seed: u32,
     pub enabled: [bool; PLAYERS],
+    pub(crate) deployments: Vec<(Body, Look)>,
 }
 pub fn predict(
     player: &mut Player,
@@ -124,7 +154,11 @@ impl Arena {
             history: VecDeque::with_capacity(34),
             match_seed: 91347,
             enabled: [true; 10],
+            deployments: Vec::new(),
         };
+        if rules.mode == Mode::Deathmatch {
+            a.scatter(l);
+        }
         if rules.mode == Mode::Training {
             for i in 1..10 {
                 a.set_enabled(i, false)
@@ -137,6 +171,16 @@ impl Arena {
             return;
         }
         self.enabled[id] = active;
+        if !active {
+            let p = &mut self.frame.players[id];
+            p.name.clear();
+            p.kills = 0;
+            p.deaths = 0;
+            p.points = 0;
+            if self.rules.mode == Mode::Deathmatch {
+                self.refresh_leaders();
+            }
+        }
         let spawn =
             active && (self.rules.mode != Mode::Relay || self.frame.status.phase == Phase::Buy);
         self.frame.players[id].hp = if spawn { 100 } else { 0 };
@@ -148,7 +192,14 @@ impl Arena {
         if !self.enabled[id] {
             let side = (id / 5) as u8;
             let mut p = Player::new(l, id as u8, side, self.rules.mode != Mode::Relay);
-            (p.body, p.look) = l.spawn(side ^ self.frame.status.attack, id % 5);
+            (p.body, p.look) = if self.rules.mode == Mode::Deathmatch {
+                self.reenter(l, id)
+            } else {
+                l.spawn(side ^ self.frame.status.attack, id % 5)
+            };
+            for frame in &mut self.history {
+                frame[id] = None;
+            }
             self.frame.players[id] = p;
             self.set_enabled(id, true);
         }
@@ -260,6 +311,11 @@ impl Arena {
             p.footstep = 0.;
         }
     }
+    fn refresh_leaders(&mut self) {
+        let mut score = self.frame.players.each_ref().map(|p| p.kills);
+        score.sort_unstable();
+        self.frame.status.score = [score[9], score[8]];
+    }
     fn wound(&mut self, source: u8, victim: u8, kind: Kind, zone: Zone, raw: u16) {
         let mode = self.rules.mode;
         let src = source as usize;
@@ -305,12 +361,11 @@ impl Arena {
             attacker.credits =
                 (attacker.credits + if kind == Kind::Blade { 900 } else { 300 }).min(16000);
             if mode == Mode::TeamDeathmatch {
-                self.frame.status.score[attacker.side as usize] += 1
+                let counter = &mut self.frame.status.score[attacker.side as usize];
+                *counter = counter.saturating_add(1)
             }
             if mode == Mode::Deathmatch {
-                let mut score = self.frame.players.each_ref().map(|p| p.kills);
-                score.sort_unstable();
-                self.frame.status.score = [score[9], score[8]];
+                self.refresh_leaders();
             }
         } else if src != dst {
             attacker.credits = attacker.credits.saturating_sub(300)
@@ -322,8 +377,9 @@ impl Arena {
             head: zone == Zone::Head,
         })
     }
-    fn respawns(&mut self, l: &Level) {
-        for (i, p) in self.frame.players.iter_mut().enumerate() {
+    fn respawns(&mut self, l: &Level, inputs: &mut [Command; PLAYERS]) {
+        for (i, cmd) in inputs.iter_mut().enumerate() {
+            let p = &mut self.frame.players[i];
             if !self.enabled[i] || p.alive() {
                 continue;
             }
@@ -332,12 +388,20 @@ impl Arena {
                 && p.dead_time >= self.rules.respawn
                 && self.frame.status.fighting()
             {
-                (p.body, p.look) = l.spawn(p.side, (i + p.deaths as usize * 3) % 5);
+                let (body, look) = self.reenter(l, i);
+                let p = &mut self.frame.players[i];
+                p.body = body;
+                p.look = look;
                 p.hp = 100;
                 p.armor = 100;
                 p.hurt = 0.;
+                p.footstep = 0.;
                 p.dead_time = 0.;
                 p.kit = Kit::new(&l.catalog, true);
+                *cmd = Command::idle(look);
+                for frame in &mut self.history {
+                    frame[i] = None;
+                }
             }
         }
     }
@@ -366,10 +430,10 @@ impl Arena {
         })
     }
     /// `rewind` is computed from server-measured latency, never client-supplied hits.
-    pub fn step(&mut self, l: &Level, inputs: [Command; 10], rewind: [u8; 10]) {
+    pub fn step(&mut self, l: &Level, mut inputs: [Command; 10], rewind: [u8; 10]) {
         self.events.clear();
         self.frame.tick = self.frame.tick.wrapping_add(1);
-        self.respawns(l);
+        self.respawns(l, &mut inputs);
         let mut shots = [None; 10];
         for (i, p) in self.frame.players.iter_mut().enumerate() {
             if !self.enabled[i] || !p.alive() {
@@ -550,6 +614,25 @@ mod tests {
         a.reset(&l, false);
         assert!(a.frame.players[5].alive());
         assert_eq!(a.frame.players[5].look.yaw, l.spawn(1, 0).1.yaw);
+    }
+    #[test]
+    fn free_for_all_has_a_player_winner_and_allows_ties() {
+        let l = level();
+        let mut a = Arena::new(
+            &l,
+            Rules {
+                mode: Mode::Deathmatch,
+                limit: 1,
+                ..Default::default()
+            },
+        );
+        a.wound(8, 7, Kind::Rifle, Zone::Head, 250);
+        a.step(&l, [Command::default(); 10], [0; 10]);
+        assert_eq!(a.frame.status.phase, Phase::Final);
+        assert_eq!(a.frame.status.victor, None);
+        assert_eq!(a.frame.solo_winner().unwrap().id, 8);
+        a.frame.players[2].kills = 1;
+        assert!(a.frame.solo_winner().is_none());
     }
     #[test]
     fn no_forged_action() {
