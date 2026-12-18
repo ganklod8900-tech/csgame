@@ -1,4 +1,4 @@
-"""Package already-built release targets. Includes no personal data, logs or recording files."""
+"""Package already-built release targets. Includes a recording only when explicitly specified."""
 from pathlib import Path
 import argparse
 import hashlib
@@ -13,6 +13,7 @@ parser.add_argument('platform',choices=['win64','linux','source'])
 parser.add_argument('--bin-dir',type=Path)
 parser.add_argument('--client-only',action='store_true')
 parser.add_argument('--server',action='store_true')
+parser.add_argument('--demo',type=Path,help='Verified bot-only replay to include')
 args=parser.parse_args()
 win=args.platform=='win64'
 source=args.platform=='source'
@@ -35,6 +36,12 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             names+=['breakwater','map-compiler','asset-compiler']
             if not args.client_only:
                 names+=['tide-editor']
+        from notices import collect
+        triple='x86_64-pc-windows-gnu' if win and os.name!='nt' else 'x86_64-pc-windows-msvc' if win else 'x86_64-unknown-linux-gnu'
+        z.writestr(folder+'/docs/CRATE-NOTICES.txt',collect(triple,names))
+        if args.demo and not args.server:
+            subprocess.run([Path('target/release')/('field-test.exe' if os.name=='nt' else 'field-test'),'replay='+str(args.demo)],check=True)
+            add(args.demo,'replays/caldera.replay')
         for name in names:
             exe=name+('.exe' if win else '')
             add(binaries/exe,exe)
@@ -54,6 +61,10 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             if not args.server:
                 batch('Play','breakwater.exe')
                 batch('Range','breakwater.exe --range')
+                if not args.client_only:
+                    batch('Studio','tide-editor.exe')
+                if args.demo:
+                    batch('Replay','breakwater.exe --replay replays/caldera.replay')
                 batch('Bots','breakwater.exe --bots')
                 batch('Vulkan','set WGPU_BACKEND=vulkan\r\nbreakwater.exe')
                 batch('DirectX12','set WGPU_BACKEND=dx12\r\nbreakwater.exe')
