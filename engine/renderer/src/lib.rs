@@ -218,6 +218,11 @@ impl Graphics {
         let maps = materials(&device, &pipelines, &textures, &shadow);
         let targets = Targets::new(&device, &pipelines, config.width, config.height, &frame);
         let gui = egui::Context::default();
+        // On software adapters a single presentation may exceed egui's
+        // 800 ms click window. The pointer events are timed per UI frame.
+        if info.device_type == DeviceType::Cpu {
+            gui.options_mut(|o| o.input_options.max_click_duration = 3.);
+        }
         let ui = egui_winit::State::new(
             gui.clone(),
             egui::ViewportId::ROOT,
