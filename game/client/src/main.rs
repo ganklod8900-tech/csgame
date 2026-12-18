@@ -80,6 +80,7 @@ struct Args {
     size: (u32, u32),
     script: bool,
     clean: bool,
+    trace_input: bool,
     tour: Option<u32>,
     warmup: u32,
     culling: Option<bool>,
@@ -129,6 +130,7 @@ impl Args {
                     out.range = true;
                 }
                 "--warmup" => out.warmup = val()?.parse()?,
+                "--trace-input" => out.trace_input = true,
                 "--clean" => out.clean = true,
                 "--no-cull" => out.culling = Some(false),
                 "--no-shadow-cache" => out.shadow_cache = Some(false),
@@ -905,7 +907,7 @@ impl Game {
                 );
             }
             let profile = self.profiler.summary();
-            tracing::info!(feet=?p.body.feet,ammo=p.kit.gun().ammo,frames=self.frame,calls=stats.calls,cells=?stats.cells,?profile,"run complete");
+            tracing::info!(feet=?p.body.feet,look=?p.look,ammo=p.kit.gun().ammo,frames=self.frame,calls=stats.calls,cells=?stats.cells,?profile,"run complete");
             if let Some(path) = &args.benchmark {
                 let size = self.g.window.inner_size();
                 let result = serde_json::json!({
@@ -951,7 +953,14 @@ impl ApplicationHandler for App {
     }
     fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
         if let Some(g) = &mut self.game {
-            g.input.device(event)
+            if self.args.trace_input
+                && let DeviceEvent::MouseMotion { delta } = &event
+            {
+                tracing::info!(frame = g.frame, ?delta, "raw mouse")
+            }
+            if !self.args.script && self.args.tour.is_none() {
+                g.input.device(event)
+            }
         }
     }
     fn window_event(&mut self, e: &ActiveEventLoop, _: WindowId, event: WindowEvent) {

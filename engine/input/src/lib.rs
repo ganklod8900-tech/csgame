@@ -13,6 +13,9 @@ pub struct Input {
     held: HashSet<Key>,
     pressed: HashSet<Key>,
     pub captured: bool,
+    // Windows may emit a relative move for the cursor confinement itself.
+    // Arm once the viewport has consumed its first input frame.
+    armed: bool,
     pub motion: Vec2,
     pub fire: bool,
     pub shot: bool,
@@ -37,12 +40,19 @@ impl Input {
     pub fn device(&mut self, e: DeviceEvent) {
         if let DeviceEvent::MouseMotion { delta: (x, y) } = e
             && self.captured
+            && self.armed
+            && x.is_finite()
+            && y.is_finite()
         {
             self.motion += Vec2::new(x as f32, y as f32)
         }
     }
     pub fn event(&mut self, e: &WindowEvent) {
         match e {
+            WindowEvent::Focused(true) if self.captured => {
+                self.armed = false;
+                self.motion = Vec2::ZERO;
+            }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(k) = event.physical_key {
                     if event.state.is_pressed() {
@@ -76,6 +86,7 @@ impl Input {
         }
     }
     pub fn adjust(&mut self, look: &mut Look, sensitivity: f32) {
+        self.armed = self.captured;
         let v = std::mem::take(&mut self.motion) * sensitivity * 0.001;
         look.yaw += v.x;
         look.pitch -= v.y;
@@ -96,5 +107,31 @@ impl Input {
     }
     pub fn fired(&mut self) -> bool {
         std::mem::take(&mut self.shot) || self.fire
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn confinement_does_not_rotate_camera() {
+        let mut input = Input {
+            captured: true,
+            ..Default::default()
+        };
+        let mut look = Look::default();
+        input.device(DeviceEvent::MouseMotion {
+            delta: (711., 388.),
+        });
+        input.adjust(&mut look, 1.);
+        assert_eq!(look.yaw, 0.);
+        input.device(DeviceEvent::MouseMotion { delta: (3., -5.) });
+        input.adjust(&mut look, 1.);
+        assert!((look.yaw - 0.003).abs() < 0.000001 && (look.pitch - 0.005).abs() < 0.000001);
+        input.event(&WindowEvent::Focused(true));
+        input.device(DeviceEvent::MouseMotion {
+            delta: (620., 345.),
+        });
+        assert_eq!(input.motion, Vec2::ZERO);
     }
 }
