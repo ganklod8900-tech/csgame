@@ -2888,7 +2888,6 @@ dependencies = [
  "glam 0.30.10",
  "image",
  "pollster",
- "rayon",
  "serde",
  "tide-animation",
  "tide-assets",

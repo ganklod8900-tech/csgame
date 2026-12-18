@@ -18,7 +18,6 @@ tide-assets.workspace = true
 bytemuck.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
-rayon.workspace = true
 serde.workspace = true
 image.workspace = true
 

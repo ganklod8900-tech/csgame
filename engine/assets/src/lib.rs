@@ -1,12 +1,12 @@
 //! CPU-side binary glTF, streaming and dependency tracking. No graphics dependency.
 pub mod material;
+pub mod surface;
 use anyhow::{Context, Result, ensure};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 use material::{Material, Materials, Region};
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc,
     time::SystemTime,
 };
 use tide_animation::Rig;
@@ -208,49 +208,9 @@ pub fn load_many(files: &[PathBuf]) -> Result<Vec<Model>> {
     tide_core::jobs::batch(files, |p| Model::load(p))
 }
 
-/// Single consumer with bounded in-flight jobs, returning the handle and version.
-/// Dropping the receiver cancels pending deliveries without blocking a worker.
-pub struct Stream<T> {
-    tx: mpsc::Sender<(usize, u64, Result<T>)>,
-    rx: mpsc::Receiver<(usize, u64, Result<T>)>,
-    versions: Vec<u64>,
-    active: usize,
-}
-impl<T: Send + 'static> Stream<T> {
-    pub fn new(size: usize) -> Self {
-        let (tx, rx) = mpsc::channel();
-        Self {
-            tx,
-            rx,
-            versions: vec![0; size],
-            active: 0,
-        }
-    }
-    pub fn request(&mut self, id: usize, job: impl FnOnce() -> Result<T> + Send + 'static) -> bool {
-        if self.active >= 8 || id >= self.versions.len() {
-            return false;
-        }
-        self.active += 1;
-        let tx = self.tx.clone();
-        self.versions[id] += 1;
-        let version = self.versions[id];
-        tide_core::jobs::submit(move || {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
-                .unwrap_or_else(|_| Err(anyhow::anyhow!("resource loader panicked")));
-            let _ = tx.send((id, version, result));
-        });
-        true
-    }
-    pub fn poll(&mut self) -> Option<(usize, Result<T>)> {
-        while let Ok((id, v, r)) = self.rx.try_recv() {
-            self.active -= 1;
-            if self.versions[id] == v {
-                return Some((id, r));
-            }
-        }
-        None
-    }
-}
+mod stream;
+pub use stream::Stream;
+
 pub struct Watch {
     pub file: PathBuf,
     pub last: Option<SystemTime>,

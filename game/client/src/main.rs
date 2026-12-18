@@ -277,6 +277,9 @@ impl Game {
             .map_err(|e| tracing::warn!("audio disabled: {e:#}"))
             .ok();
         let assets = Assets::load(&mut g, &root, &level.catalog)?;
+        if args.capture.is_some() || args.benchmark.is_some() {
+            g.prewarm()?;
+        }
         let effects = fx::Fx::new(&root, assets.effects)?;
         let mut range = Range::new(&level);
         if let Some(name) = &args.weapon {
@@ -908,6 +911,7 @@ impl Game {
                     "adapter":self.g.adapter, "os":std::env::consts::OS,
                     "size":[size.width,size.height],"settings":self.g.settings,
                     "cells":stats.cells,"cached_cascades":stats.cached_cascades,"draw_calls":stats.calls,
+                    "textures":[stats.textures.loaded,stats.textures.total],"texture_errors":stats.textures.errors,
                     "mesh_bytes":stats.mesh_bytes,"report":profile,
                     "vram_bytes":stats.local_bytes,"wgpu_bytes":stats.allocated_bytes,
                     "samples_ms":self.profiler.samples().collect::<Vec<_>>(),

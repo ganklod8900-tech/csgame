@@ -176,9 +176,9 @@ pub fn materials(
         device,
         &pipelines.maps,
         &[
-            R::TextureView(&textures.albedo),
-            R::TextureView(&textures.detail),
-            R::TextureView(&textures.baked),
+            R::TextureView(&textures.surfaces.views[0]),
+            R::TextureView(&textures.surfaces.views[1]),
+            R::TextureView(&textures.surfaces.views[2]),
             R::TextureView(&textures.ibl),
             R::TextureView(&shadow.view),
             R::Sampler(&textures.sampler),

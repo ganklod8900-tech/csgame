@@ -292,7 +292,7 @@ pub fn hud(
     if profile {
         let low = |f: Option<f32>| f.map_or("—".into(), |x| format!("{x:.1}"));
         let text1 = format!(
-            "FRAME    {:5.2} ms\nCPU      {:5.2} ms\nGPU      {} ms\n1% LOW   {}\n.1% LOW  {}\nDRAWS    {}\nCULLED   {}\nCELLS    {}/{}/{}\nRAM      {} MiB\nVRAM     {} MiB\nMESHES   {:.1} MiB",
+            "FRAME    {:5.2} ms\nCPU      {:5.2} ms\nGPU      {} ms\n1% LOW   {}\n.1% LOW  {}\nDRAWS    {}\nCULLED   {}\nCELLS    {}/{}/{}\nRAM      {} MiB\nVRAM     {} MiB\nMESHES   {:.1} MiB\nTEXTURES {}/{}   Q {}\nUPLOAD   {} KiB   E {}",
             report.mean_ms,
             report.cpu_ms,
             low(report.gpu_ms),
@@ -307,9 +307,14 @@ pub fn hud(
             stats
                 .local_bytes
                 .map_or("—".into(), |x| (x / 1048576).to_string()),
-            stats.mesh_bytes as f32 / 1048576.
+            stats.mesh_bytes as f32 / 1048576.,
+            stats.textures.loaded,
+            stats.textures.total,
+            stats.textures.queue,
+            stats.textures.uploaded_bytes / 1024,
+            stats.textures.errors
         );
-        let r = Rect::from_min_max(tr + vec2(-196., 32.) * u, tr + vec2(0., 266.) * u);
+        let r = Rect::from_min_max(tr + vec2(-196., 32.) * u, tr + vec2(0., 294.) * u);
         block(&p, r, glass(225));
         text(
             &p,

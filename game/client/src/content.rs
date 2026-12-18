@@ -77,7 +77,8 @@ impl Assets {
                 }
             }
         }
-        while let Some((id, result)) = self.stream.poll() {
+        // Limit mesh replacement and visibility partition work per frame.
+        if let Some((id, result)) = self.stream.poll() {
             match result {
                 Ok(m) => {
                     g.replace(id, m);

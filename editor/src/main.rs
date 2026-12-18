@@ -635,6 +635,9 @@ impl Workspace {
         )?;
         tide_ui::configure(&g.gui, &root)?;
         let studio = Studio::new(&mut g, &root, args)?;
+        if args.capture.is_some() {
+            g.prewarm()?;
+        }
         Ok(Self {
             g,
             studio,

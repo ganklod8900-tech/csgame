@@ -195,16 +195,21 @@ fn main() -> Result<()> {
             "invalid operator {actor}"
         );
     }
-    for prefix in ["albedo", "detail", "normal"] {
-        for i in 0..7 {
-            let img = image::open(root.join(format!("textures/{prefix}_{i}.png")))?;
-            ensure!(
-                img.width() == 512 && img.height() == 512,
-                "texture dimensions"
-            );
-        }
+    use tide_assets::surface;
+    for i in 0..surface::LAYERS {
+        let img = image::open(root.join(format!("textures/normal_{i}.png")))?;
+        ensure!(
+            img.width() == surface::SIDE && img.height() == surface::SIDE,
+            "normal texture dimensions"
+        );
     }
-    image::open(root.join("textures/caldera_light.png"))?;
+    let resident = surface::compile(&root)?;
+    let cache = root.join(surface::CACHE);
+    if check {
+        ensure!(fs::read(&cache)? == resident, "stale texture bundle");
+    } else {
+        tide_core::atomic_write(&cache, &resident)?;
+    }
     let manifest = root.join("catalog.json");
     if check {
         let current = serde_json::to_vec_pretty(&entries)?;

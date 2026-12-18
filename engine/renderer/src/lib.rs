@@ -3,6 +3,8 @@ mod memory;
 mod pipelines;
 mod resources;
 mod scene;
+mod streaming;
+pub use streaming::Residency;
 mod timing;
 mod visibility;
 use anyhow::{Context, Result, ensure};
@@ -93,6 +95,7 @@ pub struct Stats {
     pub cells: [u32; 3],
     pub cached_cascades: u8,
     pub mesh_bytes: u64,
+    pub textures: Residency,
     pub local_bytes: Option<u64>,
     pub allocated_bytes: Option<u64>,
 }
@@ -302,12 +305,24 @@ impl Graphics {
     pub fn aspect(&self) -> f32 {
         self.config.width as f32 / self.config.height as f32
     }
+    /// Called once by capture/benchmark paths before timing the first frame.
+    pub fn prewarm(&mut self) -> Result<()> {
+        self.update_textures(true)
+    }
+    fn update_textures(&mut self, block: bool) -> Result<()> {
+        if self.textures.surfaces.step(&self.queue, block)? {
+            self.maps = materials(&self.device, &self.pipelines, &self.textures, &self.shadow);
+        }
+        self.stats.textures = self.textures.surfaces.stats();
+        Ok(())
+    }
     pub fn draw(
         &mut self,
         scene: &mut Scene<'_>,
         ui: impl FnMut(&egui::Context),
         capture: Option<&Path>,
     ) -> Result<bool> {
+        self.update_textures(false)?;
         let cfg = &mut self.config;
         let d = &self.device;
         let q = &self.queue;

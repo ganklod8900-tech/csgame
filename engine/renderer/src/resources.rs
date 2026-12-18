@@ -1,7 +1,6 @@
-use anyhow::{Context, Result, ensure};
+use anyhow::Result;
 use glam::Vec3;
-use image::{RgbaImage, imageops::FilterType};
-use rayon::prelude::*;
+use image::RgbaImage;
 use std::path::Path;
 use wgpu::*;
 
@@ -19,7 +18,7 @@ pub fn color(device: &Device, label: &str, w: u32, h: u32, format: TextureFormat
     .create_view(&Default::default())
 }
 #[allow(clippy::too_many_arguments)]
-fn texture(
+pub(super) fn texture(
     device: &Device,
     label: &str,
     w: u32,
@@ -67,47 +66,6 @@ pub fn upload(q: &Queue, tex: &Texture, i: u32, level: u32, pixels: &RgbaImage) 
     )
 }
 
-pub fn load_layers(root: &Path, prefix: &str) -> Result<Vec<RgbaImage>> {
-    (0..7usize)
-        .into_par_iter()
-        .map(|i| {
-            let path = root.join(format!("textures/{prefix}_{i}.png"));
-            let img = image::open(&path)
-                .with_context(|| path.display().to_string())?
-                .to_rgba8();
-            ensure!(img.dimensions() == (512, 512), "Expected 512x512 texture");
-            Ok(img)
-        })
-        .collect()
-}
-fn array(device: &Device, q: &Queue, images: Vec<RgbaImage>, name: &str) -> TextureView {
-    let (w, h) = images[0].dimensions();
-    let mips = 1 + w.ilog2();
-    let tex = texture(
-        device,
-        name,
-        w,
-        h,
-        images.len() as u32,
-        mips,
-        TextureFormat::Rgba8Unorm,
-        TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
-    );
-    for (i, mut pix) in images.into_iter().enumerate() {
-        for level in 0..mips {
-            upload(q, &tex, i as u32, level, &pix);
-            if level < mips - 1 {
-                pix = image::imageops::resize(
-                    &pix,
-                    (w >> (level + 1)).max(1),
-                    (h >> (level + 1)).max(1),
-                    FilterType::Triangle,
-                )
-            }
-        }
-    }
-    tex.create_view(&Default::default())
-}
 fn probe(device: &Device, q: &Queue) -> TextureView {
     // Prefiltered sky / coastline directional radiance probe. +X,-X,+Y,-Y,+Z,-Z.
     let n = 64;
@@ -158,23 +116,14 @@ fn probe(device: &Device, q: &Queue) -> TextureView {
 }
 
 pub struct Textures {
-    pub albedo: TextureView,
-    pub detail: TextureView,
-    pub baked: TextureView,
+    pub surfaces: crate::streaming::Materials,
     pub ibl: TextureView,
     pub sampler: Sampler,
     pub pcf: Sampler,
 }
 impl Textures {
     pub fn new(device: &Device, q: &Queue, root: &Path) -> Result<Self> {
-        let (alb, detail) = rayon::join(
-            || load_layers(root, "albedo"),
-            || load_layers(root, "detail"),
-        );
-        let light = match image::open(root.join("textures/caldera_light.png")) {
-            Ok(l) => l.to_rgba8(),
-            Err(_) => RgbaImage::from_pixel(1, 1, image::Rgba([255; 4])),
-        };
+        let surfaces = crate::streaming::Materials::new(device, q, root)?;
         let sampler = device.create_sampler(&SamplerDescriptor {
             label: Some("Trilinear"),
             address_mode_u: AddressMode::Repeat,
@@ -193,9 +142,7 @@ impl Textures {
             ..Default::default()
         });
         Ok(Self {
-            albedo: array(device, q, alb?, "Albedo"),
-            detail: array(device, q, detail?, "Packed NM/R/M"),
-            baked: array(device, q, vec![light], "Baked sky visibility"),
+            surfaces,
             ibl: probe(device, q),
             sampler,
             pcf,
