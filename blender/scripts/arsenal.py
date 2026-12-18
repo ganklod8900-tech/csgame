@@ -217,28 +217,16 @@ def grip_center(k,idx):
 def hand(parent,k,idx):
     """Segmented padded gloves with separate articulated support grip."""
     g=Mesh('Arm.L' if k<0 else 'Arm.R')
-    t,b,s=g.tube,g.box,g.sphere
+    s=g.sphere
     weapon=idx<5
     center=grip_center(k,idx)
     wrist=center+Vector((.016*k,-.056,-.031))
     elbow=Vector((-.38,-.115,-.29)) if k<0 else Vector((.23,-.38,-.27))
-    d=(wrist-elbow).normalized()
-    cuff=wrist-d*.09
-    t(elbow,cuff,.078,'navy',16,.052)
-    for j in range(7):
-        q=.1+j*.12
-        r=.081-.026*q
-        c=elbow.lerp(cuff,q)
-        n=(d+Vector((.12*k,.03,.084*(-1)**j))).normalized()
-        t(c-n*.021,c+n*.023,r,'navy' if j!=5 else 'strap',16,r-.008,bevel=.004)
-    for a1,a2,r,col in [(-.029,.01,.061,'rubber'),(.006,.026,.058,'strap'),(.026,.037,.058,'copper'),(.036,.092,.051,'knit')]:
-        t(cuff+a1*d,cuff+a2*d,r,col,18,r-.004,bevel=.003)
-    if k==-1:
-        b(wrist-d*.061+Vector((-.017,0,.041)),(.08,.066,.02),'carbon',(.27,-.22,-.43),.008)
-        b(wrist-d*.061+Vector((-.021,0,.05)),(.052,.041,.008),'enamel',(.27,-.22,-.43),.004)
+    import sleeve
+    cup=k<0 and idx!=1
+    sleeve.arm(g,k,elbow,wrist)
     groups=[range(len(g.verts))]
-    s(center,(.045,.061,.056),'knit',16,10,(.44,0,0))
-    s(center+Vector((k*.026,-.007,0)),(.028,.052,.044),'palm',14,9,(.36,0,0))
+    sleeve.palm(g,center,k,cup)
     groups.append(range(groups[0].stop,len(g.verts)))
     for j in range(4):
         begin=len(g.verts)
@@ -254,15 +242,15 @@ def hand(parent,k,idx):
         s(p,(.016,.015,.015),'palm',9,6)
         for u,v in [(p,a),(a,q)]:
             if u==a:mid=len(g.verts)
-            t(u,v,r,'knit',10,r*.93)
-            s(v,(r,r,r),'rubber',9,6)
+            sleeve.digit(g,u,v,r,False,u==a,k,cup)
         groups.append((p,a,q,range(begin,mid),range(mid,len(g.verts))))
     begin=len(g.verts)
-    p=center+Vector((k*.012,-.022,.028));a=p+Vector((0,.027,.041));q=a+Vector((-k*.018,.043,.01))
+    p=center+Vector((k*.018,-.022,.017))
+    a=p+Vector((.001*k,.028,.039))
+    q=a+Vector((-k*.008,.046,.015 if cup else .009))
     for u,v in [(p,a),(a,q)]:
         if u==a:mid=len(g.verts)
-        t(u,v,.019,'palm',12,.015)
-        s(v,(.015,.018,.015),'knit',10,6)
+        sleeve.digit(g,u,v,.018 if u==p else .016,True,u==a,k,cup)
     groups.append((p,a,q,range(begin,mid),range(mid,len(g.verts))))
     from glove import bind
     return bind(parent,g,k,elbow,wrist,center,groups,weapon)
@@ -289,8 +277,9 @@ def animate(root,slide,mag,left,idx,fp=True):
         if idx==4:magseq=[rest,(.35,(0,-.09,0),zero),end(.64),(.9,(0,-.09,0),zero),end(1.23)]
         actions(mag,{'Reload':magseq+[end(1.55)],'Empty Reload':magseq+[end(1.94)]})
     if left:
-        seq=[rest,(.29,(.006,-.155,-.063),zero),(.58,(-.04,-.15,-.32),(9,6,4)),(.79,(-.08,-.155,-.49),(0,2,6)),(1.12,(0,-.155,-.084),zero)]
-        actions(left,{'Reload':seq+[end(1.54)],'Empty Reload':seq+[(1.48,(-.054,-.25,.081),(12,-8,-6)),(1.69,(-.054,-.32,.081),zero),end(1.94)]})
+        from loading import transfer
+        transfer(mag,left,idx)
+
 def build(idx,fp=True,hi=True):
     reset();colors()
     root=empty('Grip')
@@ -306,9 +295,12 @@ def build(idx,fp=True,hi=True):
         empty('Socket.Left',grip_center(-1,idx),root)
     empty('Socket.Right',grip_center(1,idx),root)
     if fp:
-        hand(root,1,idx)
+        right=hand(root,1,idx)
         left=hand(root,-1,idx) if idx<5 else None
         animate(root,slide,mag,left,idx)
+        from loading import stabilize
+        for pivot in (right,left):
+            if pivot:stabilize(root,pivot)
     elif idx<5:
         animate(root,slide,mag,None,idx,False)
     name=names[idx]+('' if fp else '_world' if hi else '_lod')

@@ -35,15 +35,15 @@
   },
   {
     "file": "models/aster.glb",
-    "checksum": "19520995c97827eb",
-    "size": 889712,
-    "triangles": 12228,
-    "vertices": 15344,
+    "checksum": "86b0010baadd88f1",
+    "size": 2119356,
+    "triangles": 26676,
+    "vertices": 33888,
     "sphere": [
-      -0.061019987,
-      -0.15422514,
-      0.12097385,
-      0.5132546
+      -0.05917716,
+      -0.15130556,
+      0.121749155,
+      0.51336336
     ],
     "clips": [
       [
@@ -91,8 +91,8 @@
         0.5333333
       ]
     ],
-    "original_keys": 3920,
-    "baked_keys": 3782,
+    "original_keys": 5762,
+    "baked_keys": 5042,
     "skin_bindings": 24
   },
   {
@@ -352,15 +352,15 @@
   },
   {
     "file": "models/fin.glb",
-    "checksum": "de0a62c857d726d7",
-    "size": 373320,
-    "triangles": 5460,
-    "vertices": 5805,
+    "checksum": "594e7afacbf51d90",
+    "size": 917492,
+    "triangles": 11912,
+    "vertices": 13777,
     "sphere": [
-      0.13255045,
-      -0.14279558,
-      0.09493144,
-      0.4230062
+      0.13429362,
+      -0.1399121,
+      0.095343724,
+      0.42217058
     ],
     "clips": [
       [
@@ -408,8 +408,8 @@
         0.5333333
       ]
     ],
-    "original_keys": 1728,
-    "baked_keys": 1676,
+    "original_keys": 2695,
+    "baked_keys": 2330,
     "skin_bindings": 12
   },
   {
@@ -448,15 +448,15 @@
   },
   {
     "file": "models/flux.glb",
-    "checksum": "a5e917ef126a5427",
-    "size": 1257176,
-    "triangles": 18412,
-    "vertices": 25590,
+    "checksum": "c231ac7d6cc08270",
+    "size": 2490052,
+    "triangles": 32860,
+    "vertices": 44201,
     "sphere": [
-      -0.071789026,
-      -0.101746105,
-      -0.0010261536,
-      0.6214253
+      -0.071274295,
+      -0.098719664,
+      -0.00025084615,
+      0.6221766
     ],
     "clips": [
       [
@@ -504,8 +504,8 @@
         0.5333333
       ]
     ],
-    "original_keys": 3920,
-    "baked_keys": 3782,
+    "original_keys": 5762,
+    "baked_keys": 5042,
     "skin_bindings": 24
   },
   {
@@ -668,15 +668,15 @@
   },
   {
     "file": "models/kestrel.glb",
-    "checksum": "10a8eafd67cafda5",
-    "size": 1429968,
-    "triangles": 21338,
-    "vertices": 30477,
+    "checksum": "777772c4fc83d129",
+    "size": 2663052,
+    "triangles": 35786,
+    "vertices": 49088,
     "sphere": [
-      -0.071789026,
-      -0.07899611,
-      -0.19352616,
-      0.7745769
+      -0.071274295,
+      -0.075969666,
+      -0.19275086,
+      0.7752834
     ],
     "clips": [
       [
@@ -724,8 +724,8 @@
         0.5333333
       ]
     ],
-    "original_keys": 3920,
-    "baked_keys": 3782,
+    "original_keys": 5762,
+    "baked_keys": 5042,
     "skin_bindings": 24
   },
   {
@@ -786,15 +786,15 @@
   },
   {
     "file": "models/mist.glb",
-    "checksum": "78947c9e6750f091",
-    "size": 426040,
-    "triangles": 6332,
-    "vertices": 7255,
+    "checksum": "ab49326d822df871",
+    "size": 970212,
+    "triangles": 12784,
+    "vertices": 15227,
     "sphere": [
-      0.12281449,
-      -0.12909558,
-      0.18868144,
-      0.36555034
+      0.12389204,
+      -0.1262121,
+      0.18909372,
+      0.3647029
     ],
     "clips": [
       [
@@ -842,8 +842,8 @@
         0.5333333
       ]
     ],
-    "original_keys": 1734,
-    "baked_keys": 1682,
+    "original_keys": 2701,
+    "baked_keys": 2337,
     "skin_bindings": 12
   },
   {
@@ -882,15 +882,15 @@
   },
   {
     "file": "models/pulse.glb",
-    "checksum": "3cce9f39d2d50735",
-    "size": 425812,
-    "triangles": 6332,
-    "vertices": 7255,
+    "checksum": "867ad901de468b61",
+    "size": 969984,
+    "triangles": 12784,
+    "vertices": 15227,
     "sphere": [
-      0.12006449,
-      -0.12909558,
-      0.18637961,
-      0.3684081
+      0.12114204,
+      -0.1262121,
+      0.1867919,
+      0.36757794
     ],
     "clips": [
       [
@@ -938,8 +938,8 @@
         0.5333333
       ]
     ],
-    "original_keys": 1734,
-    "baked_keys": 1682,
+    "original_keys": 2701,
+    "baked_keys": 2337,
     "skin_bindings": 12
   },
   {
@@ -978,15 +978,15 @@
   },
   {
     "file": "models/quarry.glb",
-    "checksum": "9cc6113477f86ae0",
-    "size": 1336920,
-    "triangles": 19862,
-    "vertices": 28003,
+    "checksum": "91edd7e3236b04e6",
+    "size": 2566596,
+    "triangles": 34310,
+    "vertices": 46596,
     "sphere": [
-      -0.07107109,
-      -0.13802858,
-      -0.14502616,
-      0.71603453
+      -0.07079348,
+      -0.13491532,
+      -0.14425085,
+      0.71708
     ],
     "clips": [
       [
@@ -1034,8 +1034,8 @@
         0.5333333
       ]
     ],
-    "original_keys": 3814,
-    "baked_keys": 3676,
+    "original_keys": 5550,
+    "baked_keys": 4830,
     "skin_bindings": 24
   },
   {
@@ -1113,15 +1113,15 @@
   },
   {
     "file": "models/rift.glb",
-    "checksum": "a757a42cb4aac0bd",
-    "size": 1381344,
-    "triangles": 20302,
-    "vertices": 29109,
+    "checksum": "4002d93b5e7a95fd",
+    "size": 2614220,
+    "triangles": 34750,
+    "vertices": 47720,
     "sphere": [
-      -0.071789026,
-      -0.101746105,
-      -0.08902614,
-      0.6848801
+      -0.071274295,
+      -0.098719664,
+      -0.08825083,
+      0.6856614
     ],
     "clips": [
       [
@@ -1169,8 +1169,8 @@
         0.5333333
       ]
     ],
-    "original_keys": 3920,
-    "baked_keys": 3782,
+    "original_keys": 5762,
+    "baked_keys": 5042,
     "skin_bindings": 24
   },
   {

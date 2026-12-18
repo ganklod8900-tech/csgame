@@ -61,6 +61,15 @@ def preview(path,tag,eye,look,lens=32,orth=0,film=(1024,576),samples=4,is_map=Fa
     if orth:cam.data.type='ORTHO';cam.data.ortho_scale=orth
     scene.camera=cam
     scene.render.engine='CYCLES';scene.cycles.samples=samples;scene.cycles.use_denoising=False
+    if is_map:
+        scene.cycles.use_adaptive_sampling=True
+        scene.cycles.adaptive_threshold=.022
+        scene.cycles.adaptive_min_samples=16
+        scene.cycles.sample_clamp_indirect=3
+        # Distribution builds of Cycles can omit OpenImageDenoise.
+        # The same scene also works on stock Blender releases with denoising.
+        import _cycles
+        scene.cycles.use_denoising=getattr(_cycles,'with_openimagedenoise',False)
     scene.cycles.max_bounces=2;scene.cycles.diffuse_bounces=1;scene.cycles.glossy_bounces=1
     scene.render.resolution_x,scene.render.resolution_y=film;scene.render.resolution_percentage=100
     scene.view_settings.view_transform='AgX';scene.view_settings.look='AgX - Medium High Contrast'

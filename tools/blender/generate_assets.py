@@ -12,13 +12,16 @@ if wants('greybox') or wants('map'):
     if wants('map'):caldera.build(True)
 if 'map-preview' in args:
     from preview import preview
-    preview('maps/caldera','caldera-spawn',(0,-28,1.6),(0,0,4.7),18,is_map=True)
-    preview('maps/caldera','caldera-air',(-42,-65,61),(0,0,1),41,is_map=True)
-if wants('weapons') or 'rifle' in args or 'pistol' in args:
+    preview('maps/caldera','caldera-spawn',(0,-28,1.6),(0,0,4.7),18,film=(1280,720),samples=96,is_map=True)
+    preview('maps/caldera','caldera-air',(-47,-73,67),(0,0,2.7),39,film=(1376,860),samples=96,is_map=True)
+if wants('weapons') or any(x in args for x in ('rifle','pistol','viewmodels')):
     import arsenal
     items=[1] if 'pistol' in args else [0] if 'rifle' in args else range(len(arsenal.names))
+    variants=[(True,True)]
+    if 'viewmodels' not in args or wants('weapons'):
+        variants.extend([(False,True),(False,False)])
     for index in items:
-        for fp,hi in [(True,True),(False,True),(False,False)]:arsenal.build(index,fp,hi)
+        for fp,hi in variants:arsenal.build(index,fp,hi)
 if 'rifle-preview' in args:
     from preview import preview
     preview('weapons/rift_world','rift',(-1.33,-.55,.5),(0,.14,-.042),orth=1.1,samples=10)

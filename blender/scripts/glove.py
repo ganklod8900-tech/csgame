@@ -15,8 +15,8 @@ def bind(root,g,side,elbow,wrist,center,groups,weapon):
         o=rig.data.edit_bones.new(name+tag)
         o.head=a; o.tail=b
         if parent:o.parent=rig.data.edit_bones[parent+tag]
-    bone('Sleeve',elbow,wrist)
-    bone('Palm',wrist,center,'Sleeve')
+    bone('Sleeve',wrist,elbow)
+    bone('Palm',wrist,center)
     for i,(a,b,c,_,_) in enumerate(groups[2:]):
         bone('Digit'+str(i),a,b,'Palm')
         bone('Tip'+str(i),b,c,'Digit'+str(i))

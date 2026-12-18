@@ -623,6 +623,49 @@ mod tests {
         }
     }
     #[test]
+    fn baked_reloads_preserve_support_grip_and_wrist_seams() {
+        // Half-key samples also exercise shortest-arc rotation interpolation
+        // between the Blender keys. +Y of the sleeve bone points to the elbow.
+        for gun in ["rift", "aster", "kestrel", "flux", "quarry"] {
+            let rig = model(gun);
+            let mut pose = rig.rest_pose();
+            let [grip, marker] = ["Grip.L", "Socket.Load"].map(|s| rig.node(s).unwrap());
+            let wrists = ["L", "R"].map(|side| {
+                ["Palm", "Sleeve"].map(|part| rig.node(&format!("{part}.{side}")).unwrap())
+            });
+            for clip in ["Reload", "Empty Reload"] {
+                let first = if gun == "quarry" { 0 } else { 18 };
+                let last = if gun == "quarry" { 74 } else { 68 };
+                let duration = rig.clip(clip).unwrap().duration;
+                for k in 0..=(duration * 60.).round() as i32 {
+                    let t = k as f32 / 60.;
+                    pose.evaluate(&rig, Sample::once(clip, t).into(), Mat4::IDENTITY);
+                    if (first..=last).contains(&k) {
+                        let actual = pose.world[grip];
+                        let desired = pose.world[marker];
+                        let gap = actual.w_axis.distance(desired.w_axis);
+                        assert!(gap < 0.0006, "{gun} {clip} {t}: hand gap {gap}");
+                        assert!(
+                            actual.abs_diff_eq(desired, 0.002),
+                            "{gun} {clip} {t}: hand twist"
+                        );
+                    }
+                    for [palm, sleeve] in wrists {
+                        let arm = pose.world[sleeve];
+                        let joint = pose.world[palm].w_axis.distance(arm.w_axis);
+                        assert!(joint < 0.00005, "{gun} {clip} {t}: wrist gap {joint}");
+                        let axis = arm.y_axis.truncate();
+                        assert!(
+                            axis.z > 0.05 && axis.y < -0.02,
+                            "{gun} {clip} {t}: elbow {axis}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn imported_rigs_share_weapon_and_glove_contacts() {
         for suit in ["cinder", "sounder", "cinder_lod", "sounder_lod"] {
             let rig = model(suit);
