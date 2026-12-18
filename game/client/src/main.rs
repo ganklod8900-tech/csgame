@@ -81,6 +81,8 @@ struct Args {
     script: bool,
     clean: bool,
     trace_input: bool,
+    weapon: Option<String>,
+    aim: bool,
     tour: Option<u32>,
     warmup: u32,
     culling: Option<bool>,
@@ -137,6 +139,14 @@ impl Args {
                 "--shadow-cache" => out.shadow_cache = Some(true),
                 "--gpu-cull" => out.culling = Some(true),
                 "--benchmark" => out.benchmark = Some(val()?.into()),
+                "--weapon" => {
+                    out.weapon = Some(val()?);
+                    out.range = true;
+                }
+                "--aim" => {
+                    out.aim = true;
+                    out.range = true;
+                }
                 "--range" => out.range = true,
                 "--inventory" => out.tab = Tab::Collection,
                 "--servers" => out.tab = Tab::Servers,
@@ -160,6 +170,16 @@ impl Args {
                 }
                 _ => anyhow::bail!("Unrecognized argument {arg}"),
             }
+        }
+        if out.weapon.is_some() || out.aim {
+            anyhow::ensure!(
+                !out.bots
+                    && out.address.is_none()
+                    && out.replay.is_none()
+                    && out.tour.is_none()
+                    && !out.script,
+                "--weapon / --aim only available on the local range"
+            );
         }
         if out.tour.is_some() {
             anyhow::ensure!(
@@ -285,7 +305,16 @@ impl Game {
             .ok();
         let assets = Assets::load(&mut g, &root, &level.catalog)?;
         let effects = fx::Fx::new(&root, assets.effects)?;
-        let range = Range::new(&level);
+        let mut range = Range::new(&level);
+        if let Some(name) = &args.weapon {
+            let spec = level
+                .catalog
+                .0
+                .iter()
+                .find(|s| s.model.eq_ignore_ascii_case(name))
+                .context("Unknown range weapon")?;
+            range.equip(&level, spec.kind);
+        }
         let mut input = Input::default();
         let mut front = Front::default();
         front.tab = args.tab;
@@ -664,6 +693,7 @@ impl Game {
         } else if self.replay.is_none() && playing && args.tour.is_none() {
             for _ in 0..self.clock.advance(dt as f64) {
                 let mut cmd = self.read_command();
+                cmd.trigger.zoom |= args.aim;
                 if args.script {
                     cmd.trigger.fire = self.seq == 10;
                     cmd.trigger.reload = self.seq == 43;
@@ -755,8 +785,15 @@ impl Game {
         if let Some(view) = &self.view {
             self.assets
                 .world(&mut scene, &self.level, &view.frame.objects);
-            self.actors
-                .append(&self.g, &mut scene, &self.assets, view, dt, spectator);
+            self.actors.append(
+                &self.g,
+                &mut scene,
+                &self.assets,
+                &self.level.catalog,
+                view,
+                dt,
+                spectator,
+            );
         } else {
             self.assets
                 .world(&mut scene, &self.level, &self.range.objects);
@@ -766,6 +803,7 @@ impl Game {
         }
         if p.alive() && args.tour.is_none() {
             self.hands.weapon(
+                &self.g,
                 &mut scene,
                 p,
                 &self.level.catalog,

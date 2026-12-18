@@ -1,7 +1,9 @@
 //! glTF pose graph with transform tracks, cross-fades and GPU skin palettes.
+mod ik;
 use anyhow::{Context, Result, bail, ensure};
 use glam::{Mat4, Quat, Vec3};
 use gltf::animation::{Interpolation, util::ReadOutputs};
+pub use ik::{Chain, Goal};
 #[derive(Clone, Copy, Debug)]
 pub struct Local {
     pub translation: Vec3,
@@ -220,6 +222,20 @@ impl Rig {
     }
     pub fn node(&self, name: &str) -> Option<usize> {
         self.nodes.iter().position(|n| n.name == name)
+    }
+    /// Bind-space socket including all parent transforms. No temporary pose allocation.
+    pub fn socket(&self, name: &str) -> Option<Mat4> {
+        let mut node = self.node(name)?;
+        let mut world = Mat4::IDENTITY;
+        for _ in 0..self.nodes.len() {
+            let n = self.nodes.get(node)?;
+            world = n.rest.matrix() * world;
+            match n.parent {
+                Some(parent) => node = parent,
+                None => return Some(world),
+            }
+        }
+        None
     }
     pub fn rest_pose(&self) -> Pose {
         let local: Vec<_> = self.nodes.iter().map(|n| n.rest).collect();

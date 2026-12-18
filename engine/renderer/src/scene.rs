@@ -1,5 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3, Vec4, Vec4Swizzles};
+use std::sync::Arc;
 use tide_animation::{Blend, Pose, Rig};
 use tide_assets::Model;
 use tide_core::Camera;
@@ -12,11 +13,12 @@ pub struct PointLight {
     pub color: Vec3,
     pub radius: f32,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Draw<'a> {
     pub id: usize,
     pub matrix: Mat4,
     pub animation: Blend<'a>,
+    prepared: Option<Arc<Pose>>,
     pub tint: Vec4,
     pub first_person: bool,
     pub unlit: bool,
@@ -28,6 +30,7 @@ impl<'a> Draw<'a> {
             id,
             matrix,
             animation: Default::default(),
+            prepared: None,
             tint: Vec4::ONE,
             first_person: false,
             unlit: false,
@@ -40,6 +43,11 @@ impl<'a> Draw<'a> {
     }
     pub fn animation(mut self, clip: impl Into<Blend<'a>>) -> Self {
         self.animation = clip.into();
+        self
+    }
+    /// Submit the same solved world-space pose used by attachments and effects.
+    pub fn posed(mut self, pose: &Arc<Pose>) -> Self {
+        self.prepared = Some(Arc::clone(pose));
         self
     }
     pub fn first(mut self) -> Self {
@@ -291,8 +299,16 @@ impl Lists {
                 ],
                 tint: item.tint,
             });
-            mesh.pose.evaluate(&mesh.rig, item.animation, item.matrix);
-            mesh.pose.palette(&mesh.rig, &mut self.palette);
+            if let Some(pose) = item
+                .prepared
+                .as_ref()
+                .filter(|p| p.world.len() == mesh.rig.nodes.len())
+            {
+                pose.palette(&mesh.rig, &mut self.palette);
+            } else {
+                mesh.pose.evaluate(&mesh.rig, item.animation, item.matrix);
+                mesh.pose.palette(&mesh.rig, &mut self.palette);
+            }
             if let Some(prev) = self.batches.last_mut().filter(|b| {
                 b.id == item.id
                     && b.casts == item.casts

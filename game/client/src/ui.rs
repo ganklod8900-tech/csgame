@@ -73,12 +73,33 @@ pub fn radar(p: &Painter, r: Rect, level: &Level, me: &Player, allies: &[(Vec3, 
 pub fn cross(p: &Painter, c: Pos2, u: f32, f: &Feedback, scoped: bool) {
     if scoped {
         let screen = p.clip_rect();
-        let rad = screen.height() * 0.435;
-        p.circle_stroke(
-            c,
-            rad + screen.width() * 0.53,
-            Stroke::new(screen.width() * 1.06, Color32::BLACK),
-        );
+        let rad = screen.height().min(screen.width()) * 0.435;
+        // Explicit radial mesh, so clipping never discards a very thick outer stroke.
+        let mut mask = Mesh::default();
+        const STEPS: u32 = 160;
+        let bands = [
+            (rad * 0.69, Color32::TRANSPARENT),
+            (rad * 0.95, Color32::from_black_alpha(72)),
+            (rad, Color32::from_black_alpha(190)),
+            (rad + 1.2, Color32::from_rgb(16, 23, 28)),
+            (rad + 3.6, Color32::from_rgb(35, 46, 50)),
+            (rad + 4.8, Color32::from_rgb(5, 9, 12)),
+            (screen.size().length(), Color32::from_rgb(3, 5, 8)),
+        ];
+        for i in 0..STEPS {
+            let v = Vec2::angled(i as f32 * std::f32::consts::TAU / STEPS as f32);
+            for (r, color) in bands {
+                mask.colored_vertex(c + v * r, color);
+            }
+            let w = bands.len() as u32;
+            for band in 0..w - 1 {
+                let a = i * w + band;
+                let b = (i + 1) % STEPS * w + band;
+                mask.add_triangle(a, b, a + 1);
+                mask.add_triangle(b, b + 1, a + 1);
+            }
+        }
+        p.add(Shape::mesh(mask));
         for v in [Vec2::X, Vec2::Y] {
             p.line_segment([c - v * rad, c + v * rad], Stroke::new(1.25_f32, INK));
             for j in -5..=5 {

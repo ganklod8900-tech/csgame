@@ -35,15 +35,15 @@
   },
   {
     "file": "models/aster.glb",
-    "checksum": "9c69877e5fcff6d1",
-    "size": 768796,
-    "triangles": 10348,
-    "vertices": 12032,
+    "checksum": "19520995c97827eb",
+    "size": 889712,
+    "triangles": 12228,
+    "vertices": 15344,
     "sphere": [
       -0.061019987,
-      -0.15472513,
+      -0.15422514,
       0.12097385,
-      0.51305485
+      0.5132546
     ],
     "clips": [
       [
@@ -97,36 +97,62 @@
   },
   {
     "file": "models/aster_lod.glb",
-    "checksum": "b49e1e7c98fae2d9",
-    "size": 81380,
-    "triangles": 1124,
-    "vertices": 2021,
+    "checksum": "85b0cb27d7052c14",
+    "size": 100864,
+    "triangles": 1340,
+    "vertices": 2421,
     "sphere": [
       0.0,
-      -0.07313817,
+      -0.07263817,
       -0.05324219,
-      0.18193848
+      0.18227726
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Fire",
+        0.13333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Reload",
+        1.5333334
+      ]
+    ],
+    "original_keys": 276,
+    "baked_keys": 276,
     "skin_bindings": 0
   },
   {
     "file": "models/aster_world.glb",
-    "checksum": "840078da5fbe5ffe",
-    "size": 122116,
-    "triangles": 1780,
-    "vertices": 3141,
+    "checksum": "f50c01ef1a72753a",
+    "size": 249152,
+    "triangles": 3660,
+    "vertices": 6453,
     "sphere": [
       0.0,
-      -0.07313817,
+      -0.07263817,
       -0.05324219,
-      0.18193848
+      0.18264875
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Fire",
+        0.13333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Reload",
+        1.5333334
+      ]
+    ],
+    "original_keys": 276,
+    "baked_keys": 276,
     "skin_bindings": 0
   },
   {
@@ -280,8 +306,8 @@
   },
   {
     "file": "models/fin.glb",
-    "checksum": "1b2bb09f4a533cec",
-    "size": 373388,
+    "checksum": "de0a62c857d726d7",
+    "size": 373320,
     "triangles": 5460,
     "vertices": 5805,
     "sphere": [
@@ -342,8 +368,8 @@
   },
   {
     "file": "models/fin_lod.glb",
-    "checksum": "2e68ae73b6b5f818",
-    "size": 9324,
+    "checksum": "dff43301c2b9b675",
+    "size": 9260,
     "triangles": 94,
     "vertices": 133,
     "sphere": [
@@ -359,8 +385,8 @@
   },
   {
     "file": "models/fin_world.glb",
-    "checksum": "4c989421dec3a05b",
-    "size": 60996,
+    "checksum": "78d40926097a84d9",
+    "size": 60932,
     "triangles": 1236,
     "vertices": 1472,
     "sphere": [
@@ -376,8 +402,8 @@
   },
   {
     "file": "models/flux.glb",
-    "checksum": "51004298a1b2de2d",
-    "size": 1257048,
+    "checksum": "a5e917ef126a5427",
+    "size": 1257176,
     "triangles": 18412,
     "vertices": 25590,
     "sphere": [
@@ -438,8 +464,8 @@
   },
   {
     "file": "models/flux_lod.glb",
-    "checksum": "daf31d871b0f3d7b",
-    "size": 89076,
+    "checksum": "d6d5141cc2d2567e",
+    "size": 93908,
     "triangles": 1244,
     "vertices": 2212,
     "sphere": [
@@ -448,15 +474,24 @@
       -0.07140438,
       0.43211237
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ]
+    ],
+    "original_keys": 212,
+    "baked_keys": 212,
     "skin_bindings": 0
   },
   {
     "file": "models/flux_world.glb",
-    "checksum": "c7d3f4856b9b8b5c",
-    "size": 610788,
+    "checksum": "acf1ae161bef5bdb",
+    "size": 617064,
     "triangles": 9844,
     "vertices": 16713,
     "sphere": [
@@ -465,9 +500,22 @@
       -0.070250005,
       0.43567297
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Fire",
+        0.13333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Reload",
+        1.5333334
+      ]
+    ],
+    "original_keys": 276,
+    "baked_keys": 276,
     "skin_bindings": 0
   },
   {
@@ -574,8 +622,8 @@
   },
   {
     "file": "models/kestrel.glb",
-    "checksum": "c2f766f3424f0680",
-    "size": 1429840,
+    "checksum": "10a8eafd67cafda5",
+    "size": 1429968,
     "triangles": 21338,
     "vertices": 30477,
     "sphere": [
@@ -636,8 +684,8 @@
   },
   {
     "file": "models/kestrel_lod.glb",
-    "checksum": "768116733e59e887",
-    "size": 93196,
+    "checksum": "3b821265378566cf",
+    "size": 98028,
     "triangles": 1576,
     "vertices": 2308,
     "sphere": [
@@ -646,15 +694,24 @@
       -0.2639044,
       0.59901196
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ]
+    ],
+    "original_keys": 212,
+    "baked_keys": 212,
     "skin_bindings": 0
   },
   {
     "file": "models/kestrel_world.glb",
-    "checksum": "b9e974a79bbe4132",
-    "size": 783812,
+    "checksum": "1d01137ae2f4439b",
+    "size": 790088,
     "triangles": 12770,
     "vertices": 21600,
     "sphere": [
@@ -663,15 +720,28 @@
       -0.26275003,
       0.60088056
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Fire",
+        0.13333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Reload",
+        1.5333334
+      ]
+    ],
+    "original_keys": 276,
+    "baked_keys": 276,
     "skin_bindings": 0
   },
   {
     "file": "models/mist.glb",
-    "checksum": "3d72973102c0bb8d",
-    "size": 426108,
+    "checksum": "78947c9e6750f091",
+    "size": 426040,
     "triangles": 6332,
     "vertices": 7255,
     "sphere": [
@@ -732,8 +802,8 @@
   },
   {
     "file": "models/mist_lod.glb",
-    "checksum": "fa2a6f1142aeb7de",
-    "size": 10756,
+    "checksum": "725e43b14f2c023a",
+    "size": 10692,
     "triangles": 120,
     "vertices": 180,
     "sphere": [
@@ -749,8 +819,8 @@
   },
   {
     "file": "models/mist_world.glb",
-    "checksum": "429da79db2fdd01c",
-    "size": 113396,
+    "checksum": "2e4f0c315ca3de38",
+    "size": 113332,
     "triangles": 2108,
     "vertices": 2922,
     "sphere": [
@@ -766,8 +836,8 @@
   },
   {
     "file": "models/pulse.glb",
-    "checksum": "fdac2d0e2df7b276",
-    "size": 425876,
+    "checksum": "3cce9f39d2d50735",
+    "size": 425812,
     "triangles": 6332,
     "vertices": 7255,
     "sphere": [
@@ -828,8 +898,8 @@
   },
   {
     "file": "models/pulse_lod.glb",
-    "checksum": "9b7c8afd26ccb686",
-    "size": 10756,
+    "checksum": "603181bc3fb315ba",
+    "size": 10692,
     "triangles": 120,
     "vertices": 180,
     "sphere": [
@@ -845,8 +915,8 @@
   },
   {
     "file": "models/pulse_world.glb",
-    "checksum": "af19c599f9221716",
-    "size": 113388,
+    "checksum": "d0aff24b0ae75602",
+    "size": 113324,
     "triangles": 2108,
     "vertices": 2922,
     "sphere": [
@@ -862,8 +932,8 @@
   },
   {
     "file": "models/quarry.glb",
-    "checksum": "2170b629e0d54b71",
-    "size": 1336792,
+    "checksum": "9cc6113477f86ae0",
+    "size": 1336920,
     "triangles": 19862,
     "vertices": 28003,
     "sphere": [
@@ -924,8 +994,8 @@
   },
   {
     "file": "models/quarry_lod.glb",
-    "checksum": "76c4b0c073ab1813",
-    "size": 100936,
+    "checksum": "0b3c27baeb551478",
+    "size": 103644,
     "triangles": 1476,
     "vertices": 2600,
     "sphere": [
@@ -934,15 +1004,24 @@
       -0.21540439,
       0.51988566
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ]
+    ],
+    "original_keys": 106,
+    "baked_keys": 106,
     "skin_bindings": 0
   },
   {
     "file": "models/quarry_world.glb",
-    "checksum": "6a160907df99a0d9",
-    "size": 692764,
+    "checksum": "1fb7ce7049cc924b",
+    "size": 696908,
     "triangles": 11294,
     "vertices": 19126,
     "sphere": [
@@ -951,9 +1030,22 @@
       -0.21425001,
       0.5230657
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Fire",
+        0.13333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Reload",
+        1.5333334
+      ]
+    ],
+    "original_keys": 170,
+    "baked_keys": 170,
     "skin_bindings": 0
   },
   {
@@ -975,8 +1067,8 @@
   },
   {
     "file": "models/rift.glb",
-    "checksum": "599418db767e8b2a",
-    "size": 1381216,
+    "checksum": "a757a42cb4aac0bd",
+    "size": 1381344,
     "triangles": 20302,
     "vertices": 29109,
     "sphere": [
@@ -1037,8 +1129,8 @@
   },
   {
     "file": "models/rift_lod.glb",
-    "checksum": "606a753cb6c848cb",
-    "size": 89076,
+    "checksum": "54a3c7323b5d329e",
+    "size": 93908,
     "triangles": 1244,
     "vertices": 2212,
     "sphere": [
@@ -1047,15 +1139,24 @@
       -0.15940437,
       0.49263665
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Reload",
+        1.5333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ]
+    ],
+    "original_keys": 212,
+    "baked_keys": 212,
     "skin_bindings": 0
   },
   {
     "file": "models/rift_world.glb",
-    "checksum": "1f9011b3661b26fb",
-    "size": 734956,
+    "checksum": "e0d70c0eab1c7b40",
+    "size": 741232,
     "triangles": 11734,
     "vertices": 20232,
     "sphere": [
@@ -1064,9 +1165,22 @@
       -0.15824999,
       0.49596766
     ],
-    "clips": [],
-    "original_keys": 0,
-    "baked_keys": 0,
+    "clips": [
+      [
+        "Fire",
+        0.13333334
+      ],
+      [
+        "Empty Reload",
+        1.9333334
+      ],
+      [
+        "Reload",
+        1.5333334
+      ]
+    ],
+    "original_keys": 276,
+    "baked_keys": 276,
     "skin_bindings": 0
   },
   {

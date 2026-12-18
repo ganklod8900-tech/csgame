@@ -3,7 +3,8 @@ use bw_shared::{Event, Level, Objects, Player};
 use bw_weapons::{Catalog, Kind};
 use glam::{Mat4, Quat, Vec3, Vec4};
 use std::path::{Path, PathBuf};
-use tide_animation::{Blend, Machine, Sample};
+use std::sync::Arc;
+use tide_animation::{Blend, Goal, Machine, Pose, Rig, Sample};
 use tide_assets::{Model, Stream, Watch};
 use tide_core::Camera;
 use tide_renderer::{Draw, Graphics, PointLight, Scene};
@@ -118,6 +119,10 @@ impl Assets {
 }
 #[derive(Default)]
 pub struct Hands {
+    pose: Option<Arc<Pose>>,
+    selected: Option<Kind>,
+    previous: Option<Kind>,
+    displayed: Option<Kind>,
     pub machine: Machine,
     pub inspect: f32,
     pub zoom: f32,
@@ -145,6 +150,7 @@ impl Hands {
     }
     pub fn weapon(
         &mut self,
+        g: &Graphics,
         scene: &mut Scene<'static>,
         p: &Player,
         c: &Catalog,
@@ -152,7 +158,19 @@ impl Hands {
         dt: f32,
     ) {
         let kit = p.kit;
-        let kind = kit.kind();
+        let incoming = kit.kind();
+        if self.selected != Some(incoming) {
+            self.previous = self
+                .displayed
+                .filter(|k| !k.grenade() || kit.slots[3].is_some());
+            self.selected = Some(incoming);
+        }
+        let outgoing = self.previous.filter(|&k| k != incoming && kit.draw > 0.21);
+        let kind = outgoing.unwrap_or(incoming);
+        if self.displayed != Some(kind) {
+            self.displayed = Some(kind);
+            self.machine = Machine::default();
+        }
         let speed = p.body.velocity.with_y(0.).length();
         let s = &c[kind];
         self.clock += dt;
@@ -160,8 +178,18 @@ impl Hands {
         if kit.since_fire < 0.23 || kit.draw > 0. || kit.reload > 0. {
             self.inspect = 0.
         }
-        let clip = if kit.draw > 0. {
-            Sample::once("Switch", 0.31 - kit.draw)
+        let clip = if outgoing.is_some() {
+            Sample::once("Holster", ((0.31 - kit.draw) * 3.7).clamp(0., 0.37))
+        } else if kit.draw > 0. {
+            let span = if self.previous.is_some() { 0.21 } else { 0.31 };
+            let t = (1. - kit.draw / span).clamp(0., 1.);
+            if self.previous.is_none_or(|v| v.slot() == kind.slot()) {
+                Sample::once("Equip", t * 0.37)
+            } else if kind.slot() == 0 {
+                Sample::once("Switch", t * 0.3)
+            } else {
+                Sample::once("Draw", t * 0.37)
+            }
         } else if kit.reload > 0. {
             let empty = kit.gun().ammo == 0;
             let total = kit.reload_length(s);
@@ -187,7 +215,7 @@ impl Hands {
         let blend: Blend<'static> = self.machine.set(
             clip,
             dt,
-            if clip.name == "Fire" || clip.name == "Switch" {
+            if matches!(clip.name, "Fire" | "Switch" | "Equip" | "Draw" | "Holster") {
                 0.014
             } else {
                 0.125
@@ -200,36 +228,32 @@ impl Hands {
             Kind::Smoke | Kind::Frag => (Vec3::new(0.162, -0.158, -0.362), 0.25),
             _ => (Vec3::new(0.16, -0.226, -0.345), 0.125),
         };
-        let sight = match kind {
-            Kind::Pistol => 0.048,
-            Kind::Shotgun => 0.089,
-            _ => 0.116,
-        };
+        let id = assets.weapons[kind.index()][0];
+        let rig = g.rig(id);
+        let sight = rig.socket("Socket.Optic").map_or(0.116, |m| m.w_axis.y);
         let zoom = self.zoom;
         self.sway *= (-11. * dt).exp();
-        let offset =
-            pos.lerp(Vec3::new(0., -sight, -0.36), zoom) + Vec3::new(self.sway.x, self.sway.y, 0.);
+        let offset = pos.lerp(Vec3::new(0., -sight, -0.36), zoom)
+            + Vec3::new(self.sway.x, self.sway.y, 0.) * (1. - zoom);
         let rot =
             Quat::from_rotation_y(yaw * (1. - zoom)) * Quat::from_rotation_x(0.072 * (1. - zoom));
         let matrix = Mat4::from_rotation_translation(aim * rot, scene.camera.eye + aim * offset);
-        if kind != Kind::Marksman || zoom < 0.92 {
-            scene.draws.push(
-                Draw::new(assets.weapons[kind.index()][0], matrix)
-                    .animation(blend)
-                    .first(),
-            );
+        let pose = animated(&mut self.pose, rig, blend, matrix);
+        let show = kind != Kind::Marksman || zoom < 0.92;
+        if show {
+            scene.draws.push(Draw::new(id, matrix).posed(pose).first());
         }
-        if kit.since_fire < 0.067 && kind.index() < 5 {
-            let length = [0.60, 0.18, 0.81, 0.43, 0.715][kind.index()];
-            let muzzle = matrix.transform_point3(-Vec3::Z * length);
-            scene.draws.push(
-                crate::fx::flare(
-                    assets.effects.flare,
-                    matrix * Mat4::from_translation(-Vec3::Z * length),
-                    kit.since_fire,
-                )
-                .first(),
-            );
+        if kit.since_fire < 0.067
+            && kind.index() < 5
+            && let Some(slot) = rig.node("Socket.Muzzle")
+        {
+            let transform = pose.world[slot];
+            let muzzle = transform.w_axis.truncate();
+            if show {
+                scene.draws.push(
+                    crate::fx::flare(assets.effects.flare, transform, kit.since_fire).first(),
+                );
+            }
             scene.lights.push(PointLight {
                 center: muzzle + Vec3::Y * 0.07,
                 color: Vec3::new(4., 2.1, 0.5),
@@ -300,17 +324,71 @@ pub fn targets(scene: &mut Scene<'_>, assets: &Assets, l: &Level, targets: &[(u1
     }
 }
 
+/// Pose buffers are reused once the preceding frame no longer holds a reference.
+fn animated<'a>(
+    slot: &'a mut Option<Arc<Pose>>,
+    rig: &Rig,
+    blend: Blend<'_>,
+    root: Mat4,
+) -> &'a mut Arc<Pose> {
+    if slot
+        .as_ref()
+        .is_some_and(|p| p.world.len() != rig.nodes.len())
+    {
+        *slot = None;
+    }
+    let pose = slot.get_or_insert_with(|| Arc::new(rig.rest_pose()));
+    Arc::make_mut(pose).evaluate(rig, blend, root);
+    pose
+}
+fn mount(
+    pose: &mut Pose,
+    body: &Rig,
+    base: Mat4,
+    gun: &Rig,
+    pitch: f32,
+    contact: f32,
+) -> Option<Mat4> {
+    let slot = body.node("Weapon")?;
+    let hand = body.node("Hand.R")?;
+    let bind = body.socket("Weapon")?;
+    let pitch = Quat::from_axis_angle(base.x_axis.truncate().normalize(), pitch.clamp(-1.25, 1.25));
+    pose.turn(body, base, hand, pitch);
+    let matrix = pose.world[slot] * bind.inverse() * Mat4::from_translation(bind.w_axis.truncate());
+    if contact > 0.
+        && let Some(chain) = body.chain("Hand.L")
+        && let Some(support) = gun.socket("Socket.Left")
+    {
+        let position = (matrix * support).w_axis.truncate();
+        let goal = Goal {
+            position,
+            pole: base.transform_vector3(Vec3::new(-0.55, -1., 0.25)),
+            orientation: Some(
+                pitch
+                    * pose.world[chain.end]
+                        .to_scale_rotation_translation()
+                        .1
+                        .normalize(),
+            ),
+            weight: contact,
+        };
+        pose.solve(body, base, chain, goal);
+    }
+    Some(matrix)
+}
 #[derive(Default)]
 pub struct Actors {
     machines: [Machine; 10],
-    mounts: [Option<(usize, tide_animation::Pose, Mat4)>; 10],
+    mounts: [Option<Arc<Pose>>; 10],
 }
 impl Actors {
+    #[allow(clippy::too_many_arguments)]
     pub fn append(
         &mut self,
         g: &Graphics,
         scene: &mut Scene<'static>,
         assets: &Assets,
+        catalog: &Catalog,
         view: &bw_session::View,
         dt: f32,
         spectator: usize,
@@ -327,6 +405,8 @@ impl Actors {
                 Mat4::from_rotation_translation(Quat::from_rotation_y(-p.look.yaw), p.body.feet);
             let sec = f.tick as f32 * view.rules.dt() + i as f32 * 0.23;
             let v = Quat::from_rotation_y(p.look.yaw) * p.body.velocity;
+            let kind = p.kit.kind();
+            let reload = (1. - p.kit.reload / p.kit.reload_length(&catalog[kind])).clamp(0., 1.);
             let clip = if !p.alive() {
                 Sample::once("Death", p.dead_time)
             } else if p.body.crouched {
@@ -336,7 +416,7 @@ impl Actors {
             } else if p.hurt > 0.15 {
                 Sample::once("Hurt", 0.36 - p.hurt)
             } else if p.kit.reload > 0. {
-                Sample::once("Reload", (1.7 - p.kit.reload).max(0.))
+                Sample::once("Reload", 1.7 * reload)
             } else if p.kit.since_fire < 0.19 {
                 Sample::once("Fire", p.kit.since_fire)
             } else if p.kit.draw > 0. {
@@ -356,39 +436,42 @@ impl Actors {
                 4 => Vec4::new(0.84, 0.8, 0.8, 1.),
                 _ => Vec4::ONE,
             };
-            scene
-                .draws
-                .push(Draw::new(body, base).animation(blend).tint(hue));
-            if p.dead_time > 0.85 {
-                continue;
-            }
-            let kind = p.kit.kind();
             let rig = g.rig(body);
-            let mut weapon = base;
-            if let Some(socket) = rig.node("Weapon") {
-                if self.mounts[i]
-                    .as_ref()
-                    .is_none_or(|(m, pose, _)| *m != body || pose.world.len() != rig.nodes.len())
-                {
-                    let pose = rig.rest_pose();
-                    let inverse = pose.world[socket].inverse();
-                    self.mounts[i] = Some((body, pose, inverse))
-                }
-                if let Some((_, pose, inverse)) = &mut self.mounts[i] {
-                    pose.evaluate(rig, blend, base);
-                    weapon = pose.world[socket] * *inverse;
-                }
-            }
-            weapon *= Mat4::from_rotation_translation(
-                Quat::from_rotation_x(p.look.pitch.clamp(-0.65, 0.65)),
-                Vec3::new(0.117, 1.341, -0.289),
-            );
+            let posed = animated(&mut self.mounts[i], rig, blend, base);
+            let wid = assets.weapons[kind.index()][1 + lod];
+            let gun = g.rig(wid);
+            let contact = if !p.alive() {
+                0.
+            } else if p.kit.reload > 0. {
+                ((reload - 0.5).abs() * 10. - 4.).clamp(0., 1.)
+            } else {
+                1.
+            };
+            let pitch = if p.alive() { p.look.pitch } else { 0. };
+            let weapon = mount(Arc::make_mut(posed), rig, base, gun, pitch, contact);
             scene
                 .draws
-                .push(Draw::new(assets.weapons[kind.index()][1 + lod], weapon));
-            if p.kit.since_fire < 0.08 && kind.index() < 5 {
-                let length = [0.603, 0.184, 0.812, 0.427, 0.715][kind.index()];
-                let flare = weapon * Mat4::from_translation(Vec3::NEG_Z * length);
+                .push(Draw::new(body, base).posed(posed).tint(hue));
+            let Some(weapon) = weapon.filter(|_| p.dead_time <= 0.85) else {
+                continue;
+            };
+            let action = if p.kit.reload > 0. {
+                let empty = p.kit.gun().ammo == 0;
+                Sample::once(
+                    if empty { "Empty Reload" } else { "Reload" },
+                    reload * if empty { 1.94 } else { 1.55 },
+                )
+            } else if p.kit.since_fire < 0.21 {
+                Sample::once("Fire", p.kit.since_fire)
+            } else {
+                Sample::default()
+            };
+            scene.draws.push(Draw::new(wid, weapon).animation(action));
+            if p.kit.since_fire < 0.08
+                && kind.index() < 5
+                && let Some(muzzle) = gun.socket("Socket.Muzzle")
+            {
+                let flare = weapon * muzzle;
                 scene.draws.push(crate::fx::flare(
                     assets.effects.flare,
                     flare,
@@ -411,6 +494,58 @@ impl Actors {
                 color: Vec3::new(3., 0.28, 0.04) * blink,
                 radius: 2.6,
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn model(name: &str) -> Rig {
+        Model::load(format!("../../assets/models/{name}.glb"))
+            .unwrap()
+            .rig
+    }
+    #[test]
+    fn imported_fire_track_moves_muzzle_with_barrel() {
+        for gun in ["rift", "quarry", "aster", "flux", "kestrel"] {
+            let rig = model(gun);
+            let mut pose = rig.rest_pose();
+            let id = rig.node("Socket.Muzzle").unwrap();
+            let bind = rig.socket("Socket.Muzzle").unwrap();
+            assert!(bind.abs_diff_eq(pose.world[id], 1e-5));
+            pose.evaluate(&rig, Sample::once("Fire", 0.034).into(), Mat4::IDENTITY);
+            assert!(pose.world[id].w_axis.distance(bind.w_axis) > 0.02);
+            assert!(rig.socket("Socket.Optic").unwrap().w_axis.y > 0.);
+        }
+    }
+    #[test]
+    fn imported_rigs_share_weapon_and_glove_contacts() {
+        for suit in ["cinder", "sounder", "cinder_lod", "sounder_lod"] {
+            let rig = model(suit);
+            let mut pose = rig.rest_pose();
+            let chain = rig.chain("Hand.L").unwrap();
+            let base = Mat4::from_rotation_translation(
+                Quat::from_rotation_y(1.73),
+                Vec3::new(24., 1.26, -3.),
+            );
+            for gun in ["rift_world", "aster_world", "quarry_lod", "flux_lod"] {
+                let weapon = model(gun);
+                for angle in [-0.6, 0., 0.6] {
+                    pose.evaluate(&rig, Sample::repeat("Idle", 0.38).into(), base);
+                    let before = pose.world[chain.middle]
+                        .w_axis
+                        .distance(pose.world[chain.end].w_axis);
+                    let w = mount(&mut pose, &rig, base, &weapon, angle, 1.).unwrap();
+                    let after = pose.world[chain.middle]
+                        .w_axis
+                        .distance(pose.world[chain.end].w_axis);
+                    let contact = (w * weapon.socket("Socket.Left").unwrap()).w_axis;
+                    let gap = contact.distance(pose.world[chain.end].w_axis);
+                    assert!(gap < 0.002, "{suit}/{gun} pitch {angle}: {gap}");
+                    assert!((after - before).abs() < 1e-5);
+                }
+            }
         }
     }
 }

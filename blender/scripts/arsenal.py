@@ -46,9 +46,28 @@ def firearm(idx,body,slide,mag,hi):
         slide.box((0,.055,.005),(.056,.23,.058),paint,b=.005)
         for i in range(8):
             slide.box((0,-.048+i*.007,.006),(.058,.004,.046),'receiver',(-.32,0,0),.001)
-        slide.box((0,-.035,.041),(.042,.021,.018),'carbon',b=.002)
-        slide.box((0,.154,.039),(.009,.016,.017),'carbon')
-        slide.box((0,.154,.048),(.006,.011,.004),'led')
+        # Open rear notch, contrasting inserts, matte back plate and stepped rails.
+        slide.box((0,-.035,.036),(.045,.023,.007),'carbon',b=.0012)
+        for k in [-1,1]:
+            slide.box((k*.016,-.035,.044),(.014,.021,.014),'carbon',b=.0012)
+            if hi:
+                slide.tube((k*.014,-.045,.046),(k*.014,-.046,.046),.0019,'led',12)
+                slide.box((k*.021,.054,.033),(.003,.163,.003),'carbon',b=.00045)
+                slide.box((k*.026,.077,.012),(.006,.076,.023),'receiver',b=.002)
+                for j in range(4):
+                    slide.box((k*.027,.108+j*.01,.009),(.004,.005,.035),'port',(.2,0,0),.0007)
+                screw(body,k,.029,.044,-.031)
+        slide.box((0,.154,.04),(.008,.016,.018),'carbon',b=.00065)
+        slide.box((0,.146,.047),(.004,.002,.0038),'copper',b=.0006)
+        if hi:
+            slide.box((.009,.043,.032),(.034,.054,.006),'receiver',b=.002)
+            slide.box((.01,.043,.035),(.022,.032,.003),'nickel',b=.001)
+            slide.box((0,-.06,.006),(.038,.005,.042),'carbon',b=.002)
+            for j in range(4):
+                slide.box((0,-.0625,-.01+j*.004),(.028,.0015,.0016),'receiver',b=.00036)
+            slide.tube((0,-.061,.014),(0,-.063,.014),.007,'port',20)
+            slide.tube((0,-.063,.014),(0,-.064,.014),.004,'copper',18)
+            for j in range(3):b((0,.117+j*.012,-.052),(.038,.007,.008),'receiver',b=.0014)
         barrel(body,.16,length,.018,'receiver',hi)
         mag.box((0,-.035,-.141),(.045,.056,.084),'nickel',(.21,0,0),.003)
         mag.box((0,-.045,-.183),(.054,.065,.015),'copper',(.21,0,0),.004)
@@ -189,15 +208,18 @@ def melee(g,idx,move,hi):
     move.torus((.037,.004,.053),.024,.0034,'safety',(0,pi/2,0),24)
     move.box((0,-.038,.034),(.028,.015,.081),'carbon',(-.36,0,0),.004)
     return .064
+def grip_center(k,idx):
+    if k<0:
+        if idx==1:return Vector((-.042,.024,-.089))
+        return Vector((-.042,.29,-.061 if idx!=4 else -.102))
+    return Vector((.029,-.015,-.105 if idx<5 else -.044))
+
 def hand(parent,k,idx):
     """Segmented padded gloves with separate articulated support grip."""
     g=Mesh('Arm.L' if k<0 else 'Arm.R')
     t,b,s=g.tube,g.box,g.sphere
     weapon=idx<5
-    if k<0:
-        center=Vector((-.042,.29 if idx!=1 else .024,-.061 if idx!=4 else -.102))
-        if idx==1:center.z=-.089
-    else:center=Vector((.029,-.015,-.105 if idx<5 else -.044))
+    center=grip_center(k,idx)
     wrist=center+Vector((.016*k,-.056,-.031))
     elbow=Vector((-.38,-.115,-.29)) if k<0 else Vector((.23,-.38,-.27))
     d=(wrist-elbow).normalized()
@@ -244,7 +266,7 @@ def hand(parent,k,idx):
     groups.append((p,a,q,range(begin,mid),range(mid,len(g.verts))))
     from glove import bind
     return bind(parent,g,k,elbow,wrist,center,groups,weapon)
-def animate(root,slide,mag,left,idx):
+def animate(root,slide,mag,left,idx,fp=True):
     zero=(0,0,0);rest=(0,zero,zero)
     def end(t):return (t,zero,zero)
     draw=[(0,(.012,-.082,-.22),(-21,31,5)),(.24,(-.006,.01,.014),(2,-6,-2)),end(.37)]
@@ -259,8 +281,8 @@ def animate(root,slide,mag,left,idx):
        'Inspect':[rest,(.4,(-.085,.095,.019),(9,34,39)),(1.25,(-.098,.063,.052),(15,53,46)),(1.74,(-.101,.05,.037),(8,-29,-19)),end(2.34)],'Equip':draw,'Switch':switch}
     for name,dur,amount in [('Walk',.74,.009),('Run',.52,.02)]:
         clips[name]=[(dur*i/8,(amount*sin(i*pi/4),-amount*.7*abs(sin(i*pi/4)),amount*.67*sin(i*pi/2)),(amount*40*sin(i*pi/2),31*amount*sin(i*pi/4),0)) for i in range(9)]
-    actions(root,clips)
-    actions(slide,{'Fire':[rest,(.034,(0,-.062,0),zero),end(.13)],
+    if fp:actions(root,clips)
+    if slide:actions(slide,{'Fire':[rest,(.034,(0,-.062,0),zero),end(.13)],
       'Empty Reload':[rest,end(1.46),(1.64,(0,-.073,0),zero),end(1.76),end(1.94)]})
     if mag:
         magseq=[rest,end(.29),(.55,(-.04,-.01,-.31),(11,7,7)),(.78,(-.08,-.04,-.49),(-8,9,12)),(1.,(-.006,0,-.078),zero),end(1.14)]
@@ -278,12 +300,17 @@ def build(idx,fp=True,hi=True):
     slide=slide.finish(root,pivot=(0,.03,.028),uv=4)
     mag=mag.finish(root,pivot=(0,.14,-.075),uv=4)
     empty('Socket.Muzzle',(0,tip,0),root)
-    empty('Socket.Optic',(0,.05,.076),root)
-    empty('Socket.Left',(0,.288,-.072),root)
+    if idx<5:
+        height=[.116,.053,.145,.116,.089][idx]
+        empty('Socket.Optic',(0,.05,height),root)
+        empty('Socket.Left',grip_center(-1,idx),root)
+    empty('Socket.Right',grip_center(1,idx),root)
     if fp:
         hand(root,1,idx)
         left=hand(root,-1,idx) if idx<5 else None
         animate(root,slide,mag,left,idx)
+    elif idx<5:
+        animate(root,slide,mag,None,idx,False)
     name=names[idx]+('' if fp else '_world' if hi else '_lod')
     if hi:save('weapons/'+name)
-    export('models/'+name,anim=fp)
+    export('models/'+name,anim=fp or idx<5)
