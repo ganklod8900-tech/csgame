@@ -17,13 +17,6 @@ fn world(uv:vec2<f32>,z:f32)->vec3<f32>{
     let p=frame.inv*vec4(uv*vec2(2.,-2.)+vec2(-1.,1.),d,1.);
     return p.xyz/max(.0001,p.w);
 }
-fn sky(dir:vec3<f32>)->vec3<f32>{
-    let t=sqrt(max(dir.y,0.));
-    let horizon=vec3(.97,1.28,1.56);
-    let zenith=vec3(.044,.286,.693);
-    let sun=pow(max(dot(frame.sun.xyz,dir),0.),32.);
-    return mix(horizon,zenith,clamp(1.17*t,0.,1.))+vec3(1.,.79,.51)*(.46*sun+7.*pow(sun,40.));
-}
 fn read_z(pos:vec2<f32>)->f32{
     let dims=vec2<i32>(textureDimensions(depth));
     return textureLoad(depth,clamp(vec2<i32>(pos),vec2(0),dims-vec2(1)),0);
@@ -121,9 +114,8 @@ fn film(x:vec3<f32>)->vec3<f32>{
     let dir=normalize(w-frame.eye_time.xyz);
     let flags=u32(frame.options.y);
     var c=sample_color(uv);
-    if z>=.999999 { c=sky(dir); }
-    else{
-        if (flags&1u)!=0u{c=fxaa(uv,px,c);}
+    if (flags&1u)!=0u{c=fxaa(uv,px,c);}
+    if z<.999999{
         let aux=textureLoad(surface,vec2<i32>(p.xy),0);
         let n=normalize(aux.rgb*2.-1.);
         if z>.07{

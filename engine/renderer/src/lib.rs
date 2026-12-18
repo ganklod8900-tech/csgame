@@ -3,6 +3,7 @@ mod memory;
 mod pipelines;
 mod resources;
 mod scene;
+mod shader;
 mod streaming;
 pub use streaming::Residency;
 mod timing;
@@ -112,6 +113,7 @@ pub struct Graphics {
     ui: egui_winit::State,
     overlay: egui_wgpu::Renderer,
     pipelines: Pipelines,
+    shaders: Option<shader::Live>,
     targets: Targets,
     textures: Textures,
     shadow: Shadows,
@@ -181,7 +183,16 @@ impl Graphics {
         config.desired_maximum_frame_latency = 1;
         config.usage |= caps.usages & TextureUsages::COPY_SRC;
         surface.configure(&device, &config);
-        let pipelines = Pipelines::new(&device, config.format);
+        let shaders = shader::Live::open();
+        let pipelines = if let Some(files) = &shaders {
+            let new = files
+                .build(&device, config.format)
+                .context("initial TIDE_SHADER_DIR build")?;
+            tracing::info!("loaded development shaders");
+            new
+        } else {
+            Pipelines::new(&device, config.format, &shader::Source::default())
+        };
         let frame = buffer(
             &device,
             "Frame parameters",
@@ -250,6 +261,7 @@ impl Graphics {
             ui,
             overlay,
             pipelines,
+            shaders,
             targets,
             textures,
             shadow,
@@ -305,6 +317,40 @@ impl Graphics {
     pub fn aspect(&self) -> f32 {
         self.config.width as f32 / self.config.height as f32
     }
+    fn edit_shaders(&mut self) {
+        let Some(files) = &mut self.shaders else {
+            return;
+        };
+        if !files.changed() {
+            return;
+        }
+        let device = &self.device;
+        let cfg = &self.config;
+        let next = match files.build(device, cfg.format) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::error!("shader update rejected: {e:#}");
+                return;
+            }
+        };
+        self.global = group(
+            device,
+            &next.global,
+            &[
+                self.frame.as_entire_binding(),
+                self.transforms.as_entire_binding(),
+                self.instances.as_entire_binding(),
+                self.lights.as_entire_binding(),
+            ],
+        );
+        self.maps = materials(device, &next, &self.textures, &self.shadow);
+        self.targets = Targets::new(device, &next, cfg.width, cfg.height, &self.frame);
+        if let Some(cache) = &mut self.shadow.cache {
+            cache.keys = [None; 2];
+        }
+        self.pipelines = next;
+        tracing::info!("updated shading pipelines");
+    }
     /// Called once by capture/benchmark paths before timing the first frame.
     pub fn prewarm(&mut self) -> Result<()> {
         self.update_textures(true)
@@ -322,6 +368,7 @@ impl Graphics {
         ui: impl FnMut(&egui::Context),
         capture: Option<&Path>,
     ) -> Result<bool> {
+        self.edit_shaders();
         self.update_textures(false)?;
         let cfg = &mut self.config;
         let d = &self.device;
@@ -510,6 +557,9 @@ impl Graphics {
             calls += self
                 .lists
                 .draw(&self.meshes, &mut pass, Pass::Opaque { indirect });
+            pass.set_pipeline(&self.pipelines.sky);
+            pass.draw(0..3, 0..1);
+            calls += 1;
             pass.set_pipeline(&self.pipelines.alpha);
             calls += self.lists.draw(&self.meshes, &mut pass, Pass::Transparent);
         }

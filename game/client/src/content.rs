@@ -11,6 +11,7 @@ use tide_renderer::{Draw, Graphics, PointLight, Scene};
 
 pub struct Assets {
     pub map: usize,
+    machinery: usize,
     pub effects: crate::fx::Models,
     pub target: usize,
     pub drum: usize,
@@ -30,6 +31,7 @@ impl Assets {
             files.len() - 1
         };
         let map = add("maps/caldera");
+        let machinery = add("models/caldera_drive");
         let effects = crate::fx::Models::load(&mut add);
         let target = add("models/target");
         let drum = add("models/drum");
@@ -46,6 +48,7 @@ impl Assets {
         let stream = Stream::new(files.len());
         Ok(Self {
             map,
+            machinery,
             effects,
             target,
             drum,
@@ -90,6 +93,10 @@ impl Assets {
     }
     pub fn world(&self, scene: &mut Scene<'_>, l: &Level, o: &Objects) {
         scene.draws.push(Draw::new(self.map, Mat4::IDENTITY));
+        scene.draws.push(
+            Draw::new(self.machinery, Mat4::IDENTITY)
+                .animation(Sample::repeat("Current", scene.time)),
+        );
         for p in &l.world.map.lights {
             scene.lights.push(PointLight {
                 center: p.center,
@@ -575,6 +582,32 @@ mod tests {
         Model::load(format!("../../assets/models/{name}.glb"))
             .unwrap()
             .rig
+    }
+    #[test]
+    fn machine_rotors_share_a_seamless_cycle_without_pivot_drift() {
+        let rig = model("caldera_drive");
+        let duration = rig.clip("Current").unwrap().duration;
+        assert!((duration - 6.).abs() < 0.001);
+        let mut pose = rig.rest_pose();
+        let initial = pose.world.clone();
+        pose.evaluate(&rig, Sample::once("Current", 0.375).into(), Mat4::IDENTITY);
+        let mut rotating = 0;
+        for (p, q) in initial.iter().zip(&pose.world) {
+            assert!(p.w_axis.abs_diff_eq(q.w_axis, 1e-4));
+            rotating += usize::from(!p.abs_diff_eq(*q, 0.1));
+        }
+        assert_eq!(rotating, 12);
+        pose.evaluate(
+            &rig,
+            Sample::once("Current", duration).into(),
+            Mat4::IDENTITY,
+        );
+        assert!(
+            initial
+                .iter()
+                .zip(pose.world)
+                .all(|(rest, end)| rest.abs_diff_eq(end, 0.001))
+        );
     }
     #[test]
     fn imported_fire_track_moves_muzzle_with_barrel() {

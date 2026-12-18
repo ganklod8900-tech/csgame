@@ -1,10 +1,10 @@
 [
   {
     "file": "maps/caldera.glb",
-    "checksum": "af6d04fdca71fe20",
-    "size": 6440416,
-    "triangles": 104361,
-    "vertices": 181041,
+    "checksum": "96874bd0bdd6e904",
+    "size": 11552664,
+    "triangles": 171915,
+    "vertices": 327660,
     "sphere": [
       0.0,
       -2.383812,
@@ -153,6 +153,28 @@
     ],
     "original_keys": 276,
     "baked_keys": 276,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/caldera_drive.glb",
+    "checksum": "bb883c97ef32e5fe",
+    "size": 244372,
+    "triangles": 3200,
+    "vertices": 5336,
+    "sphere": [
+      -1.0950012,
+      14.5327425,
+      1.665185,
+      108.13138
+    ],
+    "clips": [
+      [
+        "Current",
+        6.0
+      ]
+    ],
+    "original_keys": 2172,
+    "baked_keys": 2172,
     "skin_bindings": 0
   },
   {

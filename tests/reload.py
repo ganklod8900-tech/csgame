@@ -13,11 +13,13 @@ import time
 with tempfile.TemporaryDirectory() as tmp:
     copy=Path(tmp)/'assets'
     shutil.copytree('assets',copy)
+    shader=Path(tmp)/'shaders'
+    shutil.copytree('shaders',shader)
     logs=Path(tmp)/'reload.log'
     app=Path('target/release/breakwater'+('.exe' if os.name=='nt' else '')).resolve()
     with logs.open('w') as output:
         p=sp.Popen([str(app),'--range','--size','800x450','--preset','Competitive'],
-                   env={**os.environ,'BREAKWATER_ASSETS':str(copy),'RUST_LOG':'info'},
+                   env={**os.environ,'BREAKWATER_ASSETS':str(copy),'RUST_LOG':'info','TIDE_SHADER_DIR':str(shader)},
                    stdout=output,stderr=sp.STDOUT,cwd=tmp)
         def expect(key,count=1):
             end=time.monotonic()+75
@@ -47,6 +49,12 @@ with tempfile.TemporaryDirectory() as tmp:
             expect('updated texture pair id=3')
             shutil.copyfile('assets/textures/caldera_light.png',copy/'textures/caldera_light.png')
             expect('updated texture pair id=7')
+            expect("loaded development shaders")
+            wgsl=shader/'resolve.wgsl'
+            wgsl.write_text('this is not WGSL')
+            expect('shader update rejected')
+            shutil.copyfile('shaders/resolve.wgsl',wgsl)
+            expect('updated shading pipelines')
             # A material palette update invalidates every game mesh, more
             # than the decoder's in-flight limit. Ensure none are starved.
             count=1+len(list((copy/'models').rglob('*.glb')))
@@ -57,7 +65,7 @@ with tempfile.TemporaryDirectory() as tmp:
             ids=sorted(map(int,re.findall(r'updated mesh id=(\d+)',data)))
             assert ids==list(range(count)), (count,ids)
             assert p.poll() is None
-            print(f'PASS rejected invalid rules and texture, recovered, updated GLB, lightmap, material pair and {count} meshes')
+            print(f'PASS rejected invalid rules, texture and WGSL, recovered, updated GLB, lightmap, material pair and {count} meshes')
         finally:
             p.terminate()
             p.wait(timeout=10)

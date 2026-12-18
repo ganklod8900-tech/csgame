@@ -85,4 +85,6 @@ def bake():
         d=np.sqrt(dx*dx+dz*dz)
         occ+=np.arctan2(sy,d+.012)/pi*(.24*np.exp(-d/2.4)+.54*np.exp(-d/.35)+.51*np.exp(-d/.06))
     occlusion=np.clip(np.exp(-occ),.19,1.)
-    write('caldera_light',np.dstack([occlusion*.97,occlusion,occlusion**.8]))
+    from clouds import apron
+    # The RGB bake stays linear. Alpha stores lane wear in the same world UVs.
+    write('caldera_light',np.dstack([occlusion*.97,occlusion,occlusion**.8,apron(x,z,occ)]))

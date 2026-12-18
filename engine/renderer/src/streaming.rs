@@ -27,8 +27,8 @@ pub struct Residency {
 }
 
 pub struct Materials {
-    pub views: [TextureView; 3],
-    storage: [Texture; 3],
+    pub views: [TextureView; 4],
+    storage: [Texture; 4],
     pending: Stream<Prepared>,
     paths: Vec<(usize, Watch)>,
     root: PathBuf,
@@ -37,7 +37,7 @@ pub struct Materials {
     check: Instant,
     bytes: usize,
 }
-fn views(storage: &[Texture; 3], full: bool) -> [TextureView; 3] {
+fn views(storage: &[Texture; 4], full: bool) -> [TextureView; 4] {
     std::array::from_fn(|i| {
         let tex = &storage[i];
         let base_mip_level = if full {
@@ -48,7 +48,7 @@ fn views(storage: &[Texture; 3], full: bool) -> [TextureView; 3] {
         tex.create_view(&TextureViewDescriptor {
             base_mip_level,
             mip_level_count: Some(tex.mip_level_count() - base_mip_level),
-            dimension: Some(if i == 2 {
+            dimension: Some(if i >= 2 {
                 TextureViewDimension::D2
             } else {
                 TextureViewDimension::D2Array
@@ -71,6 +71,7 @@ impl Materials {
             ("Albedo", SIDE, LAYERS),
             ("Packed NM/R/M", SIDE, LAYERS),
             ("Baked sky visibility", LIGHT_SIDE, 1),
+            ("Cloud density and sunlight", SIDE, 1),
         ]
         .map(|(label, side, count)| {
             texture(
@@ -116,8 +117,8 @@ impl Materials {
     }
     fn publish(&mut self, q: &Queue, id: usize, prepared: Prepared) {
         for (index, pyramid) in prepared.levels().enumerate() {
-            let (texture, slice) = if id == LIGHT {
-                (&self.storage[2], 0)
+            let (texture, slice) = if id >= LIGHT {
+                (&self.storage[2 + id - LIGHT], 0)
             } else {
                 (&self.storage[index], id as u32)
             };

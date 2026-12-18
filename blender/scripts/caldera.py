@@ -1,5 +1,6 @@
 """Caldera 07 • seawater research station, western breakwater."""
 from kit import *
+import dockyard
 
 def colors():
     mat('chalk','dfd8c4',.85,0,1);mat('pearl','f2e9d1',.68,0,1)
@@ -22,6 +23,7 @@ def size(x,y,z):return [round(x,4),round(z,4),round(y,4)]
 
 def build(detailed):
     reset();colors()
+    if detailed:dockyard.palette_dock()
     world={'name':'Caldera 07','bounds':[30,33],'solids':[],'spawns':[],'sites':[],'targets':[],'lights':[],'ladders':[],'cover':[],'props':[]}
     mesh=Mesh('Caldera' if detailed else 'Blockout')
     box=mesh.box
@@ -87,6 +89,9 @@ def build(detailed):
     wall(-1.75,8,6.7,1.8,3.1,'oxide')
     wall(-4.8,-10,3.4,1.4,1.15,'concrete')
     wall(4.8,11.5,3.4,1.4,1.15,'concrete')
+    if detailed:
+        dockyard.barrier(mesh,-4.8,-10)
+        dockyard.barrier(mesh,4.8,11.5)
     # Raised observation link with crawl-free passage below.
     wall(0,17,13.05,4,2.7,'deep',4.0)
     lamp(0,17,3.7,6,[.62,.86,1.])
@@ -97,11 +102,12 @@ def build(detailed):
         solid((x,y,z+h/2),(w,d,h),m,'Wood' if m=='wood' else 'Metal',.055)
         for k in [-1,1]:
             world['cover'].append(point(x,y+k*(d*.5+.72),z))
-        if detailed:case(mesh,x,y,z,w,d,h,m)
+        if detailed:dockyard.case(mesh,x,y,z,w,d,h,m,i)
     for x,y in [(-6,-22.7),(6,-9),(6,22.7),(-6,8.7),(-23,-13.85),(23,-13.85)]:
         world['props'].append(point(x,y,0))
     # Visible naming and separate, non-rendering collision/semantic layers.
-    if detailed:decorate(mesh,world,lamp)
+    motors=[]
+    if detailed:decorate(mesh,world,lamp,motors)
     mesh.finish(uv=.32)
     scene=bpy.context.scene
     scene['tide_label']=world['name']
@@ -133,6 +139,8 @@ def build(detailed):
     export('maps/'+name)
     Path(output('assets/maps/'+name+'.json')).write_text(json.dumps(world,indent=1))
     print('solids',len(world['solids']),'triangles',sum(len(f)-2 for f in mesh.faces))
+    if detailed:
+        reset();colors();dockyard.palette_dock();dockyard.machinery(motors)
 
 def building(g,x,y,k,side,h,col,lamp):
     # Buildings face into mid. Local sign normals on X facades point toward -k.
@@ -188,9 +196,6 @@ def building(g,x,y,k,side,h,col,lamp):
     b((xf-k*.07,yy,2.07),(.15,3.58,3.5),col)
     t((xf-k*.13,yy,2.07),(xf-k*.25,yy,2.07),1.41,'vent',40)
     g.torus((xf-k*.28,yy,2.07),1.37,.086,'steel',(0,pi/2,0),48)
-    for i in range(11):
-        a=2*pi*i/11
-        b((xf-k*.29,yy+.79*cos(a),2.07+.79*sin(a)),(.05,1.03,.29),'steel',(a+.32,0,0),.024)
     t((xf-k*.29,yy,2.07),(xf-k*.39,yy,2.07),.37,'charcoal',20)
     for i in range(-6,7):
         b((xf-k*.4,yy,2.07+i*.213),(.036,2*math.sqrt(1.36**2-(i*.213)**2),.053),'charcoal')
@@ -211,53 +216,15 @@ def building(g,x,y,k,side,h,col,lamp):
     for z in [h+1.3,h+1.83]:t((xf,y-6.99,z),(xf,y+6.99,z),.052,'signal')
     for j in range(8):t((xf,y-7+j*2,h+.7),(xf,y-7+j*2,h+1.83),.044,'steel')
 
-def case(g,x,y,z,w,d,h,m):
-    b=g.box;frame='rust' if m=='wood' else 'charcoal'
-    for s in [-1,1]:
-        for i in [-1,1]:
-            b((x+s*(w/2-.08),y+i*(d/2-.08),z+h/2),(.21,.21,h+.02),frame,b=.034)
-        for e in [.083,h-.078]:
-            b((x,y+.5*d*s,z+e),(w,.092,.15),frame)
-            b((x+.5*w*s,y,z+e),(.092,d,.15),frame)
-        for j in range(1,8):
-            b((x,y+d*s*.5,z+.16+(h-.32)*j/8),(w-.21,.04,.027 if m=='wood' else .064),frame if m=='wood' else m)
-        b((x,y+d*.5*s,z+h*.63),(w*.38,.075,h*.23),'foam')
-        for i in [-1,1]:
-            b((x+w*.32*i,y+d*s*.5,z+h*.5),(.104,.104,h-.15),frame)
-        for i in range(5):
-            b((x+w*.5*s,y+(i-2)*d*.135,z+.5*h),(.06,.08,h-.27),m)
-        for i in range(6):b((x-w*.14+i*.042,y+(d*.5+.04)*s,z+.63*h),(.018,.01,h*.13),'charcoal')
-        b((x+w*.086,y+(d*.5+.04)*s,z+.63*h),(.13,.018,h*.133),'oxide')
-        b((x+w*.5*s,y,z+h*.67),(.074,d*.32,h*.14),'signal')
-        for i in range(3):b((x+(w*.5+.04)*s,y+(i-1)*.09,z+h*.67),(.02,.035,h*.117),'charcoal',(-.4,0,0))
-    for i in [-1,1]:b((x+i*w*.32,y,z+h),(.11,d,.036),frame)
+    dockyard.facade(g,x,y,k,side,h,col)
 
-def palm(g,x,y,z,h):
-    t=g.tube
-    def p(u):return (x+.09*h*u*u,y+.058*h*u,z+h*u)
-    for j in range(17):t(p(j/17),p((j+1.08)/17),h*(.032-j*.00068),'wood',9,h*(.029-j*.0007),smooth=False)
-    c=Vector(p(1))
-    for j in range(14):
-        a=j*2.4
-        d=Vector((cos(a),sin(a),0));u=Vector((-sin(a),cos(a),0));v=Vector((0,0,1))
-        ss=.28+j*.014
-        def mid(q): return c+h*(d*ss*q+v*(q*.36-(.23+j*.024)*q*q))
-        for k in range(6):
-            q=k/6;w=h*(.008+.068*sin(pi*(q+.12)))
-            P=mid(q);Q=mid(q+1/6)
-            for s in [-1,1]:
-                R=(s*u+d*.62-v*.56)*w
-                f= [tuple(P),tuple(Q),tuple(Q+R*.72),tuple(P+R)]
-                g.add(f,[(0,1,2,3)] if s>0 else [(3,2,1,0)],'leaf' if (j+k)%3 else 'green')
 def cable(g,a,b,sag):
     def pt(t):return Vector(a).lerp(Vector(b),t)-Vector((0,0,sag*4*t*(1-t)))
-    for i in range(16):g.tube(pt(i/16),pt((i+1)/16),.026,'vent',6)
-def decorate(g,world,lamp):
+    for i in range(16):g.tube(pt(i/16),pt((i+1)/16),.039,'vent',8)
+def decorate(g,world,lamp,motors):
     b,t=g.box,g.tube
-    # Expansion joints, utilities painted onto the apron and drainage.
-    for i in range(-14,15):
-        b((i*2.16,0,.001),(0.014,65.98,.002),'concrete')
-        b((0,i*2.34,.001),(59.88,.016,.002),'concrete')
+    # The paving shader draws filtered expansion joints. Keep utility
+    # markings, raised drains and physically modelled kerbs in the mesh.
     for side in [-1,1]:
         for x in [5.86,18.07,28.94]:
             b((side*x,0,.005),(.105,65.5,.008),'foam')
@@ -351,23 +318,24 @@ def decorate(g,world,lamp):
         for r,h in ((1.17,18.74),(2.,17.75)):
             t((x+r*cos(a),y+r*sin(a),16.75),(x+r*cos(a),y+r*sin(a),h),.036,'charcoal',6)
     g.torus((x,y,17.75),2,.04,'signal');g.torus((x,y,17.15),2,.03,'signal')
-    for y0 in [-20.32,-12.04,10.2,22]:
-        for k in range(3):cable(g,(-6.85,y0,8.34+.27*k),(6.85,y0+1.4,9.61-.14*k),1.9+.29*k)
+    for side in [-1,1]:
+        y0=11.56*side
+        for k in [-1,1]:dockyard.landing(g,k,y0+k*.5,side)
+        for j,height in enumerate([9.86,10.18,10.41]):
+            cable(g,(-6.22,y0-.5,height),(6.22,y0+.5,height),1.71+.14*j)
     for k in [-1,1]:
         for i in range(8):
             x=k*random.uniform(31.5,35.5); y=-30+8.5*i
-            palm(g,x,y,-1,random.uniform(7.6,11.8))
-        for i in range(5):palm(g,random.uniform(-28,28),k*34,-1,random.uniform(9,16))
+            dockyard.palm(g,x,y,-1,random.uniform(7.6,11.8))
+        for i in range(5):dockyard.palm(g,random.uniform(-28,28),k*34,-1,random.uniform(9,16))
         # Tall palms rooted on planted rooftop garden terraces.
         for y0 in [-19,-10,11]:
-            palm(g,k*8.72,y0,7.4,random.uniform(4.3,6.5))
+            dockyard.palm(g,k*8.72,y0,7.4,random.uniform(4.3,6.5))
         for i in range(4):
             x=k*(49+i*18);y=19-i*14
             z=random.uniform(13.,23.)
             t((x,y,-2),(x,y,z),.84,'pearl',18,.37)
-            for j in range(3):
-                a=i+j*2*pi/3
-                g.prism([(-.29,0),(.29,0),(.48,3),(.12,8.2),(-.1,8.6),(-.36,3)],.24,'foam',(x-1,y,z),(a,0,0))
+            motors.append((x-1.,y,z))
             t((x-1.5,y,z),(x+1.1,y,z),.62,'chalk',12)
     b((0,0,-2.5),(390,390,.1),'water')
     for i in range(39):

@@ -25,7 +25,12 @@ if 'rifle-preview' in args:
 if wants('textures'):
     import surfaces
     surfaces.build()
+if wants('textures') or 'lightmap' in args:
+    import surfaces
     surfaces.bake()
+if wants('textures') or 'sky' in args:
+    import clouds
+    clouds.build()
 if wants('props'):
     import props
     props.build()

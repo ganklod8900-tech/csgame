@@ -24,7 +24,7 @@ for i,offset in enumerate([None,54,217,436,628,810,1022,1164,1320]):
                     stderr=sp.STDOUT,stdout=out,check=True,timeout=60)
         meta=json.loads(bench.read_text())
         assert meta['size']==list(map(int,size.split('x')))
-        assert meta['textures']==[8,8] and meta['texture_errors']==0,meta
+        assert meta['textures']==[9,9] and meta['texture_errors']==0,meta
         cells=meta['cells']
         if mode=='gpu-cull' and sum(cells)==0:
             raise RuntimeError("GPU multi-draw is not active on this adapter")

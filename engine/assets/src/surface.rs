@@ -8,17 +8,20 @@ use tide_animation::fingerprint;
 
 pub const LAYERS: usize = 7;
 pub const LIGHT: usize = LAYERS;
-pub const COUNT: usize = LAYERS + 1;
+pub const SKY: usize = LAYERS + 1;
+pub const COUNT: usize = LAYERS + 2;
 pub const SIDE: u32 = 512;
 pub const LIGHT_SIDE: u32 = 1024;
 pub const BASE: u32 = 64;
 pub const CACHE: &str = "textures/resident.tbm";
-const HEADER: &[u8; 8] = b"TIDEMIP1";
+const HEADER: &[u8; 8] = b"TIDEMIP2";
 const BYTES: usize = (BASE * BASE * 4) as usize;
 
 pub fn paths(root: &Path, id: usize) -> Vec<PathBuf> {
     if id == LIGHT {
         vec![root.join("textures/caldera_light.png")]
+    } else if id == SKY {
+        vec![root.join("textures/atmosphere.png")]
     } else {
         ["albedo", "detail"]
             .map(|part| root.join(format!("textures/{part}_{id}.png")))
@@ -98,7 +101,7 @@ pub fn compile(root: &Path) -> Result<Vec<u8>> {
     let layers = tide_core::jobs::batch(&(0..COUNT).collect::<Vec<_>>(), |&id| {
         Prepared::load(root, id)
     })?;
-    let mut result = Vec::with_capacity(16 + (2 * LAYERS + 1) * BYTES);
+    let mut result = Vec::with_capacity(16 + (COUNT + LAYERS) * BYTES);
     result.extend_from_slice(HEADER);
     for layer in layers {
         for p in layer.levels() {
@@ -111,7 +114,7 @@ pub fn compile(root: &Path) -> Result<Vec<u8>> {
 
 pub fn decode(bytes: &[u8]) -> Result<Vec<Prepared>> {
     ensure!(
-        bytes.len() == 16 + (2 * LAYERS + 1) * BYTES && bytes.starts_with(HEADER),
+        bytes.len() == 16 + (COUNT + LAYERS) * BYTES && bytes.starts_with(HEADER),
         "Invalid texture bundle"
     );
     let (data, sum) = bytes.split_at(bytes.len() - 8);
@@ -125,7 +128,7 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Prepared>> {
     Ok((0..COUNT)
         .map(|id| Prepared {
             color: next(),
-            detail: (id != LIGHT).then(&mut next),
+            detail: (id < LAYERS).then(&mut next),
         })
         .collect())
 }
@@ -148,7 +151,7 @@ mod tests {
         let root = Path::new("../../assets");
         let mut bytes = compile(root)?;
         let values = decode(&bytes)?;
-        for id in [1, 5, LIGHT] {
+        for id in [1, 5, LIGHT, SKY] {
             let high = Prepared::load(root, id)?;
             for (p, coarse) in high.levels().zip(values[id].levels()) {
                 assert_eq!(p.base(), &coarse.0[0]);

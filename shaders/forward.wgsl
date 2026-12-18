@@ -27,6 +27,7 @@ struct Clusters { lights: array<Light,32>, masks: array<u32,1024> };
 @group(1) @binding(4) var sun_z: texture_depth_2d_array;
 @group(1) @binding(5) var tri: sampler;
 @group(1) @binding(6) var pcf: sampler_comparison;
+@group(1) @binding(7) var weather: texture_2d<f32>;
 struct Input {
     @location(0) p: vec3<f32>,
     @location(1) n: vec3<f32>,
@@ -127,8 +128,8 @@ fn brdf(base:vec3<f32>, n:vec3<f32>, v:vec3<f32>, l:vec3<f32>, metal:f32, rough:
     if layer==6 {uv=uv*0.24+frame.eye_time.w*vec2(.017,.005);}
     let diff=textureSample(albedo,tri,uv,layer).rgb;
     let bump=textureSample(detail,tri,uv,layer);
-    let base=i.base.rgb*diff*1.333333;
-    let rough=clamp(i.pbr.x*bump.b*1.54,0.13,1.0);
+    var base=i.base.rgb*diff*1.333333;
+    var rough=clamp(i.pbr.x*bump.b*1.54,0.13,1.0);
     let metal=i.pbr.y*bump.a;
     let px=dpdx(i.w);
     let py=dpdy(i.w);
@@ -141,20 +142,43 @@ fn brdf(base:vec3<f32>, n:vec3<f32>, v:vec3<f32>, l:vec3<f32>, metal:f32, rough:
     n=normalize(n+(T*xy.x+B*xy.y)*inv);
     // A clamped border has zero derivatives. Avoid singular anisotropic footprints
     // across the distant backdrop and sample the bake only on the playable apron.
-    var baked=vec3(1.);
-    if max(abs(i.w.x),abs(i.w.z))<35.9 {
-        baked=textureSampleLevel(lightmap,tri,i.w.xz*vec2(1.,-1.)/72.+vec2(.5),0.).rgb;
-    }
     let first=i.flags.x==1u;
+    var baked=vec3(1.);
+    if !first&&max(abs(i.w.x),abs(i.w.z))<35.9 {
+        let lm=textureSampleLevel(lightmap,tri,i.w.xz*vec2(1.,-1.)/72.+vec2(.5),0.);
+        baked=lm.rgb;
+        // Derivative-filtered expansion joints, in metres. No coincident
+        // geometry at grazing angles. Coverage decays below a pixel.
+        if layer==3 && abs(i.w.y)<.004 && n.y>.65 {
+            let size=vec2(2.16,2.34);
+            let dist=abs(fract(i.w.xz/size+.5)-.5)*size;
+            let footprint=clamp(.5*(abs(px.xz)+abs(py.xz)),vec2(.001),vec2(1.));
+            let width=.009;
+            let lines=(min(dist+footprint,vec2(width))-max(dist-footprint,vec2(-width)))/(footprint*2.);
+            let joint=saturate(max(lines.x,lines.y));
+            let tile=floor(i.w.xz/size);
+            let tone=fract(52.982*fract(dot(tile,vec2(.06711,.00583))));
+            let wear=.67+.40*lm.a;
+            base*=mix(vec3(.75,.70,.61),vec3(1.),smoothstep(.19,.65,lm.a));
+            base*=(.94+tone*.085)*wear*(1.-.54*joint);
+            rough=clamp(rough-.24*(.67-lm.a)+.15*joint,.26,1.);
+        }
+        if layer==1 || layer==2 {
+            let coarse=textureSampleLevel(weather,tri,vec2(i.w.x+i.w.z,i.w.y)*vec2(.053,.042),1.).a;
+            let grime=(1.-smoothstep(0.,.95,i.w.y))*(1.-coarse)*.48;
+            base*=1.-grime+.19*(coarse-.52);
+        }
+    }
     let ndv=max(dot(v,n),0.0);
     let sky=textureSampleLevel(probe,tri,n,5.0).rgb;
     let R=reflect(-v,n);
     let env=textureSampleLevel(probe,tri,R,rough*6.0).rgb;
     let f0=mix(vec3(.04),base,metal);
     let reflectivity=fresnel(f0,ndv)*(1.0-0.52*rough);
-    let ao=mix(baked,vec3(1.0),smoothstep(0.07,2.8,i.w.y));
+    let ao=mix(baked,vec3(1.0),smoothstep(0.07,2.34,i.w.y));
     let bounce=vec3(.165,.15,.134)*max(-n.y+.26,0.0);
-    var color=(sky*1.19+bounce)*base*(1.0-metal)+env*reflectivity*1.13;
+    let skylight=mix(vec3(.56,.57,.54),vec3(1.17,1.21,1.28),saturate(.63+.55*n.y));
+    var color=(sky*skylight+bounce)*base*(1.0-metal)+env*reflectivity*1.13;
     color*=ao;
     let sun=frame.sun.xyz;
     var visibility=shadow(i.w,n);
@@ -175,8 +199,44 @@ fn brdf(base:vec3<f32>, n:vec3<f32>, v:vec3<f32>, l:vec3<f32>, metal:f32, rough:
     color+=i.pbr.w*base*4.0;
     if first {color+=base*0.13+vec3(0.03,0.046,0.058)*pow(1.0-ndv,3.0);}
     let distance=length(frame.eye_time.xyz-i.w);
-    let haze=1.0-exp(-max(distance-10.0,0.0)*0.005);
+    let haze=1.-exp(-max(distance-11.,0.)*mix(.0032,.0077,smoothstep(38.,113.,distance)));
     color=mix(color,vec3(.75,.86,1.04),haze);
     if i.flags.y==1u{color=base;}
     return Targets(vec4(color,i.base.a),vec4(n*.5+vec3(.5),rough));
+}
+
+// Full-screen far triangle. Depth equality limits the fill rate to open sky.
+// Sample before antialiasing so fine railings and foliage are filtered with it.
+@vertex fn horizon(@builtin(vertex_index) id:u32)->@invariant @builtin(position) vec4<f32>{
+    let p=vec2<f32>(f32((id<<1u)&2u),f32(id&2u));
+    return vec4<f32>(p*2.-1.,1.,1.);
+}
+@fragment fn atmosphere(@builtin(position) p:vec4<f32>)->Targets{
+    let ndc=p.xy/frame.params.xy*vec2(2.,-2.)+vec2(-1.,1.);
+    let w=frame.inv*vec4(ndc,.85,1.);
+    let d=normalize(w.xyz-frame.eye_time.xyz*w.w);
+    let mu=saturate(dot(d,frame.sun.xyz));
+    let height=max(d.y,0.);
+    let dome=pow(saturate(height*1.16),.51);
+    let horizonColor=vec3(.99,1.24,1.53);
+    let zenith=vec3(.028,.165,.45);
+    var color=mix(horizonColor,zenith,dome);
+    let flow=vec2(-.00094,.00032)*frame.eye_time.w;
+    // Project two moving strata at different effective altitudes.
+    let uv=d.xz*.149/(height+.146)+vec2(.53,.44);
+    let lower=textureSample(weather,tri,uv+flow);
+    let upper=textureSample(weather,tri,vec2(.32,.6)+uv*.69-flow*.58);
+    let haze=smoothstep(.014,.17,height);
+    let wisps=smoothstep(.48,.88,upper.b)*.32*haze;
+    let coverage=smoothstep(.475,.667,lower.r+upper.a*.062)*haze;
+    let light=smoothstep(.12,.82,lower.g);
+    let lining=(1.-coverage)*pow(mu,6.);
+    let through=pow(mu,48.);
+    let cloud=mix(vec3(.48,.633,.825),vec3(1.64,1.73,1.79),light);
+    let silver=vec3(1.,.84,.67)*(.43*lining+.64*through);
+    color=mix(color,vec3(1.25,1.39,1.62),wisps);
+    color=mix(color,cloud+silver,coverage);
+    let glow=.25*pow(mu,9.)+.7*pow(mu,245.)+8.*pow(mu,4100.);
+    color+=vec3(1.,.825,.622)*glow*(1.-.84*coverage);
+    return Targets(vec4(color,1.),vec4(.5,1.,.5,1.));
 }

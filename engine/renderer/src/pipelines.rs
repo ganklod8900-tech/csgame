@@ -10,6 +10,7 @@ pub struct Pipelines {
     pub post: BindGroupLayout,
     pub solid: RenderPipeline,
     pub prepass: RenderPipeline,
+    pub sky: RenderPipeline,
     pub alpha: RenderPipeline,
     pub shadows: [RenderPipeline; 2],
     pub resolve: RenderPipeline,
@@ -22,7 +23,7 @@ fn pipeline_layout(device: &Device, layouts: &[&BindGroupLayout]) -> PipelineLay
     })
 }
 impl Pipelines {
-    pub fn new(d: &Device, output: TextureFormat) -> Self {
+    pub fn new(d: &Device, output: TextureFormat, src: &crate::shader::Source) -> Self {
         use ShaderStages as St;
         use TextureViewDimension::*;
         let f = St::FRAGMENT;
@@ -48,6 +49,7 @@ impl Pipelines {
                 (f, tex(D2Array, true)),
                 (f, sampler),
                 (f, BindingType::Sampler(SamplerBindingType::Comparison)),
+                (f, tex(D2, false)),
             ],
         );
         let post = layout(
@@ -61,8 +63,7 @@ impl Pipelines {
                 (f, sampler),
             ],
         );
-        let forward = d.create_shader_module(include_wgsl!("../../../shaders/forward.wgsl"));
-        let resolve_shader = d.create_shader_module(include_wgsl!("../../../shaders/resolve.wgsl"));
+        let [forward, resolve_shader] = src.modules(d);
         let shadow_layout = pipeline_layout(d, &[&global]);
         let draw_layout = pipeline_layout(d, &[&global, &maps]);
         let post_layout = pipeline_layout(d, &[&post]);
@@ -96,6 +97,35 @@ impl Pipelines {
         let solid = create("vertex", false);
         let alpha = create("vertex", true);
         let shadows = [create("shadow_near", false), create("shadow_far", false)];
+        // Far-depth triangle shades uncovered pixels only, before blending
+        // glass, smoke and the full-frame AA resolve.
+        let sky = d.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("Coastal atmosphere"),
+            layout: Some(&draw_layout),
+            vertex: VertexState {
+                module: &forward,
+                entry_point: Some("horizon"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(FragmentState {
+                module: &forward,
+                entry_point: Some("atmosphere"),
+                compilation_options: Default::default(),
+                targets: &[Some(HDR.into()), Some(AUX.into())],
+            }),
+            primitive: PrimitiveState::default(),
+            depth_stencil: Some(DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: false,
+                depth_compare: CompareFunction::Equal,
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
         let resolve = d.create_render_pipeline(&RenderPipelineDescriptor {
             label: Some("Tone mapping"),
             layout: Some(&post_layout),
@@ -123,6 +153,7 @@ impl Pipelines {
             post,
             solid,
             prepass: create("prepass", false),
+            sky,
             alpha,
             shadows,
             resolve,
@@ -183,6 +214,7 @@ pub fn materials(
             R::TextureView(&shadow.view),
             R::Sampler(&textures.sampler),
             R::Sampler(&textures.pcf),
+            R::TextureView(&textures.surfaces.views[3]),
         ],
     )
 }
