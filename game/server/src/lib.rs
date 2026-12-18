@@ -12,6 +12,7 @@ use bw_shared::{
 };
 use handshake::{Budget, Gate};
 use serde::{Deserialize, Serialize};
+use std::net::UdpSocket;
 use std::{
     collections::{HashMap, VecDeque},
     fs::OpenOptions,
@@ -22,7 +23,6 @@ use std::{
 };
 use tide_nav::NavMesh;
 use tide_net::{Assembler, Bucket, Channel, Commands, Delta, History, MTU, fragment, pack, unpack};
-use tokio::net::UdpSocket;
 use tracing::{info, warn};
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(default)]
@@ -167,6 +167,12 @@ impl Peer {
 pub struct Metrics {
     pub ticks: u32,
     pub rejected: u64,
+    pub received: u64,
+    pub receive_yields: u32,
+    pub send_errors: u64,
+    pub receive_us: u64,
+    pub simulation_us: u64,
+    pub replication_us: u64,
     pub sent: u64,
     pub bytes: u64,
     pub full_bytes: u64,
@@ -178,7 +184,18 @@ pub struct Metrics {
     pub p95_us: u32,
     pub p99_us: u32,
     pub over_budget: u32,
+    /// Timer dispatch lag is separate from the cost of simulating the tick.
+    pub late_starts: u32,
+    pub discarded_ticks: u64,
+    pub peak_lag_us: u64,
     pub actual_hz: f64,
+}
+/// Keep the scheduled time grid through short OS stalls. Only two missed
+/// steps can follow the current tick, even after suspend/resume. Discarded
+/// wall time never turns into an oversized movement, shot or physics step.
+fn skipped_slots(period: Duration, delay: Duration) -> u32 {
+    let missed = delay.as_nanos() / period.as_nanos();
+    missed.saturating_sub(2).min((u32::MAX - 1) as u128) as u32
 }
 pub struct Host {
     pub config: Config,
@@ -280,19 +297,47 @@ impl Host {
         let data = pack(msg)?;
         self.packet = self.packet.wrapping_add(1);
         fragment(&data, self.packet, |d| {
-            if let Ok(n) = socket.try_send_to(d, addr) {
+            if let Ok(n) = socket.send_to(d, addr) {
                 self.metrics.sent += 1;
                 self.metrics.bytes += n as u64;
+            } else {
+                self.metrics.send_errors += 1;
             }
         })?;
         Ok(())
     }
+    fn active_squads(&self) -> [u8; 2] {
+        let now = Instant::now();
+        let mut squads = [0; 2];
+        for (id, slot) in self.peers.iter().enumerate() {
+            if slot.as_ref().is_some_and(|p| {
+                p.confirmed && now.saturating_duration_since(p.seen) < Duration::from_secs(4)
+            }) {
+                squads[id / 5] += 1;
+            }
+        }
+        squads
+    }
     pub fn humans(&self) -> u8 {
-        self.peers
-            .iter()
-            .flatten()
-            .filter(|p| p.confirmed && p.seen.elapsed().as_secs_f32() < 4.)
-            .count() as u8
+        self.active_squads().iter().sum()
+    }
+    fn waiting_for(&self) -> u8 {
+        let squads = self.active_squads();
+        let total = self
+            .config
+            .wait_for_players
+            .saturating_sub(squads.iter().sum());
+        // Do not start a team round against an empty side. During combat,
+        // let the round conclude normally when an opponent explicitly quits.
+        if !self.config.bots
+            && self.config.wait_for_players != 0
+            && self.arena.frame.status.phase == Phase::Buy
+            && matches!(self.config.rules.mode, Mode::Relay | Mode::TeamDeathmatch)
+        {
+            total.max(squads.iter().filter(|&&n| n == 0).count() as u8)
+        } else {
+            total
+        }
     }
     fn slot(&self, addr: SocketAddr, token: u128) -> Option<usize> {
         self.peers.iter().position(|p| {
@@ -619,7 +664,7 @@ impl Host {
         self.record_ready = true;
     }
     fn apply(&mut self) {
-        let waiting = self.humans() < self.config.wait_for_players;
+        let waiting = self.waiting_for() > 0;
         for i in 0..10 {
             let Some(p) = &self.peers[i] else { continue };
             let elapsed = p.seen.elapsed().as_secs_f32();
@@ -702,7 +747,7 @@ impl Host {
         }
     }
     fn snapshot(&mut self, socket: &UdpSocket, i: usize) -> Result<()> {
-        let waiting_for = self.config.wait_for_players.saturating_sub(self.humans());
+        let waiting_for = self.waiting_for();
         let Some(p) = &mut self.peers[i] else {
             return Ok(());
         };
@@ -740,19 +785,41 @@ impl Host {
     pub fn tick(&mut self, socket: &UdpSocket) -> Result<()> {
         let start = Instant::now();
         let mut packet = [0u8; MTU + 1];
-        for _ in 0..512 {
-            match socket.try_recv_from(&mut packet) {
+        // Leave time for gameplay and replication on every tick. Ingress
+        // rates have a separate per-address and per-session token budget.
+        let allowance = Duration::from_micros(400_000 / u64::from(self.config.rules.hz));
+        for attempt in 0..128 {
+            if attempt > 0 && start.elapsed() >= allowance {
+                self.metrics.receive_yields += 1;
+                break;
+            }
+            match socket.recv_from(&mut packet) {
                 Ok((n, addr)) => {
+                    self.metrics.received += 1;
                     if let Err(e) = self.handle(socket, addr, &packet[..n]) {
                         self.reject(addr, &e.to_string())
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
-                Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => continue,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionRefused
+                    ) =>
+                {
+                    continue;
+                }
+                // Winsock discards oversized datagrams and returns WSAEMSGSIZE.
+                #[cfg(windows)]
+                Err(e) if e.raw_os_error() == Some(10040) => self.metrics.rejected += 1,
                 Err(e) => return Err(e.into()),
             }
         }
+        let received = Instant::now();
+        self.metrics.receive_us += received.duration_since(start).as_micros() as u64;
         self.apply();
+        let simulated = Instant::now();
+        self.metrics.simulation_us += simulated.duration_since(received).as_micros() as u64;
         let n = self.arena.frame.tick;
         if n.is_multiple_of(self.config.rules.hz as u32 / 32) {
             for i in 0..10 {
@@ -762,6 +829,7 @@ impl Host {
         if n.is_multiple_of(4096) {
             self.rates.clear()
         }
+        self.metrics.replication_us += simulated.elapsed().as_micros() as u64;
         self.tick_us = start.elapsed().as_micros() as u32;
         self.metrics.ticks += 1;
         if self.samples.len() < 16384 {
@@ -779,15 +847,25 @@ impl Host {
     pub async fn serve(mut self, socket: UdpSocket) -> Result<Metrics> {
         let hz = self.config.rules.hz;
         info!(listen=%socket.local_addr()?,hz,mode=?self.config.rules.mode,content=self.content,"Breakwater server ready");
-        // Register both interests once before the first nonblocking send.
-        socket.writable().await?;
+        // Tick-driven reads need no readiness notifications. In particular
+        // we avoid rearming a socket poll after every burst on Windows.
+        socket.set_nonblocking(true)?;
         let origin = Instant::now();
-        let mut clock = tokio::time::interval(Duration::from_secs_f64(1. / hz as f64));
-        clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let period = Duration::from_secs_f64(1. / hz as f64);
+        let mut clock = tokio::time::interval(period);
+        clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Burst);
         let stop = tokio::signal::ctrl_c();
         tokio::pin!(stop);
         loop {
-            tokio::select! {_=&mut stop=>break,_=clock.tick()=>{}}
+            let scheduled = tokio::select! {_=&mut stop=>break,deadline=clock.tick()=>deadline};
+            let lag = scheduled.elapsed();
+            self.metrics.peak_lag_us = self.metrics.peak_lag_us.max(lag.as_micros() as u64);
+            self.metrics.late_starts += u32::from(lag >= period);
+            let dropped = skipped_slots(period, lag);
+            if dropped > 0 {
+                self.metrics.discarded_ticks += u64::from(dropped);
+                clock.reset_at(scheduled + period * (dropped + 1));
+            }
             self.tick(&socket)?;
             if self
                 .config
@@ -817,6 +895,59 @@ impl Host {
 mod tests {
     use super::*;
     #[test]
+    fn scheduler_keeps_short_stalls_and_limits_long_ones() {
+        for hz in [64, 128] {
+            let dt = Duration::from_secs_f64(1. / hz as f64);
+            for missed in [0, 1, 2, 3, 8, 1400, 60 * 128] {
+                let late = dt * missed + dt / 2;
+                let dropped = skipped_slots(dt, late);
+                assert_eq!(missed - dropped, missed.min(2));
+                let next = dt * (dropped + 1);
+                assert!(next + dt * 2 > late);
+            }
+        }
+    }
+    #[test]
+    fn team_round_waits_for_both_sides_and_confirmed_sessions() -> Result<()> {
+        let mut host = Host::new(
+            Config {
+                bots: false,
+                ..Default::default()
+            },
+            Path::new("../../assets"),
+        )?;
+        let peer = || Peer::new("127.0.0.1:4000".parse().unwrap(), 1, Default::default(), 64);
+        assert_eq!(host.waiting_for(), 2);
+        host.peers[0] = Some(peer());
+        host.peers[1] = Some(peer());
+        host.peers[5] = Some(peer());
+        for id in [0, 1] {
+            host.peers[id].as_mut().unwrap().confirmed = true;
+        }
+        assert_eq!(host.waiting_for(), 1);
+        let time = host.arena.frame.status.remaining;
+        host.apply();
+        assert_eq!(host.arena.frame.status.remaining, time);
+        host.peers[5].as_mut().unwrap().confirmed = true;
+        assert_eq!(host.waiting_for(), 0);
+        host.peers[5].as_mut().unwrap().seen -= Duration::from_secs(5);
+        assert_eq!(host.waiting_for(), 1);
+        host.config.wait_for_players = 6;
+        assert_eq!(host.waiting_for(), 4);
+        host.config.wait_for_players = 1;
+        host.config.rules.mode = Mode::TeamDeathmatch;
+        assert_eq!(host.waiting_for(), 1);
+        host.config.rules.mode = Mode::Deathmatch;
+        assert_eq!(host.waiting_for(), 0);
+        host.config.rules.mode = Mode::Relay;
+        host.config.bots = true;
+        assert_eq!(host.waiting_for(), 0);
+        host.config.bots = false;
+        host.arena.frame.status.phase = Phase::Live;
+        assert_eq!(host.waiting_for(), 0);
+        Ok(())
+    }
+    #[test]
     fn delayed_burst_is_bounded_to_one_step() {
         let mut peer = Peer::new(
             "127.0.0.1:42712".parse().unwrap(),
@@ -840,8 +971,8 @@ mod tests {
         assert_eq!(peer.commands.consumed, 36);
         assert!(!peer.command().trigger.reload);
     }
-    #[tokio::test(flavor = "current_thread")]
-    async fn slot_requires_challenge_and_survives_team_switch() -> Result<()> {
+    #[test]
+    fn slot_requires_challenge_and_survives_team_switch() -> Result<()> {
         let mut host = Host::new(
             Config {
                 bots: false,
@@ -849,9 +980,9 @@ mod tests {
             },
             Path::new("../../assets"),
         )?;
-        let socket = UdpSocket::bind("127.0.0.1:0").await?;
-        socket.writable().await?;
-        let client = UdpSocket::bind("127.0.0.1:0").await?;
+        let socket = UdpSocket::bind("127.0.0.1:0")?;
+        socket.set_nonblocking(true)?;
+        let client = UdpSocket::bind("127.0.0.1:0")?;
         let addr = client.local_addr()?;
         let content = host.content;
         let join = |host: &mut Host, proof| -> Result<()> {

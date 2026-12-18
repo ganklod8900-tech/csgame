@@ -1,0 +1,896 @@
+[
+  {
+    "hz": 64,
+    "players": 2,
+    "started_ns": 1797597536390913853,
+    "server": {
+      "ticks": 409,
+      "rejected": 0,
+      "received": 627,
+      "receive_yields": 0,
+      "send_errors": 0,
+      "receive_us": 36352,
+      "simulation_us": 55129,
+      "replication_us": 81442,
+      "sent": 319,
+      "bytes": 33101,
+      "full_bytes": 117982,
+      "delta_bytes": 13765,
+      "joins": 3,
+      "max_tick_us": 23759,
+      "mean_tick_us": 424.4743276283623,
+      "p50_us": 100,
+      "p95_us": 1442,
+      "p99_us": 4030,
+      "over_budget": 2,
+      "late_starts": 0,
+      "discarded_ticks": 0,
+      "peak_lag_us": 15156,
+      "actual_hz": 63.962172590530884
+    },
+    "clients": [
+      {
+        "bytes": 14383,
+        "client": 0,
+        "corrections": 4,
+        "feet": [
+          0.0,
+          0.0,
+          13.34253215789795
+        ],
+        "jitter_ms": 1.7592756748199463,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 15.641460418701172,
+        "received": 159,
+        "reconnects": 0,
+        "slot": 0,
+        "snapshots": 159,
+        "tick": 338
+      },
+      {
+        "bytes": 9944,
+        "client": 1,
+        "corrections": 4,
+        "feet": [
+          3.651794031611644e-05,
+          0.0,
+          -13.595466613769531
+        ],
+        "jitter_ms": 2.583599090576172,
+        "loss": 0.09832295775413513,
+        "missing": 11,
+        "ping_ms": 78.47923278808594,
+        "received": 65,
+        "reconnects": 1,
+        "slot": 5,
+        "snapshots": 125,
+        "tick": 334
+      }
+    ],
+    "server_build": "Linux",
+    "client_build": "Linux",
+    "trial": 1
+  },
+  {
+    "hz": 128,
+    "players": 10,
+    "started_ns": 1797597542980211541,
+    "server": {
+      "ticks": 819,
+      "rejected": 0,
+      "received": 6378,
+      "receive_yields": 10,
+      "send_errors": 0,
+      "receive_us": 187942,
+      "simulation_us": 121014,
+      "replication_us": 265381,
+      "sent": 1587,
+      "bytes": 208676,
+      "full_bytes": 594111,
+      "delta_bytes": 73736,
+      "joins": 11,
+      "max_tick_us": 18977,
+      "mean_tick_us": 702.0317460317467,
+      "p50_us": 62,
+      "p95_us": 3364,
+      "p99_us": 10597,
+      "over_budget": 15,
+      "late_starts": 45,
+      "discarded_ticks": 11,
+      "peak_lag_us": 63892,
+      "actual_hz": 126.2627238846262
+    },
+    "clients": [
+      {
+        "bytes": 21313,
+        "client": 0,
+        "corrections": 6,
+        "feet": [
+          0.0,
+          0.0,
+          12.479453086853027
+        ],
+        "jitter_ms": 1.7803361415863037,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 8.10909652709961,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 0,
+        "snapshots": 157,
+        "tick": 660
+      },
+      {
+        "bytes": 13217,
+        "client": 1,
+        "corrections": 2,
+        "feet": [
+          4.0,
+          0.0,
+          -24.215999603271484
+        ],
+        "jitter_ms": 5.336236476898193,
+        "loss": 0.06808919459581375,
+        "missing": 10,
+        "ping_ms": 70.01325225830078,
+        "received": 65,
+        "reconnects": 1,
+        "slot": 9,
+        "snapshots": 126,
+        "tick": 652
+      },
+      {
+        "bytes": 21857,
+        "client": 2,
+        "corrections": 7,
+        "feet": [
+          3.937899600714445e-05,
+          0.0,
+          -12.467144966125488
+        ],
+        "jitter_ms": 2.233768939971924,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 8.833239555358887,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 5,
+        "snapshots": 157,
+        "tick": 660
+      },
+      {
+        "bytes": 19107,
+        "client": 3,
+        "corrections": 1,
+        "feet": [
+          -2.0,
+          0.0,
+          24.166000366210938
+        ],
+        "jitter_ms": 2.1592929363250732,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 8.647040367126465,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 1,
+        "snapshots": 157,
+        "tick": 660
+      },
+      {
+        "bytes": 21118,
+        "client": 4,
+        "corrections": 6,
+        "feet": [
+          -1.9999629259109497,
+          0.0,
+          -15.315999984741211
+        ],
+        "jitter_ms": 2.106265068054199,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 8.748082160949707,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 6,
+        "snapshots": 157,
+        "tick": 660
+      },
+      {
+        "bytes": 21091,
+        "client": 5,
+        "corrections": 8,
+        "feet": [
+          2.0,
+          0.0,
+          13.507168769836426
+        ],
+        "jitter_ms": 2.407716751098633,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 9.038250923156738,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 2,
+        "snapshots": 157,
+        "tick": 660
+      },
+      {
+        "bytes": 19619,
+        "client": 6,
+        "corrections": 3,
+        "feet": [
+          2.0,
+          0.0,
+          -24.215999603271484
+        ],
+        "jitter_ms": 2.9530751705169678,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 9.516581535339355,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 7,
+        "snapshots": 157,
+        "tick": 660
+      },
+      {
+        "bytes": 19001,
+        "client": 7,
+        "corrections": 2,
+        "feet": [
+          -4.0,
+          0.0,
+          24.166000366210938
+        ],
+        "jitter_ms": 3.3388187885284424,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 9.784104347229004,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 3,
+        "snapshots": 157,
+        "tick": 660
+      },
+      {
+        "bytes": 20966,
+        "client": 8,
+        "corrections": 7,
+        "feet": [
+          -4.0,
+          0.0,
+          -14.54719066619873
+        ],
+        "jitter_ms": 4.194852352142334,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 10.38936710357666,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 8,
+        "snapshots": 157,
+        "tick": 660
+      },
+      {
+        "bytes": 20435,
+        "client": 9,
+        "corrections": 5,
+        "feet": [
+          4.0,
+          0.0,
+          19.115999221801758
+        ],
+        "jitter_ms": 4.211712837219238,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 10.418960571289062,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 4,
+        "snapshots": 157,
+        "tick": 660
+      }
+    ],
+    "server_build": "Linux",
+    "client_build": "Linux",
+    "trial": 1
+  },
+  {
+    "hz": 64,
+    "players": 2,
+    "started_ns": 1797597494754774050,
+    "server": {
+      "ticks": 544,
+      "rejected": 0,
+      "received": 627,
+      "receive_yields": 1,
+      "send_errors": 0,
+      "receive_us": 37788,
+      "simulation_us": 17329,
+      "replication_us": 39289,
+      "sent": 318,
+      "bytes": 32694,
+      "full_bytes": 117602,
+      "delta_bytes": 13428,
+      "joins": 3,
+      "max_tick_us": 7812,
+      "mean_tick_us": 174.36397058823516,
+      "p50_us": 34,
+      "p95_us": 597,
+      "p99_us": 2315,
+      "over_budget": 0,
+      "late_starts": 1,
+      "discarded_ticks": 0,
+      "peak_lag_us": 25167,
+      "actual_hz": 63.9753777466473
+    },
+    "clients": [
+      {
+        "bytes": 14357,
+        "client": 0,
+        "corrections": 6,
+        "feet": [
+          0.0,
+          0.0,
+          13.34253215789795
+        ],
+        "jitter_ms": 5.438853740692139,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 18.406105041503906,
+        "received": 159,
+        "reconnects": 0,
+        "slot": 0,
+        "snapshots": 159,
+        "tick": 340
+      },
+      {
+        "bytes": 9971,
+        "client": 1,
+        "corrections": 6,
+        "feet": [
+          3.6164499761071056e-05,
+          0.0,
+          -13.734884262084961
+        ],
+        "jitter_ms": 8.283792495727539,
+        "loss": 0.06808919459581375,
+        "missing": 10,
+        "ping_ms": 81.00283813476562,
+        "received": 65,
+        "reconnects": 1,
+        "slot": 5,
+        "snapshots": 124,
+        "tick": 334
+      }
+    ],
+    "server_build": "Linux",
+    "client_build": "Win64 \u0447\u0435\u0440\u0435\u0437 Wine",
+    "trial": 1
+  },
+  {
+    "hz": 128,
+    "players": 10,
+    "started_ns": 1797597503409872630,
+    "server": {
+      "ticks": 896,
+      "rejected": 0,
+      "received": 6358,
+      "receive_yields": 166,
+      "send_errors": 0,
+      "receive_us": 1244894,
+      "simulation_us": 72377,
+      "replication_us": 488161,
+      "sent": 1588,
+      "bytes": 209373,
+      "full_bytes": 594477,
+      "delta_bytes": 73508,
+      "joins": 11,
+      "max_tick_us": 45691,
+      "mean_tick_us": 2016.3314732142826,
+      "p50_us": 955,
+      "p95_us": 6224,
+      "p99_us": 15603,
+      "over_budget": 34,
+      "late_starts": 75,
+      "discarded_ticks": 9,
+      "peak_lag_us": 44263,
+      "actual_hz": 126.69749337007589
+    },
+    "clients": [
+      {
+        "bytes": 21198,
+        "client": 0,
+        "corrections": 16,
+        "feet": [
+          0.0,
+          0.0,
+          12.633065223693848
+        ],
+        "jitter_ms": 3.1115808486938477,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 9.082923889160156,
+        "received": 156,
+        "reconnects": 0,
+        "slot": 0,
+        "snapshots": 156,
+        "tick": 656
+      },
+      {
+        "bytes": 12923,
+        "client": 1,
+        "corrections": 3,
+        "feet": [
+          4.0,
+          0.0,
+          -24.215999603271484
+        ],
+        "jitter_ms": 7.6683669090271,
+        "loss": 0.06808919459581375,
+        "missing": 10,
+        "ping_ms": 68.07469940185547,
+        "received": 64,
+        "reconnects": 1,
+        "slot": 9,
+        "snapshots": 124,
+        "tick": 648
+      },
+      {
+        "bytes": 21690,
+        "client": 2,
+        "corrections": 16,
+        "feet": [
+          3.895835834555328e-05,
+          0.0,
+          -12.633065223693848
+        ],
+        "jitter_ms": 4.71377420425415,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 10.222412109375,
+        "received": 156,
+        "reconnects": 0,
+        "slot": 5,
+        "snapshots": 156,
+        "tick": 656
+      },
+      {
+        "bytes": 19216,
+        "client": 3,
+        "corrections": 3,
+        "feet": [
+          -2.0,
+          0.0,
+          24.166000366210938
+        ],
+        "jitter_ms": 4.981983661651611,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 10.042465209960938,
+        "received": 156,
+        "reconnects": 0,
+        "slot": 1,
+        "snapshots": 156,
+        "tick": 656
+      },
+      {
+        "bytes": 21175,
+        "client": 4,
+        "corrections": 14,
+        "feet": [
+          -1.9999629259109497,
+          0.0,
+          -15.315999984741211
+        ],
+        "jitter_ms": 6.079241752624512,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 11.047696113586426,
+        "received": 156,
+        "reconnects": 0,
+        "slot": 6,
+        "snapshots": 156,
+        "tick": 656
+      },
+      {
+        "bytes": 20870,
+        "client": 5,
+        "corrections": 18,
+        "feet": [
+          2.0,
+          0.0,
+          13.673087120056152
+        ],
+        "jitter_ms": 5.572013854980469,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 10.892377853393555,
+        "received": 156,
+        "reconnects": 0,
+        "slot": 2,
+        "snapshots": 156,
+        "tick": 656
+      },
+      {
+        "bytes": 19613,
+        "client": 6,
+        "corrections": 4,
+        "feet": [
+          2.0,
+          0.0,
+          -24.215999603271484
+        ],
+        "jitter_ms": 6.431390762329102,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 11.560551643371582,
+        "received": 156,
+        "reconnects": 0,
+        "slot": 7,
+        "snapshots": 156,
+        "tick": 656
+      },
+      {
+        "bytes": 19143,
+        "client": 7,
+        "corrections": 3,
+        "feet": [
+          -4.0,
+          0.0,
+          24.166000366210938
+        ],
+        "jitter_ms": 6.129209041595459,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 11.33782958984375,
+        "received": 156,
+        "reconnects": 0,
+        "slot": 3,
+        "snapshots": 156,
+        "tick": 656
+      },
+      {
+        "bytes": 20726,
+        "client": 8,
+        "corrections": 21,
+        "feet": [
+          -4.0,
+          0.0,
+          -14.713109016418457
+        ],
+        "jitter_ms": 6.683258056640625,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 11.552967071533203,
+        "received": 156,
+        "reconnects": 0,
+        "slot": 8,
+        "snapshots": 156,
+        "tick": 656
+      },
+      {
+        "bytes": 20414,
+        "client": 9,
+        "corrections": 8,
+        "feet": [
+          4.0,
+          0.0,
+          19.115999221801758
+        ],
+        "jitter_ms": 6.614906311035156,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 12.313703536987305,
+        "received": 156,
+        "reconnects": 0,
+        "slot": 4,
+        "snapshots": 156,
+        "tick": 656
+      }
+    ],
+    "server_build": "Win64 \u0447\u0435\u0440\u0435\u0437 Wine",
+    "client_build": "Linux",
+    "trial": 1
+  },
+  {
+    "hz": 64,
+    "players": 2,
+    "started_ns": 1797597511307367993,
+    "server": {
+      "ticks": 544,
+      "rejected": 0,
+      "received": 624,
+      "receive_yields": 1,
+      "send_errors": 0,
+      "receive_us": 34408,
+      "simulation_us": 17981,
+      "replication_us": 23900,
+      "sent": 316,
+      "bytes": 32602,
+      "full_bytes": 116856,
+      "delta_bytes": 13603,
+      "joins": 3,
+      "max_tick_us": 11165,
+      "mean_tick_us": 141.11948529411742,
+      "p50_us": 33,
+      "p95_us": 437,
+      "p99_us": 1298,
+      "over_budget": 0,
+      "late_starts": 0,
+      "discarded_ticks": 0,
+      "peak_lag_us": 9347,
+      "actual_hz": 63.988888523477904
+    },
+    "clients": [
+      {
+        "bytes": 14219,
+        "client": 0,
+        "corrections": 3,
+        "feet": [
+          0.0,
+          0.0,
+          13.43112564086914
+        ],
+        "jitter_ms": 5.90833854675293,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 19.08130645751953,
+        "received": 157,
+        "reconnects": 0,
+        "slot": 0,
+        "snapshots": 157,
+        "tick": 340
+      },
+      {
+        "bytes": 9770,
+        "client": 1,
+        "corrections": 3,
+        "feet": [
+          3.593989822547883e-05,
+          0.0,
+          -13.823477745056152
+        ],
+        "jitter_ms": 3.2506487369537354,
+        "loss": 0.06808919459581375,
+        "missing": 10,
+        "ping_ms": 79.78449249267578,
+        "received": 65,
+        "reconnects": 1,
+        "slot": 5,
+        "snapshots": 124,
+        "tick": 334
+      }
+    ],
+    "server_build": "Linux",
+    "client_build": "Win64 \u0447\u0435\u0440\u0435\u0437 Wine",
+    "trial": 2
+  },
+  {
+    "hz": 128,
+    "players": 10,
+    "started_ns": 1797597519984259334,
+    "server": {
+      "ticks": 896,
+      "rejected": 0,
+      "received": 6369,
+      "receive_yields": 215,
+      "send_errors": 0,
+      "receive_us": 1737066,
+      "simulation_us": 135690,
+      "replication_us": 648915,
+      "sent": 1512,
+      "bytes": 204989,
+      "full_bytes": 565634,
+      "delta_bytes": 75701,
+      "joins": 11,
+      "max_tick_us": 94445,
+      "mean_tick_us": 2815.7477678571427,
+      "p50_us": 949,
+      "p95_us": 9213,
+      "p99_us": 29800,
+      "over_budget": 63,
+      "late_starts": 101,
+      "discarded_ticks": 69,
+      "peak_lag_us": 128472,
+      "actual_hz": 118.80489707148584
+    },
+    "clients": [
+      {
+        "bytes": 20485,
+        "client": 0,
+        "corrections": 28,
+        "feet": [
+          0.0,
+          0.0,
+          13.991974830627441
+        ],
+        "jitter_ms": 11.978387832641602,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 12.858762741088867,
+        "received": 149,
+        "reconnects": 0,
+        "slot": 0,
+        "snapshots": 149,
+        "tick": 624
+      },
+      {
+        "bytes": 13094,
+        "client": 1,
+        "corrections": 8,
+        "feet": [
+          4.0,
+          0.0,
+          -24.215999603271484
+        ],
+        "jitter_ms": 20.326141357421875,
+        "loss": 0.0787249356508255,
+        "missing": 10,
+        "ping_ms": 79.71107482910156,
+        "received": 60,
+        "reconnects": 1,
+        "slot": 9,
+        "snapshots": 116,
+        "tick": 616
+      },
+      {
+        "bytes": 21019,
+        "client": 2,
+        "corrections": 28,
+        "feet": [
+          3.551326153683476e-05,
+          0.0,
+          -13.991974830627441
+        ],
+        "jitter_ms": 14.380365371704102,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 14.426258087158203,
+        "received": 149,
+        "reconnects": 0,
+        "slot": 5,
+        "snapshots": 149,
+        "tick": 624
+      },
+      {
+        "bytes": 18981,
+        "client": 3,
+        "corrections": 5,
+        "feet": [
+          -2.0,
+          0.0,
+          24.166000366210938
+        ],
+        "jitter_ms": 13.383466720581055,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 14.197320938110352,
+        "received": 149,
+        "reconnects": 0,
+        "slot": 1,
+        "snapshots": 149,
+        "tick": 624
+      },
+      {
+        "bytes": 20581,
+        "client": 4,
+        "corrections": 26,
+        "feet": [
+          -1.999962329864502,
+          0.0,
+          -15.315999984741211
+        ],
+        "jitter_ms": 15.994275093078613,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 16.019981384277344,
+        "received": 149,
+        "reconnects": 0,
+        "slot": 6,
+        "snapshots": 149,
+        "tick": 624
+      },
+      {
+        "bytes": 20313,
+        "client": 5,
+        "corrections": 30,
+        "feet": [
+          2.0,
+          0.0,
+          15.012887001037598
+        ],
+        "jitter_ms": 14.987994194030762,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 15.152851104736328,
+        "received": 149,
+        "reconnects": 0,
+        "slot": 2,
+        "snapshots": 149,
+        "tick": 624
+      },
+      {
+        "bytes": 19367,
+        "client": 6,
+        "corrections": 6,
+        "feet": [
+          2.0,
+          0.0,
+          -24.215999603271484
+        ],
+        "jitter_ms": 17.646751403808594,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 17.452821731567383,
+        "received": 149,
+        "reconnects": 0,
+        "slot": 7,
+        "snapshots": 149,
+        "tick": 624
+      },
+      {
+        "bytes": 18812,
+        "client": 7,
+        "corrections": 12,
+        "feet": [
+          -4.0,
+          0.0,
+          24.166000366210938
+        ],
+        "jitter_ms": 16.473058700561523,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 16.144779205322266,
+        "received": 148,
+        "reconnects": 0,
+        "slot": 3,
+        "snapshots": 148,
+        "tick": 624
+      },
+      {
+        "bytes": 20202,
+        "client": 8,
+        "corrections": 33,
+        "feet": [
+          -4.0,
+          0.0,
+          -16.078628540039062
+        ],
+        "jitter_ms": 18.324094772338867,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 17.690284729003906,
+        "received": 148,
+        "reconnects": 0,
+        "slot": 8,
+        "snapshots": 148,
+        "tick": 624
+      },
+      {
+        "bytes": 19687,
+        "client": 9,
+        "corrections": 26,
+        "feet": [
+          4.0,
+          0.0,
+          19.115999221801758
+        ],
+        "jitter_ms": 17.12255096435547,
+        "loss": 0.0,
+        "missing": 0,
+        "ping_ms": 16.784639358520508,
+        "received": 148,
+        "reconnects": 0,
+        "slot": 4,
+        "snapshots": 148,
+        "tick": 624
+      }
+    ],
+    "server_build": "Win64 \u0447\u0435\u0440\u0435\u0437 Wine",
+    "client_build": "Linux",
+    "trial": 2
+  }
+]

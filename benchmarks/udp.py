@@ -5,7 +5,9 @@ root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 exe='.exe' if os.name=='nt' else ''
 binpath=root/'target/release'
-def run(hz,count):
+def run(hz,count,*,host=None,client=None,seconds=6.4):
+    host=host or [binpath/('breakwater-server'+exe)]
+    client=client or [binpath/('field-test'+exe)]
     with socket.socket(type=socket.SOCK_DGRAM) as sock:
         sock.bind(('127.0.0.1',0))
         addr='127.0.0.1:'+str(sock.getsockname()[1])
@@ -15,21 +17,30 @@ def run(hz,count):
     reports=out/'reports.jsonl'
     print(out,flush=True)
     with (out/'server.log').open('w') as log:
-        server=sp.Popen([binpath/('breakwater-server'+exe),'--bind',addr,'--buy','1.25','--tickrate',str(hz),'--ticks',str(int(hz*6.4)),'--record',replay,'--reports',reports,'--no-bots','--wait','2'],stdout=log,stderr=sp.STDOUT)
+        server=sp.Popen([*host,'--bind',addr,'--buy','1.25','--tickrate',str(hz),'--ticks',str(int(hz*seconds)),'--record',replay,'--reports',reports,'--no-bots','--wait','2'],stdout=log,stderr=sp.STDOUT)
         try:
-            deadline=time.time()+8
-            while 'server ready' not in (out/'server.log').read_text() and time.time()<deadline:
-                if server.poll()!=None:break
+            deadline=time.monotonic()+30
+            while 'server ready' not in (out/'server.log').read_text() and time.monotonic()<deadline:
+                if server.poll() is not None:break
                 time.sleep(.015)
-            result=sp.run([binpath/('field-test'+exe),addr,str(count)],capture_output=True,text=True,timeout=12)
+            if 'server ready' not in (out/'server.log').read_text():
+                raise RuntimeError((out/'server.log').read_text()[-1400:])
+            result=sp.run([*client,addr,str(count)],capture_output=True,text=True,timeout=18)
             print(result.stdout,result.stderr,flush=True)
             (out/'clients.log').write_text(result.stdout+result.stderr)
-            assert server.wait(timeout=10)==0
+            try:
+                rc=server.wait(timeout=30)
+            except sp.TimeoutExpired:
+                print((out/'server.log').read_text()[-900:],file=sys.stderr)
+                result.check_returncode()
+                raise
             print((out/'server.log').read_text().splitlines()[-1],flush=True)
+            if rc:
+                raise RuntimeError((out/'server.log').read_text()[-1200:])
             result.check_returncode()
             records=reports.read_text().splitlines()
             assert len(records)==1 and json.loads(records[0])['reason']=='integration check'
-            sp.run([binpath/('field-test'+exe),'replay='+str(replay)],check=True)
+            sp.run([*client,'replay='+str(replay)],check=True)
         finally:
             if server.poll() is None:server.terminate();server.wait()
 if __name__=='__main__':

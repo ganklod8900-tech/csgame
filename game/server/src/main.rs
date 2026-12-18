@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use breakwater_server::{Config, Host};
 use bw_bots::Difficulty;
-use tokio::net::UdpSocket;
+use std::net::UdpSocket;
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
@@ -49,7 +49,7 @@ async fn main() -> Result<()> {
             _ => anyhow::bail!("Unknown server option {arg}"),
         }
     }
-    let socket = UdpSocket::bind(config.bind).await?;
+    let socket = UdpSocket::bind(config.bind)?;
     Host::new(config, &tide_core::asset_dir())?
         .serve(socket)
         .await?;
