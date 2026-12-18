@@ -325,7 +325,7 @@ pub fn targets(scene: &mut Scene<'_>, assets: &Assets, l: &Level, targets: &[(u1
 }
 
 /// Pose buffers are reused once the preceding frame no longer holds a reference.
-fn animated<'a>(
+pub fn animated<'a>(
     slot: &'a mut Option<Arc<Pose>>,
     rig: &Rig,
     blend: Blend<'_>,
@@ -341,7 +341,7 @@ fn animated<'a>(
     Arc::make_mut(pose).evaluate(rig, blend, root);
     pose
 }
-fn mount(
+pub fn mount(
     pose: &mut Pose,
     body: &Rig,
     base: Mat4,
@@ -376,9 +376,38 @@ fn mount(
     }
     Some(matrix)
 }
+/// Preserve the authored swing height on stairs. The contact ray starts
+/// above a walkable step and rejects walls, railings and deep drops.
+/// Only the two leg chains are adjusted, so head and weapon stay aligned.
+fn step_contacts(pose: &mut Pose, rig: &Rig, base: Mat4, world: &tide_physics::World) {
+    let floor = base.w_axis.y;
+    for (foot, side) in [("Foot.L", -1.), ("Foot.R", 1.)] {
+        let Some(chain) = rig.chain(foot) else {
+            continue;
+        };
+        let ankle = pose.world[chain.end].w_axis.truncate();
+        let probe = Vec3::new(ankle.x, floor + 0.32, ankle.z);
+        let Some(hit) = world.ray(probe, Vec3::NEG_Y, 0.6) else {
+            continue;
+        };
+        let step = hit.point.y - floor;
+        if hit.normal.y < 0.7 || step.abs() < 0.003 || step.abs() > 0.27 {
+            continue;
+        }
+        let goal = Goal {
+            position: ankle + Vec3::Y * step,
+            pole: base.transform_vector3(Vec3::new(side * 0.28, 0., -1.)),
+            orientation: None,
+            weight: 1.,
+        };
+        pose.solve(rig, base, chain, goal);
+    }
+}
 #[derive(Default)]
 pub struct Actors {
     machines: [Machine; 10],
+    actions: [Machine; 10],
+    phase: [f32; 10],
     mounts: [Option<Arc<Pose>>; 10],
 }
 impl Actors {
@@ -388,11 +417,12 @@ impl Actors {
         g: &Graphics,
         scene: &mut Scene<'static>,
         assets: &Assets,
-        catalog: &Catalog,
+        level: &Level,
         view: &bw_session::View,
         dt: f32,
         spectator: usize,
     ) {
+        let catalog = &level.catalog;
         let f = &view.frame;
         for (i, p) in f.players.iter().enumerate() {
             if i == spectator || !view.visible[i] || p.dead_time > 4. {
@@ -407,28 +437,50 @@ impl Actors {
             let v = Quat::from_rotation_y(p.look.yaw) * p.body.velocity;
             let kind = p.kit.kind();
             let reload = (1. - p.kit.reload / p.kit.reload_length(&catalog[kind])).clamp(0., 1.);
+            let rig = g.rig(body);
+            let speed = v.x.hypot(v.z);
+            let lateral = v.x.abs() > v.z.abs();
             let clip = if !p.alive() {
                 Sample::once("Death", p.dead_time)
-            } else if p.body.crouched {
-                Sample::repeat("Crouch", sec)
             } else if !p.body.grounded {
                 Sample::once("Jump", (5.36 - v.y) / 17.9)
-            } else if p.hurt > 0.15 {
-                Sample::once("Hurt", 0.36 - p.hurt)
-            } else if p.kit.reload > 0. {
-                Sample::once("Reload", 1.7 * reload)
-            } else if p.kit.since_fire < 0.19 {
-                Sample::once("Fire", p.kit.since_fire)
-            } else if p.kit.draw > 0. {
-                Sample::once("Switch", 0.31 - p.kit.draw)
-            } else if v.x.abs() > v.z.abs() && v.x.abs() > 1. {
-                Sample::repeat(if v.x > 0. { "Strafe.R" } else { "Strafe.L" }, sec)
-            } else if v.length() > 0.5 {
-                Sample::repeat(if v.length() > 3.1 { "Run" } else { "Walk" }, sec)
+            } else if speed > 0.32 {
+                // Base the stride phase on travel, not the user's frame rate.
+                let (name, metres) = if p.body.crouched {
+                    if lateral {
+                        (if v.x > 0. { "Crouch.R" } else { "Crouch.L" }, 0.48)
+                    } else {
+                        ("Crouch.Walk", 0.8)
+                    }
+                } else if lateral {
+                    (if v.x > 0. { "Strafe.R" } else { "Strafe.L" }, 0.55)
+                } else if speed > 3.1 {
+                    ("Run", 1.78)
+                } else {
+                    ("Walk", 1.)
+                };
+                let sign = if !lateral && v.z > 0. { -1. } else { 1. };
+                self.phase[i] = (self.phase[i] + sign * speed * dt / metres).rem_euclid(1.);
+                let duration = rig.clip(name).map_or(1., |c| c.duration);
+                Sample::repeat(name, self.phase[i] * duration)
+            } else if p.body.crouched {
+                Sample::repeat("Crouch", sec)
             } else {
                 Sample::repeat("Idle", sec)
             };
-            let blend = self.machines[i].set(clip, dt, 0.11);
+            let action = if !p.alive() {
+                Sample::default()
+            } else if p.kit.reload > 0. {
+                Sample::once("Reload", 1.55 * reload)
+            } else if p.kit.draw > 0. {
+                Sample::once("Switch", 0.36 - p.kit.draw)
+            } else if p.kit.since_fire < 0.19 {
+                Sample::once("Fire", p.kit.since_fire)
+            } else {
+                Sample::default()
+            };
+            let blend = self.machines[i].set(clip, dt, 0.095);
+            let upper = self.actions[i].set(action, dt, 0.047);
             let hue = match i % 5 {
                 1 => Vec4::new(0.82, 0.93, 0.84, 1.),
                 2 => Vec4::new(1., 0.87, 0.78, 1.),
@@ -436,8 +488,25 @@ impl Actors {
                 4 => Vec4::new(0.84, 0.8, 0.8, 1.),
                 _ => Vec4::ONE,
             };
-            let rig = g.rig(body);
             let posed = animated(&mut self.mounts[i], rig, blend, base);
+            if p.alive()
+                && let Some(chest) = rig.node("Chest")
+            {
+                let pose = Arc::make_mut(posed);
+                pose.overlay(rig, base, chest, upper, 1.);
+                if p.hurt > 0.06 {
+                    pose.overlay(
+                        rig,
+                        base,
+                        chest,
+                        Sample::once("Hurt", 0.36 - p.hurt).into(),
+                        0.66,
+                    );
+                }
+            }
+            if lod == 0 && p.alive() && p.body.grounded {
+                step_contacts(Arc::make_mut(posed), rig, base, &level.world);
+            }
             let wid = assets.weapons[kind.index()][1 + lod];
             let gun = g.rig(wid);
             let contact = if !p.alive() {
@@ -547,5 +616,86 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn stride_cycles_keep_stance_and_support_independent_actions() {
+        for suit in ["cinder", "sounder", "cinder_lod", "sounder_lod"] {
+            let rig = model(suit);
+            let mut pose = rig.rest_pose();
+            let [left, right, hips, chest, weapon] =
+                ["Foot.L", "Foot.R", "Pelvis", "Chest", "Weapon"].map(|x| rig.node(x).unwrap());
+            let floor = pose.world[left].w_axis.y;
+            for clip in [
+                "Walk",
+                "Run",
+                "Strafe.L",
+                "Strafe.R",
+                "Crouch",
+                "Crouch.Walk",
+                "Crouch.L",
+                "Crouch.R",
+            ] {
+                let duration = rig.clip(clip).unwrap().duration;
+                let ticks = (30. * duration).round() as usize;
+                let mut aerial = 0;
+                for i in 0..=ticks {
+                    pose.evaluate(
+                        &rig,
+                        Sample::once(clip, duration * (i as f32 / ticks as f32)).into(),
+                        Mat4::IDENTITY,
+                    );
+                    let planted = pose.world[left].w_axis.y.min(pose.world[right].w_axis.y) - floor;
+                    let limit = if clip == "Run" { 0.055 } else { 0.006 };
+                    assert!(
+                        (-0.006..limit).contains(&planted),
+                        "{suit}/{clip} frame {i} contact {planted}"
+                    );
+                    aerial += usize::from(planted > 0.012);
+                    let low = [left, right, hips].map(|j| pose.world[j]);
+                    let grip = pose.world[weapon].w_axis;
+                    pose.overlay(
+                        &rig,
+                        Mat4::IDENTITY,
+                        chest,
+                        Sample::once("Reload", 0.775).into(),
+                        1.,
+                    );
+                    assert_eq!(low, [left, right, hips].map(|j| pose.world[j]));
+                    assert!(pose.world[weapon].w_axis.distance(grip) > 0.05);
+                }
+                assert_eq!(clip == "Run", aerial > 0);
+            }
+        }
+    }
+    #[test]
+    fn stair_contact_keeps_the_other_foot_and_upper_body_still() {
+        use tide_physics::{Map, Solid, Surface, World};
+        let world = World::new(Map {
+            solids: vec![
+                Solid {
+                    center: Vec3::new(0., -0.2, 0.),
+                    size: Vec3::new(4., 0.4, 4.),
+                    surface: Surface::Stone,
+                },
+                Solid {
+                    center: Vec3::new(0.5, 0.09, 0.),
+                    size: Vec3::new(1., 0.18, 1.),
+                    surface: Surface::Metal,
+                },
+            ],
+            ..Default::default()
+        });
+        let rig = model("sounder");
+        let mut pose = rig.rest_pose();
+        let [left, right, head] = ["Foot.L", "Foot.R", "Head"].map(|x| rig.node(x).unwrap());
+        let bind = pose.world.clone();
+        step_contacts(&mut pose, &rig, Mat4::IDENTITY, &world);
+        assert!(
+            pose.world[right]
+                .abs_diff_eq(Mat4::from_translation(Vec3::Y * 0.18) * bind[right], 0.0001)
+        );
+        assert_eq!(pose.world[left], bind[left]);
+        assert_eq!(pose.world[head], bind[head]);
     }
 }

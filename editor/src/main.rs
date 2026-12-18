@@ -588,7 +588,7 @@ impl Studio {
                 g,
                 &mut s,
                 &self.assets,
-                &self.level.catalog,
+                &self.level,
                 &view,
                 if test.paused { 0. } else { dt },
                 self.follow.unwrap_or(100),

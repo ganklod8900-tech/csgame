@@ -222,6 +222,9 @@ fn interpolate(frame: &mut Frame, next: &Frame, t: f32) {
     if frame.status.round != next.status.round || next.tick <= frame.tick || t <= 0. {
         return;
     }
+    // Keep tick-driven animation and device lights on presentation time.
+    // Discrete game events still belong to their original stored samples.
+    frame.tick += ((next.tick - frame.tick) as f32 * t) as u32;
     let mix = |a: f32, b: f32| a + (b - a) * t;
     if frame.status.phase == next.status.phase {
         frame.status.remaining = mix(frame.status.remaining, next.status.remaining);
@@ -301,6 +304,7 @@ mod tests {
         let mut replay = Timeline::open(&file, &l)?;
         let mut events = vec![];
         let f = replay.frame(0.5 / 16., false, |e| events.push(e))?;
+        assert_eq!(f.tick, 6);
         assert_eq!(f.players[0].body.feet.x, 0.5);
         assert!(f.players[0].look.yaw.abs() > 3.13);
         replay.frame(5.7 / 16., false, |e| events.push(e))?;

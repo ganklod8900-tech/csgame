@@ -758,7 +758,7 @@ impl Game {
                 &self.g,
                 &mut scene,
                 &self.assets,
-                &self.level.catalog,
+                &self.level,
                 view,
                 dt,
                 spectator,

@@ -312,6 +312,51 @@ impl Pose {
         }
         self.propagate(rig, root);
     }
+    /// Apply bind-relative local changes below a joint without replacing
+    /// parent motion. Uses the pose's existing scratch buffer for both clips.
+    pub fn overlay(&mut self, rig: &Rig, root: Mat4, joint: usize, blend: Blend<'_>, weight: f32) {
+        if joint >= rig.nodes.len() || !weight.is_finite() || weight <= 0. {
+            return;
+        }
+        let m = blend.weight.clamp(0., 1.);
+        let mut changed = false;
+        for (sample, fade) in [(blend.from, 1. - m), (blend.to, m)] {
+            let t = weight.min(1.) * fade;
+            if t <= 0. || sample.name.is_empty() {
+                continue;
+            }
+            let Some(clip) = rig.clip(sample.name) else {
+                continue;
+            };
+            for (local, node) in self.scratch.iter_mut().zip(&rig.nodes) {
+                *local = node.rest;
+            }
+            clip.pose(&mut self.scratch, sample);
+            for &i in &rig.order {
+                let mut branch = i;
+                while branch != joint {
+                    let Some(parent) = rig.nodes[branch].parent else {
+                        break;
+                    };
+                    branch = parent;
+                }
+                if branch != joint {
+                    continue;
+                }
+                let bind = rig.nodes[i].rest;
+                let src = self.scratch[i];
+                let dst = &mut self.local[i];
+                dst.translation += (src.translation - bind.translation) * t;
+                let q = bind.rotation.conjugate() * src.rotation;
+                dst.rotation = (dst.rotation * Quat::IDENTITY.slerp(q, t)).normalize();
+                dst.scale += (src.scale - bind.scale) * t;
+            }
+            changed = true;
+        }
+        if changed {
+            self.propagate(rig, root);
+        }
+    }
     pub fn propagate(&mut self, rig: &Rig, root: Mat4) {
         for &id in &rig.order {
             let parent = rig.nodes[id].parent.map_or(root, |j| self.world[j]);

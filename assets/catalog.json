@@ -157,21 +157,17 @@
   },
   {
     "file": "models/cinder.glb",
-    "checksum": "ede7bba6309a8798",
-    "size": 1125904,
-    "triangles": 11569,
-    "vertices": 16101,
+    "checksum": "9bd33d23bbc5cb86",
+    "size": 2444264,
+    "triangles": 30364,
+    "vertices": 37832,
     "sphere": [
-      0.033791795,
-      0.90649235,
-      -0.1666031,
-      1.0750759
+      0.024030134,
+      0.90373784,
+      -0.16824913,
+      1.0702219
     ],
     "clips": [
-      [
-        "Idle",
-        1.8000001
-      ],
       [
         "Walk",
         0.8333333
@@ -189,12 +185,28 @@
         0.7333333
       ],
       [
-        "Jump",
-        0.6333333
+        "Crouch",
+        1.2
       ],
       [
-        "Crouch",
-        1.2666667
+        "Crouch.Walk",
+        0.79999995
+      ],
+      [
+        "Crouch.L",
+        0.79999995
+      ],
+      [
+        "Crouch.R",
+        0.79999995
+      ],
+      [
+        "Idle",
+        1.8000001
+      ],
+      [
+        "Jump",
+        0.6333333
       ],
       [
         "Fire",
@@ -217,27 +229,23 @@
         0.9
       ]
     ],
-    "original_keys": 3071,
-    "baked_keys": 2536,
+    "original_keys": 4413,
+    "baked_keys": 3762,
     "skin_bindings": 19
   },
   {
     "file": "models/cinder_lod.glb",
-    "checksum": "d4725d5f573aa639",
-    "size": 375636,
-    "triangles": 1982,
-    "vertices": 2834,
+    "checksum": "0b4299592d31b6e5",
+    "size": 611320,
+    "triangles": 4944,
+    "vertices": 5795,
     "sphere": [
-      0.030627146,
-      0.90649235,
-      -0.16845655,
-      1.0758809
+      0.03544046,
+      0.90400004,
+      -0.17137699,
+      1.0566039
     ],
     "clips": [
-      [
-        "Idle",
-        1.8000001
-      ],
       [
         "Walk",
         0.8333333
@@ -255,12 +263,28 @@
         0.7333333
       ],
       [
-        "Jump",
-        0.6333333
+        "Crouch",
+        1.2
       ],
       [
-        "Crouch",
-        1.2666667
+        "Crouch.Walk",
+        0.79999995
+      ],
+      [
+        "Crouch.L",
+        0.79999995
+      ],
+      [
+        "Crouch.R",
+        0.79999995
+      ],
+      [
+        "Idle",
+        1.8000001
+      ],
+      [
+        "Jump",
+        0.6333333
       ],
       [
         "Fire",
@@ -283,8 +307,8 @@
         0.9
       ]
     ],
-    "original_keys": 3071,
-    "baked_keys": 2536,
+    "original_keys": 4413,
+    "baked_keys": 3762,
     "skin_bindings": 19
   },
   {
@@ -1185,21 +1209,17 @@
   },
   {
     "file": "models/sounder.glb",
-    "checksum": "b3ad57f3dc9bbf80",
-    "size": 1121116,
-    "triangles": 11540,
-    "vertices": 16012,
+    "checksum": "899b72e638f179b9",
+    "size": 2547408,
+    "triangles": 31496,
+    "vertices": 39709,
     "sphere": [
-      0.033791795,
-      0.90649235,
-      -0.1666031,
-      1.0750759
+      0.024030134,
+      0.89875,
+      -0.16824913,
+      1.0660157
     ],
     "clips": [
-      [
-        "Idle",
-        1.8000001
-      ],
       [
         "Walk",
         0.8333333
@@ -1217,12 +1237,28 @@
         0.7333333
       ],
       [
-        "Jump",
-        0.6333333
+        "Crouch",
+        1.2
       ],
       [
-        "Crouch",
-        1.2666667
+        "Crouch.Walk",
+        0.79999995
+      ],
+      [
+        "Crouch.L",
+        0.79999995
+      ],
+      [
+        "Crouch.R",
+        0.79999995
+      ],
+      [
+        "Idle",
+        1.8000001
+      ],
+      [
+        "Jump",
+        0.6333333
       ],
       [
         "Fire",
@@ -1245,27 +1281,23 @@
         0.9
       ]
     ],
-    "original_keys": 3071,
-    "baked_keys": 2536,
+    "original_keys": 4413,
+    "baked_keys": 3762,
     "skin_bindings": 19
   },
   {
     "file": "models/sounder_lod.glb",
-    "checksum": "7baaea592e85910b",
-    "size": 374332,
-    "triangles": 1970,
-    "vertices": 2810,
+    "checksum": "e3daccf9e2ded496",
+    "size": 626664,
+    "triangles": 5116,
+    "vertices": 6067,
     "sphere": [
-      0.030627146,
-      0.90649235,
-      -0.16845655,
-      1.0758809
+      0.03544046,
+      0.90400004,
+      -0.17137699,
+      1.0566039
     ],
     "clips": [
-      [
-        "Idle",
-        1.8000001
-      ],
       [
         "Walk",
         0.8333333
@@ -1283,12 +1315,28 @@
         0.7333333
       ],
       [
-        "Jump",
-        0.6333333
+        "Crouch",
+        1.2
       ],
       [
-        "Crouch",
-        1.2666667
+        "Crouch.Walk",
+        0.79999995
+      ],
+      [
+        "Crouch.L",
+        0.79999995
+      ],
+      [
+        "Crouch.R",
+        0.79999995
+      ],
+      [
+        "Idle",
+        1.8000001
+      ],
+      [
+        "Jump",
+        0.6333333
       ],
       [
         "Fire",
@@ -1311,8 +1359,8 @@
         0.9
       ]
     ],
-    "original_keys": 3071,
-    "baked_keys": 2536,
+    "original_keys": 4413,
+    "baked_keys": 3762,
     "skin_bindings": 19
   },
   {

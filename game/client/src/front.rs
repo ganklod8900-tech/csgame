@@ -10,8 +10,9 @@ use bw_shared::{
 use bw_weapons::Kind;
 use egui::*;
 use glam::{Mat4, Quat, Vec3};
+use std::sync::Arc;
 use std::{net::SocketAddr, path::PathBuf, sync::mpsc, time::Duration};
-use tide_animation::Sample;
+use tide_animation::{Pose, Sample};
 use tide_core::{Camera, Look};
 use tide_renderer::{Draw, Graphics, PointLight, Scene};
 
@@ -42,6 +43,7 @@ pub struct Front {
     selected: Kind,
     rotation: f32,
     pub faction: usize,
+    pose: Option<Arc<Pose>>,
 }
 impl Default for Front {
     fn default() -> Self {
@@ -55,6 +57,7 @@ impl Default for Front {
             selected: Kind::Rifle,
             rotation: 0.,
             faction: 0,
+            pose: None,
         }
     }
 }
@@ -159,7 +162,7 @@ impl Front {
             let _ = tx.send(probe(&addresses, Duration::from_millis(480)));
         });
     }
-    pub fn scene(&self, g: &Graphics, a: &Assets, level: &Level, t: f32) -> Scene<'static> {
+    pub fn scene(&mut self, g: &Graphics, a: &Assets, level: &Level, t: f32) -> Scene<'static> {
         let show = self.tab == Tab::Collection;
         let d = if show { 1.65 } else { 1.92 };
         let cam = Camera {
@@ -204,20 +207,14 @@ impl Front {
             );
             let body = a.operators[self.faction][0];
             let blend = Sample::repeat("Idle", t);
-            scene.draws.push(Draw::new(body, root).animation(blend));
             let rig = g.rig(body);
-            let mut grip = root;
-            if let Some(joint) = rig.node("Weapon") {
-                let mut pose = rig.rest_pose();
-                let inv = pose.world[joint].inverse();
-                pose.evaluate(rig, blend.into(), root);
-                grip = pose.world[joint] * inv;
+            let gun = a.weapons[if self.faction == 0 { 0 } else { 3 }][1];
+            let pose = crate::content::animated(&mut self.pose, rig, blend.into(), root);
+            let grip = crate::content::mount(Arc::make_mut(pose), rig, root, g.rig(gun), 0., 1.);
+            scene.draws.push(Draw::new(body, root).posed(pose));
+            if let Some(grip) = grip {
+                scene.draws.push(Draw::new(gun, grip));
             }
-            grip *= Mat4::from_translation(Vec3::new(0.117, 1.341, -0.289));
-            scene.draws.push(Draw::new(
-                a.weapons[if self.faction == 0 { 0 } else { 3 }][1],
-                grip,
-            ));
         }
         scene.lights.extend([
             PointLight {

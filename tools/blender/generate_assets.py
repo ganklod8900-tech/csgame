@@ -34,8 +34,9 @@ if wants('operators'):
     operators.build()
 if 'operator-preview' in args:
     from preview import preview
-    for name in ['sounder','cinder']:
-        preview('characters/'+name,name,(2.3,4.,1.66),(0,.08,.92),orth=2.53,film=(640,540),samples=8)
+    for name,x,gun,action,f in [('sounder',-2.85,'rift','Walk',14),('cinder',3.33,'flux','Strafe.L',9)]:
+        preview('characters/'+name,name,(x,4.,2.04),(0,.08,.926),orth=2.16,
+                film=(768,960),samples=28,kit=(gun,action),frame=f)
 
 if wants('effects'):
     import effects

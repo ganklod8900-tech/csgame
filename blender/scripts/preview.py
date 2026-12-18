@@ -1,11 +1,34 @@
 """Cycles look development renders. Inputs are the saved Blender source files."""
 from kit import *
-import sys
+def outfit(scene,weapon,action):
+    """Append the editable world weapon and attach it to the posed operator."""
+    rig=bpy.data.objects['Operator']
+    tracks=rig.animation_data.nla_tracks
+    for t in tracks:t.mute=t.name!=action
+    assert action in tracks
+    with bpy.data.libraries.load(output('blender/weapons/'+weapon+'_world.blend'), link=False) as (src,dst):
+        dst.objects=list(src.objects)
+    for ob in dst.objects:scene.collection.objects.link(ob)
+    scene.frame_set(scene.frame_current)
+    anchor=rig.pose.bones['Weapon']
+    grip=bpy.data.objects['Grip']
+    grip.matrix_world=(rig.matrix_world@anchor.matrix@anchor.bone.matrix_local.inverted()@
+                       Matrix.Translation(anchor.bone.head_local))
+    bpy.ops.mesh.primitive_plane_add(size=240, location=(0,0,-.002))
+    floor=bpy.context.object
+    material=bpy.data.materials.new('Backdrop')
+    material.use_nodes=True
+    surface=material.node_tree.nodes.get('Principled BSDF')
+    surface.inputs['Base Color'].default_value=(.021,.037,.053,1.)
+    surface.inputs['Roughness'].default_value=.52
+    floor.data.materials.append(material)
+
 def aim(o,target):o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
-def preview(path,tag,eye,look,lens=32,orth=0,film=(1024,576),samples=4,is_map=False,frame=1):
+def preview(path,tag,eye,look,lens=32,orth=0,film=(1024,576),samples=4,is_map=False,frame=1,kit=None):
     bpy.ops.wm.open_mainfile(filepath=output('blender/'+path+'.blend'),load_ui=False)
     scene=bpy.context.scene
     scene.frame_set(frame)
+    if kit:outfit(scene,*kit)
     scene.world=bpy.data.worlds.new('Atmosphere')
     scene.world.use_nodes=True
     nodes=scene.world.node_tree.nodes
@@ -21,6 +44,13 @@ def preview(path,tag,eye,look,lens=32,orth=0,film=(1024,576),samples=4,is_map=Fa
             light=obj('Strip',bpy.data.lights.new('Strip','AREA'));light.data.color=col;light.data.energy=w
             light.location=Vector(p)*max(1,orth)+Vector(look);light.data.size=size1*max(1,orth);aim(light,look)
         bg.inputs[0].default_value=(.19,.27,.36,1)
+    if kit:
+        bg.inputs[0].default_value=(.12,.16,.22,1)
+        rim=obj('Rim',bpy.data.lights.new('Rim','AREA'))
+        rim.data.energy=82;rim.data.color=(.31,.87,1.) if tag=='sounder' else (1.,.50,.19)
+        rim.location=(-.43,-.78,2.23)
+        rim.data.shape='RECTANGLE';rim.data.size=.84;rim.data.size_y=1.6
+        aim(rim,look)
     cam=obj('Camera',bpy.data.cameras.new('Camera'))
     cam.location=eye;cam.data.lens=lens;cam.data.clip_start=.012;cam.data.clip_end=510;aim(cam,look)
     if orth:cam.data.type='ORTHO';cam.data.ortho_scale=orth
