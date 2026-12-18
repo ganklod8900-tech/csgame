@@ -160,6 +160,19 @@ mod tests {
         );
         assert!(min >= 8., "closest {min}");
         assert!(lines <= 5, "open sight lines {lines}");
+        assert_eq!(a.frame.status.phase, bw_modes::Phase::Buy);
+        for _ in 0..3 * a.rules.hz {
+            let mut c = Command::default();
+            c.trigger.fire = true;
+            a.step(&l, [c; 10], [0; 10]);
+            assert!(
+                a.frame
+                    .players
+                    .iter()
+                    .all(|p| p.hp == 100 && p.kit.shots == 0)
+            );
+        }
+        assert_eq!(a.frame.status.phase, bw_modes::Phase::Live);
         let p = &mut a.frame.players[0];
         p.hp = 0;
         p.deaths = 1;

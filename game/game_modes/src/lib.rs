@@ -137,10 +137,14 @@ pub enum Change {
 }
 impl Status {
     pub fn start(r: Rules) -> Self {
-        let relay = r.mode == Mode::Relay;
+        let (phase, remaining) = match r.mode {
+            Mode::Training => (Phase::Live, r.live),
+            Mode::Relay => (Phase::Buy, r.buy),
+            Mode::Deathmatch | Mode::TeamDeathmatch => (Phase::Buy, r.buy.min(3.)),
+        };
         Self {
-            phase: if relay { Phase::Buy } else { Phase::Live },
-            remaining: if relay { r.buy } else { r.live },
+            phase,
+            remaining,
             round: 1,
             ..Default::default()
         }
@@ -203,6 +207,14 @@ impl Status {
         }
         self.remaining = (self.remaining - dt).max(0.);
         if r.mode != Mode::Relay {
+            if self.phase == Phase::Buy {
+                if self.remaining > 0. {
+                    return None;
+                }
+                self.phase = Phase::Live;
+                self.remaining = r.live;
+                return Some(Change::Live);
+            }
             if self.remaining <= 0. || self.score.iter().any(|n| *n >= r.limit) {
                 self.phase = Phase::Final;
                 let tied = self.score[0] == self.score[1];

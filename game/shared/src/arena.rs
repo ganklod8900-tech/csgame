@@ -208,7 +208,8 @@ impl Arena {
         p.name = name;
     }
     pub fn change_squad(&mut self, l: &Level, id: usize, other: usize) -> bool {
-        if self.frame.status.phase != Phase::Buy
+        if self.rules.mode == Mode::Deathmatch
+            || self.frame.status.phase != Phase::Buy
             || id >= 10
             || other >= 10
             || id / 5 == other / 5
@@ -269,7 +270,7 @@ impl Arena {
                 p.armor = 100
             }
             Purchase::Tool => {
-                if p.tool || p.side == self.frame.status.attack {
+                if mode != Mode::Relay || p.tool || p.side == self.frame.status.attack {
                     return false;
                 }
                 p.tool = true
@@ -626,6 +627,7 @@ mod tests {
                 ..Default::default()
             },
         );
+        a.frame.status.phase = Phase::Live;
         a.wound(8, 7, Kind::Rifle, Zone::Head, 250);
         a.step(&l, [Command::default(); 10], [0; 10]);
         assert_eq!(a.frame.status.phase, Phase::Final);

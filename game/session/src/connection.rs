@@ -50,6 +50,7 @@ pub struct Connection {
     counter: u32,
     offset: Vec3,
     pub id: Option<usize>,
+    pub waiting_for: u8,
     pub rules: Rules,
     pub frame: Option<Frame>,
     pub visible: [bool; 10],
@@ -98,6 +99,7 @@ impl Connection {
             counter: 0,
             offset: Vec3::ZERO,
             id: None,
+            waiting_for: 0,
             rules: Rules::default(),
             frame: None,
             visible: [false; 10],
@@ -247,11 +249,13 @@ impl Connection {
                     cmd_ack,
                     ack,
                     tick_us,
+                    waiting_for,
                     reliable,
                     update,
                     sounds,
                 } if token == self.token && self.id.is_some() && tick > self.newest_tick => {
-                    if cmd_ack > self.seq
+                    if waiting_for > 10
+                        || cmd_ack > self.seq
                         || cmd_ack < self.ack
                         || sounds.len() > 16
                         || !sounds.iter().all(Event::valid)
@@ -286,6 +290,7 @@ impl Connection {
                         self.offset = Vec3::ZERO;
                     }
                     self.last = now;
+                    self.waiting_for = waiting_for;
                     self.stats.packet(packet);
                     self.stats.tick_ms = tick_us as f32 * 0.001;
                     let rtt = self.clock.wrapping_sub(clock);
@@ -319,7 +324,12 @@ impl Connection {
                         self.timeline.pop_front();
                     }
                     // Restore the exact server body + gun timers, then replay input still in flight.
-                    for (n, cmd) in self.pending.iter().enumerate() {
+                    for (n, cmd) in self
+                        .pending
+                        .iter()
+                        .take(if self.waiting_for == 0 { usize::MAX } else { 0 })
+                        .enumerate()
+                    {
                         predict(
                             &mut frame.players[id],
                             l,
@@ -400,7 +410,9 @@ impl Connection {
         while self.pending.len() > self.rules.hz as usize * 2 {
             self.pending.pop_front();
         }
-        if let Some(frame) = self.frame.as_mut() {
+        if self.waiting_for == 0
+            && let Some(frame) = self.frame.as_mut()
+        {
             let p = &mut frame.players[id];
             let old = p.kit.reload;
             if let Some(fire) = predict(p, level, self.rules, &frame.status, cmd, self.seq) {

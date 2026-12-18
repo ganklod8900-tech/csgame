@@ -173,6 +173,8 @@ pub fn overlay(
         }
     }
     let line = match status.phase {
+        _ if v.waiting_for > 0 => format!("ОЖИДАНИЕ ИГРОКОВ   /   НЕ ХВАТАЕТ {}", v.waiting_for),
+        Phase::Buy if v.rules.mode != Mode::Relay => "СТАРТ   /   B  ВЫБОР ОРУЖИЯ".to_owned(),
         Phase::Buy => format!("ПОДГОТОВКА  ·  B  МАГАЗИН  /  {} ¤", me.credits),
         Phase::Armed => format!(
             "УСТРОЙСТВО   /   {}",
@@ -490,7 +492,8 @@ pub fn overlay(
                         }
                     });
                 }
-                if status.phase == Phase::Buy
+                if !solo
+                    && status.phase == Phase::Buy
                     && *page == Page::Score
                     && let Some(m) = live
                     && ui.button("Сменить отряд").clicked()
@@ -540,7 +543,8 @@ pub fn shop(ctx: &Context, view: &View, l: &Level, live: &Live, page: &mut Page)
                 .into_iter()
                 .filter(|w| *w != Kind::Blade)
                 .map(Purchase::Weapon)
-                .chain([Purchase::Plate, Purchase::Tool]);
+                .chain([Purchase::Plate, Purchase::Tool])
+                .filter(|i| *i != Purchase::Tool || view.rules.mode == Mode::Relay);
             for item in items {
                 let price = if view.rules.mode == Mode::Relay {
                     item.price(&l.catalog)

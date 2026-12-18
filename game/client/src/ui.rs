@@ -429,6 +429,7 @@ pub fn menu(
     quit: &mut bool,
     level: &Level,
     equip: &mut Option<Kind>,
+    playback: bool,
 ) {
     if *page == Page::Play {
         return;
@@ -461,7 +462,7 @@ pub fn menu(
                         if ui.button("Продолжить     ESC").clicked() {
                             *page = Page::Play
                         }
-                        if ui.button("Арсенал     B").clicked() {
+                        if !playback && ui.button("Арсенал     B").clicked() {
                             *page = Page::Arsenal
                         }
                         if ui.button("Настройки     F2").clicked() {
@@ -474,11 +475,19 @@ pub fn menu(
                             *quit = true
                         }
                         ui.separator();
-                        ui.label("E  ·  Реле       Tab  ·  Счёт       Enter  ·  Чат");
-                        ui.label("WASD  ·  Движение       Shift  ·  Тихий шаг");
-                        ui.label("ЛКМ  ·  Огонь       ПКМ  ·  Прицел");
-                        ui.label("R  ·  Перезарядка       F  ·  Осмотр");
-                        ui.label("1–4  ·  Смена оружия       C  ·  Присесть");
+                        if playback {
+                            ui.label("Пробел  ·  Пуск и пауза");
+                            ui.label("Влево и вправо  ·  Шаг 5 секунд");
+                            ui.label("Вверх и вниз  ·  Скорость повтора");
+                            ui.label("V  ·  Сменить игрока");
+                            ui.label("Home  ·  К началу записи");
+                        } else {
+                            ui.label("E  ·  Реле       Tab  ·  Счёт       Enter  ·  Чат");
+                            ui.label("WASD  ·  Движение       Shift  ·  Тихий шаг");
+                            ui.label("ЛКМ  ·  Огонь       ПКМ  ·  Прицел");
+                            ui.label("R  ·  Перезарядка       F  ·  Осмотр");
+                            ui.label("1–4  ·  Смена оружия       C  ·  Присесть");
+                        }
                     }
                     Page::Settings => {
                         quality(ui, prefs);

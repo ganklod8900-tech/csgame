@@ -702,6 +702,7 @@ impl Host {
         }
     }
     fn snapshot(&mut self, socket: &UdpSocket, i: usize) -> Result<()> {
+        let waiting_for = self.config.wait_for_players.saturating_sub(self.humans());
         let Some(p) = &mut self.peers[i] else {
             return Ok(());
         };
@@ -728,6 +729,7 @@ impl Host {
             cmd_ack: p.commands.consumed,
             ack: p.notices.ack(),
             tick_us: self.tick_us,
+            waiting_for,
             reliable: p.notices.batch(NOTICES, 840),
             update,
             sounds: std::mem::take(&mut p.events),

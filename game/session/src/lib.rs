@@ -35,6 +35,7 @@ pub struct View {
     pub visible: [bool; 10],
     pub rules: Rules,
     pub stats: NetworkStats,
+    pub waiting_for: u8,
     pub instant: Instant,
 }
 // Input sampled before a spawn or a change of team cannot control the new body.
@@ -192,6 +193,7 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
                 visible,
                 rules: c.rules,
                 stats: c.stats.clone(),
+                waiting_for: c.waiting_for,
                 instant: now,
             });
             (c.rules.hz, v)
@@ -223,7 +225,7 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
                     _ => (),
                 }
             }
-            if !paused {
+            if !paused && controlled.is_some() {
                 let mut commands = squad.update(&level, nav, arena);
                 if controlled != Some(Control::of(owner, &arena.frame)) {
                     cmd = Command {
@@ -245,6 +247,7 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
                     visible: [true; 10],
                     rules: arena.rules,
                     stats,
+                    waiting_for: 0,
                     instant: now,
                 }),
             )

@@ -575,6 +575,7 @@ impl Studio {
         let mut s = Scene::new(cam, self.elapsed);
         if let Some(test) = &self.play {
             let view = View {
+                waiting_for: 0,
                 id: 0,
                 frame: test.sim.frame.clone(),
                 visible: [true; 10],

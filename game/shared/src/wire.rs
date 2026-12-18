@@ -4,7 +4,7 @@ use super::*;
 use crate::arena::{Frame, PLAYERS, Purchase};
 use bw_modes::{Mode, Rules, Status};
 use tide_net::{Delta, Reliable};
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 pub const ACTIONS: usize = 4;
 pub const NOTICES: usize = 12;
 pub const DISCOVERY_BYTES: usize = 448;
@@ -126,6 +126,7 @@ pub enum Answer {
         cmd_ack: u32,
         ack: u32,
         tick_us: u32,
+        waiting_for: u8,
         reliable: Vec<Reliable<Notice>>,
         update: Delta,
         sounds: Vec<Event>,

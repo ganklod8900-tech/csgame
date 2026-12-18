@@ -152,3 +152,164 @@ impl Reader {
         Ok(sample)
     }
 }
+
+/// Two decoded samples suffice for a presentation at any display rate.
+/// Every *crossed* sample contributes its events once, even below 16 FPS.
+pub struct Timeline {
+    reader: Reader,
+    index: usize,
+    left: Sample,
+    right: Option<Sample>,
+    fresh: bool,
+}
+impl Timeline {
+    pub fn open(path: &Path, l: &Level) -> Result<Self> {
+        let mut reader = Reader::open(path, l)?;
+        let left = reader.at(0)?;
+        Ok(Self {
+            reader,
+            index: 0,
+            left,
+            right: None,
+            fresh: true,
+        })
+    }
+    pub fn rules(&self) -> Rules {
+        self.reader.rules
+    }
+    pub fn duration(&self) -> f32 {
+        (self.reader.count() - 1) as f32 / 16.
+    }
+    pub fn frame(
+        &mut self,
+        seconds: f32,
+        jump: bool,
+        mut event: impl FnMut(Event),
+    ) -> Result<Frame> {
+        ensure!(seconds.is_finite(), "Invalid replay position");
+        let position =
+            (seconds.clamp(0., self.duration()) * 16.).min((self.reader.count() - 1) as f32);
+        let id = position as usize;
+        let seek = jump || id < self.index || id > self.index + 64;
+        if self.fresh && !seek {
+            self.left.events.iter().copied().for_each(&mut event);
+        }
+        self.fresh = false;
+        if seek && self.index != id {
+            self.left = self.reader.at(id)?;
+            self.right = None;
+            self.index = id;
+        }
+        while self.index < id {
+            self.left = match self.right.take() {
+                Some(s) => s,
+                None => self.reader.at(self.index + 1)?,
+            };
+            self.index += 1;
+            self.left.events.iter().copied().for_each(&mut event);
+        }
+        if self.index + 1 < self.reader.count() && self.right.is_none() {
+            self.right = Some(self.reader.at(self.index + 1)?);
+        }
+        let mut out = self.left.frame.clone();
+        if let Some(r) = &self.right {
+            interpolate(&mut out, &r.frame, position.fract());
+        }
+        Ok(out)
+    }
+}
+fn interpolate(frame: &mut Frame, next: &Frame, t: f32) {
+    if frame.status.round != next.status.round || next.tick <= frame.tick || t <= 0. {
+        return;
+    }
+    let mix = |a: f32, b: f32| a + (b - a) * t;
+    if frame.status.phase == next.status.phase {
+        frame.status.remaining = mix(frame.status.remaining, next.status.remaining);
+        if frame.status.actor == next.status.actor {
+            frame.status.progress = mix(frame.status.progress, next.status.progress);
+        }
+    }
+    for (p, q) in frame.players.iter_mut().zip(&next.players) {
+        if p.alive() != q.alive()
+            || p.name != q.name
+            || p.body.feet.distance_squared(q.body.feet) > 9.
+        {
+            continue;
+        }
+        p.body.feet = p.body.feet.lerp(q.body.feet, t);
+        p.body.velocity = p.body.velocity.lerp(q.body.velocity, t);
+        let yaw = q.look.yaw - p.look.yaw;
+        let a = p.look.yaw + yaw.sin().atan2(yaw.cos()) * t;
+        p.look.yaw = a.sin().atan2(a.cos());
+        p.look.pitch = mix(p.look.pitch, q.look.pitch);
+        p.dead_time = mix(p.dead_time, q.dead_time);
+        if p.kit.kind() == q.kit.kind() && p.kit.shots == q.kit.shots {
+            p.kit.since_fire = mix(p.kit.since_fire, q.kit.since_fire);
+            p.kit.recoil = p.kit.recoil.lerp(q.kit.recoil, t);
+            if p.kit.reload >= q.kit.reload {
+                p.kit.reload = mix(p.kit.reload, q.kit.reload);
+            }
+            if p.kit.draw >= q.kit.draw {
+                p.kit.draw = mix(p.kit.draw, q.kit.draw);
+            }
+        }
+    }
+    for g in &mut frame.objects.flying {
+        if let Some(h) = next.objects.flying.iter().find(|h| {
+            g.owner == h.owner && g.kind == h.kind && h.age >= g.age && h.age - g.age < 0.1
+        }) {
+            g.pos = g.pos.lerp(h.pos, t);
+            g.age = mix(g.age, h.age);
+        }
+    }
+    for s in &mut frame.objects.smoke {
+        if let Some(r) = next
+            .objects
+            .smoke
+            .iter()
+            .find(|r| s.pos == r.pos && r.age >= s.age)
+        {
+            s.age = mix(s.age, r.age);
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn smooth_camera_events_and_seek() -> Result<()> {
+        let l = Level::load(Path::new("../../assets"))?;
+        let rules = Rules::default();
+        let mut a = arena::Arena::new(&l, rules);
+        let file =
+            std::env::temp_dir().join(format!("tide-replay-{}-test.replay", std::process::id()));
+        {
+            let mut writer = Writer::create(&file, rules, &l)?;
+            for i in 0..8 {
+                a.frame.tick = 4 * (i + 1);
+                a.frame.players[0].body.feet.x = i as f32;
+                a.frame.players[0].look.yaw = if i == 0 { 3.1 } else { -3.1 };
+                writer.tick(
+                    &a.frame,
+                    &[Event::Break {
+                        pos: Vec3::X * i as f32,
+                    }],
+                )?;
+            }
+            writer.flush()?;
+        }
+        let mut replay = Timeline::open(&file, &l)?;
+        let mut events = vec![];
+        let f = replay.frame(0.5 / 16., false, |e| events.push(e))?;
+        assert_eq!(f.players[0].body.feet.x, 0.5);
+        assert!(f.players[0].look.yaw.abs() > 3.13);
+        replay.frame(5.7 / 16., false, |e| events.push(e))?;
+        replay.frame(5.8 / 16., false, |e| events.push(e))?;
+        assert_eq!(events.len(), 6);
+        let f = replay.frame(2. / 16., true, |_| panic!("repeated sound after a seek"))?;
+        assert_eq!(f.players[0].body.feet.x, 2.);
+        drop(replay);
+        std::fs::remove_file(file)?;
+        Ok(())
+    }
+}

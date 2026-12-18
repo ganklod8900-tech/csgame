@@ -9,8 +9,10 @@ mod match_ui;
 use bw_bots::Difficulty;
 use bw_modes::{Mode, Phase, Rules};
 use bw_session::{Live, MatchKind, View};
-use bw_shared::{replay, wire::Notice};
+use bw_shared::wire::Notice;
+mod playback;
 use content::Actors;
+use playback::Playback;
 mod ui;
 use anyhow::{Context, Result};
 use bw_movement::Motion;
@@ -213,44 +215,6 @@ impl Args {
         Ok(out)
     }
 }
-struct Playback {
-    reader: replay::Reader,
-    time: f32,
-    paused: bool,
-    id: usize,
-    last: usize,
-}
-impl Playback {
-    fn new(path: &std::path::Path, level: &Level) -> Result<Self> {
-        Ok(Self {
-            reader: replay::Reader::open(path, level)?,
-            time: 0.,
-            paused: false,
-            id: 0,
-            last: usize::MAX,
-        })
-    }
-    fn read(&mut self, dt: f32, notes: &mut Vec<Notice>) -> Result<Option<View>> {
-        if !self.paused {
-            self.time += dt
-        }
-        let idx = ((self.time * 16.) as usize).min(self.reader.count() - 1);
-        if idx == self.last {
-            return Ok(None);
-        }
-        let sample = self.reader.at(idx)?;
-        self.last = idx;
-        notes.extend(sample.events.iter().copied().map(Notice::Event));
-        Ok(Some(View {
-            id: self.id,
-            frame: sample.frame,
-            visible: [true; 10],
-            rules: self.reader.rules,
-            stats: Default::default(),
-            instant: Instant::now(),
-        }))
-    }
-}
 struct Game {
     g: Graphics,
     front: Front,
@@ -280,6 +244,7 @@ struct Game {
     seq: u32,
     page: Page,
     quit: bool,
+    had_focus: bool,
 }
 impl Game {
     fn new(ev: &ActiveEventLoop, args: &Args) -> Result<Self> {
@@ -391,6 +356,7 @@ impl Game {
             seq: 0,
             page,
             quit: false,
+            had_focus: false,
         })
     }
     fn open(&mut self, page: Page) {
@@ -625,7 +591,7 @@ impl Game {
             if self.input.take(Key::F4) && self.view.is_some() {
                 self.open(Page::Score)
             }
-            if self.input.take(Key::KeyF) {
+            if self.input.take(Key::KeyF) && self.replay.is_none() {
                 self.hands.inspect = 2.34
             }
             if self.input.take(Key::Enter) && self.live.is_some() {
@@ -634,7 +600,7 @@ impl Game {
         }
         self.feedback.update(dt);
         let playing = self.page == Page::Play;
-        if playing {
+        if playing && self.replay.is_none() {
             self.hands.sway = (self.hands.sway
                 + self.input.motion * glam::Vec2::new(-0.00013, 0.00008))
             .clamp(glam::Vec2::splat(-0.017), glam::Vec2::splat(0.017));
@@ -654,22 +620,18 @@ impl Game {
                 }
             }
         } else if let Some(r) = self.replay.as_mut() {
-            if playing {
-                if self.input.take(Key::Space) {
-                    r.paused = !r.paused
-                }
-                if self.input.take(Key::ArrowRight) {
-                    r.time = (r.time + 5.).min((r.reader.count() - 1) as f32 / 16.);
-                }
-                if self.input.take(Key::ArrowLeft) {
-                    r.time = (r.time - 5.).max(0.);
-                }
-                if self.input.take(Key::KeyV) {
-                    r.id = (r.id + 1) % 10;
-                    r.last = usize::MAX
+            let (view, jumped) = r.read(&mut self.input, real, playing, &mut self.notes)?;
+            if jumped {
+                self.actors = Default::default();
+                self.hands = Default::default();
+                self.feedback = Default::default();
+                self.log = Default::default();
+                self.effects.reset();
+                if let Some(s) = &mut self.sound {
+                    s.reset();
                 }
             }
-            r.read(if playing { real.min(0.4) } else { 0. }, &mut self.notes)?
+            Some(view)
         } else {
             None
         };
@@ -720,6 +682,7 @@ impl Game {
                     .extend(self.range.events.drain(..).map(Notice::Event));
             }
         }
+        let dt = self.replay.as_ref().map_or(dt, |r| r.step);
         let id = self.view.as_ref().map_or(0, |v| v.id);
         let mut spectator = id;
         let mut allies = vec![];
@@ -865,22 +828,8 @@ impl Game {
                     {
                         match_ui::shop(ctx, v, &self.level, live, &mut menu);
                     }
-                    if let Some(r) = self.replay.as_ref() {
-                        let screen = ctx.content_rect();
-                        let paint = ctx.debug_painter();
-                        ui::text(
-                            &paint,
-                            egui::pos2(screen.center().x, screen.bottom() - 49.),
-                            egui::Align2::CENTER_CENTER,
-                            format!(
-                                "REPLAY  {:.1}s    {}    V  /  {}   ◀  ▶",
-                                r.time,
-                                if r.paused { "PAUSED" } else { "PLAY" },
-                                p.name
-                            ),
-                            ui::mono(14.),
-                            ui::PAPER,
-                        );
+                    if let Some(r) = &self.replay {
+                        r.overlay(ctx, &p.name);
                     }
                 } else if self.live.is_some() {
                     egui::CentralPanel::default().show(ctx, |ui| {
@@ -914,6 +863,7 @@ impl Game {
                         &mut self.quit,
                         &self.level,
                         &mut equip,
+                        self.replay.is_some(),
                     );
                 }
             },
@@ -1016,7 +966,10 @@ impl ApplicationHandler for App {
                 g.save();
                 e.exit()
             }
-            WindowEvent::Focused(false) if self.args.frames == 0 && g.page == Page::Play => {
+            WindowEvent::Focused(true) => g.had_focus = true,
+            WindowEvent::Focused(false)
+                if g.had_focus && self.args.frames == 0 && g.page == Page::Play =>
+            {
                 g.open(Page::Pause)
             }
             WindowEvent::Resized(size) => g.g.resize(size.width, size.height),
