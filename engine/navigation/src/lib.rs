@@ -100,8 +100,7 @@ impl NavMesh {
         nav
     }
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
-        std::fs::write(path, serde_json::to_vec(self)?)?;
-        Ok(())
+        tide_core::atomic_write(path.as_ref(), &serde_json::to_vec(self)?)
     }
     pub fn load(path: impl AsRef<Path>, w: &World) -> Result<Self> {
         let n: Self = serde_json::from_slice(&std::fs::read(path)?)?;

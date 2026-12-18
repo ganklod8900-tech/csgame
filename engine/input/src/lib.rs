@@ -105,6 +105,13 @@ impl Input {
             (key(Key::KeyW) - key(Key::KeyS)) as f32,
         )
     }
+    /// Discard unhandled edges in a UI frame. A fixed-step controller can
+    /// delay this until it has consumed the pending shot.
+    pub fn end_frame(&mut self) {
+        self.pressed.clear();
+        self.shot = false;
+        self.wheel = 0;
+    }
     pub fn fired(&mut self) -> bool {
         std::mem::take(&mut self.shot) || self.fire
     }

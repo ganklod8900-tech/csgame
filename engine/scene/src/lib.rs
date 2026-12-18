@@ -173,7 +173,7 @@ impl Bake {
         Ok(Self { nav, routes })
     }
     pub fn save(&self, path: &Path, world: &World) -> Result<()> {
-        tide_core::atomic_save(path, &self.nav)?;
+        self.nav.save(path)?;
         let loaded = NavMesh::load(path, world)?;
         ensure!(
             loaded.cells().count() == self.nav.cells().count(),

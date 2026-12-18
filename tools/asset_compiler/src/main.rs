@@ -98,9 +98,7 @@ fn inspect(root: &Path, path: &Path, check: bool) -> Result<Entry> {
         if check {
             ensure!(fs::read(&dest)? == data, "stale cache {}", dest.display());
         } else {
-            let temp = dest.with_extension("motion.tmp");
-            fs::write(&temp, data)?;
-            fs::rename(temp, &dest)?;
+            tide_core::atomic_write(&dest, &data)?;
         }
     }
     Ok(Entry {

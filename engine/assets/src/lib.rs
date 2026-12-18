@@ -261,8 +261,12 @@ impl Watch {
         Self { file, last }
     }
     pub fn changed(&mut self) -> bool {
-        let Ok(now) = self.file.metadata().and_then(|m| m.modified()) else {
-            return false;
+        let now = match self.file.metadata().and_then(|m| m.modified()) {
+            Ok(time) => time,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return self.last.take().is_some();
+            }
+            Err(_) => return false,
         };
         if self.last == Some(now) {
             return false;

@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+tide-core.workspace = true
 glam.workspace = true
 tide-physics.workspace = true
 anyhow.workspace = true

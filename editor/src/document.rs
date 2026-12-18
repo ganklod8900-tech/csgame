@@ -7,7 +7,7 @@ use std::{
     time::Instant,
 };
 use tide_assets::{Watch, material::Materials};
-use tide_core::atomic_save;
+use tide_core::output::Batch;
 use tide_particles::Tuning;
 use tide_physics::Map;
 use tide_scene::Bake;
@@ -123,7 +123,9 @@ impl Document {
         self.dirty = true;
     }
     pub fn save(&mut self) -> Result<(Level, Bake)> {
-        self.external();
+        if self.external() {
+            self.conflict = true;
+        }
         ensure!(
             !self.conflict,
             "На диске есть новые изменения. Перечитайте проект перед записью"
@@ -131,14 +133,19 @@ impl Document {
         let (level, bake) = self.data.snapshot().context("validation failed")?;
         let config = self.root.join("config");
         let d = &self.data;
+        let mut batch = Batch::default();
         for (name, spec) in Catalog::FILES.iter().zip(&d.weapons.0) {
-            atomic_save(&config.join(format!("weapons/{name}.json")), spec)?
+            batch.json(&config.join(format!("weapons/{name}.json")), spec)?;
         }
-        atomic_save(&config.join("hitboxes.json"), &d.boxes)?;
-        atomic_save(&config.join("particles.json"), &d.effects)?;
-        atomic_save(&config.join("materials.json"), &d.palette)?;
-        bake.save(&self.root.join("maps/caldera.nav"), &level.world)?;
-        atomic_save(&self.root.join("maps/caldera.json"), &d.map)?;
+        batch.json(&config.join("hitboxes.json"), &d.boxes)?;
+        batch.json(&config.join("particles.json"), &d.effects)?;
+        batch.json(&config.join("materials.json"), &d.palette)?;
+        let nav = self.root.join("maps/caldera.nav");
+        batch.stage(&nav, &serde_json::to_vec(&bake.nav)?)?;
+        batch.json(&self.root.join("maps/caldera.json"), &d.map)?;
+        ensure!(!self.external(), "Файлы изменены в другом приложении");
+        let count = batch.publish()?;
+        tracing::info!(files = count, routes = bake.routes, "scene saved");
         self.dirty = false;
         self.last = None;
         self.external();
@@ -160,5 +167,47 @@ mod tests {
         assert_eq!(doc.data.weapons.0[0].clip, 11);
         doc.data.boxes.height[0] = 99.;
         assert!(doc.data.snapshot().is_err());
+    }
+
+    #[test]
+    fn save_undo_avoids_unrelated_writes_and_protects_external_edits() -> Result<()> {
+        use std::fs;
+        let source = Path::new("../assets");
+        let root = std::env::temp_dir().join(format!("studio-project-{}", std::process::id()));
+        let original = Document::load(source)?;
+        for p in original
+            .watches
+            .iter()
+            .map(|w| w.file.clone())
+            .chain([source.join("maps/caldera.nav")])
+        {
+            let file = root.join(p.strip_prefix(source)?);
+            fs::create_dir_all(file.parent().unwrap())?;
+            fs::copy(p, file)?;
+        }
+        let mut doc = Document::load(&root)?;
+        let map = root.join("maps/caldera.json");
+        let nav = root.join("maps/caldera.nav");
+        let gun = root.join("config/weapons/rift.json");
+        let nav_original = fs::read(&nav)?;
+        let gun_original = fs::read(&gun)?;
+        let radius = doc.data.map.sites[0].radius;
+        doc.data.map.sites[0].radius += 0.1;
+        doc.checkpoint(false);
+        doc.save()?;
+        assert_eq!(Map::load(&map)?.sites[0].radius, radius + 0.1);
+        assert_eq!(fs::read(&nav)?, nav_original);
+        assert_eq!(fs::read(&gun)?, gun_original);
+        doc.undo(false);
+        doc.save()?;
+        assert_eq!(Map::load(&map)?.sites[0].radius, radius);
+        doc.data.map.sites[0].radius += 0.2;
+        doc.checkpoint(false);
+        fs::remove_file(&gun)?;
+        assert!(doc.save().is_err() && doc.conflict);
+        assert!(!gun.exists());
+        assert_eq!(Map::load(&map)?.sites[0].radius, radius);
+        fs::remove_dir_all(&root)?;
+        Ok(())
     }
 }

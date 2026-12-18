@@ -70,6 +70,7 @@ impl Studio {
         };
         let p = &draw.p;
         let response = ui.interact(rect, ui.id().with("scene"), Sense::click_and_drag());
+        self.viewport_hovered = response.hovered();
         if self.inspecting() {
             if response.dragged_by(egui::PointerButton::Primary) {
                 let drag = response.drag_delta();

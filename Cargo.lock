@@ -2834,6 +2834,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "tide-core",
  "tide-physics",
 ]
 
@@ -2905,7 +2906,6 @@ dependencies = [
  "anyhow",
  "glam 0.30.10",
  "serde",
- "tide-core",
  "tide-nav",
  "tide-physics",
 ]

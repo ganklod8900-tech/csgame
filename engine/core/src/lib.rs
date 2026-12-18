@@ -1,6 +1,8 @@
 //! Fixed-rate simulation clock and a right-handed, Y-up first-person camera.
 pub mod jobs;
+pub mod output;
 use glam::{Mat4, Quat, Vec3};
+pub use output::atomic_write;
 use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct Look {
@@ -79,13 +81,7 @@ pub fn asset_dir() -> std::path::PathBuf {
     "assets".into()
 }
 pub fn atomic_save<T: Serialize>(file: &std::path::Path, data: &T) -> anyhow::Result<()> {
-    if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent)?
-    }
-    let temp = file.with_extension("tmp");
-    std::fs::write(&temp, serde_json::to_vec_pretty(data)?)?;
-    std::fs::rename(temp, file)?;
-    Ok(())
+    atomic_write(file, &serde_json::to_vec_pretty(data)?)
 }
 #[cfg(test)]
 mod tests {

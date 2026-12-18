@@ -31,7 +31,7 @@ use tide_ui::Console;
 use winit::{
     application::ApplicationHandler,
     dpi::PhysicalSize,
-    event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent},
+    event::{DeviceEvent, DeviceId, MouseButton, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     window::{Window, WindowId},
 };
@@ -218,6 +218,7 @@ struct Studio {
     overlay: bool,
     navigation: bool,
     show_boxes: bool,
+    viewport_hovered: bool,
     follow: Option<usize>,
     action: Option<Action>,
     log_open: bool,
@@ -288,6 +289,7 @@ impl Studio {
             overlay: true,
             navigation: args.nav,
             show_boxes: false,
+            viewport_hovered: false,
             follow: None,
             action: None,
             log_open: true,
@@ -311,11 +313,15 @@ impl Studio {
     }
     fn status(&mut self, g: &mut Graphics, op: Action) {
         if let Err(e) = self.run(g, op) {
+            tracing::warn!(error=%e,"studio operation failed");
             self.console.log(format!("Ошибка  /  {e:#}"));
             self.log_open = true;
         }
     }
     fn run(&mut self, g: &mut Graphics, op: Action) -> Result<()> {
+        if !matches!(op, Action::Refresh | Action::Command(_)) {
+            tracing::info!(?op, "studio action");
+        }
         match op {
             Action::Quit => self.quit = true,
             Action::Undo(redo) => {
@@ -498,18 +504,8 @@ impl Studio {
             if input.take(Key::KeyF) {
                 self.status(g, Action::Focus);
             }
-            if input.down(Key::ControlLeft) || input.down(Key::ControlRight) {
-                if input.take(Key::KeyS) {
-                    self.status(g, Action::Save);
-                }
-                if input.take(Key::KeyZ) {
-                    self.status(g, Action::Undo(input.down(Key::ShiftLeft)))
-                }
-                if input.take(Key::KeyY) {
-                    self.status(g, Action::Undo(true))
-                }
-            }
         }
+        input.end_frame();
         self.elapsed += dt;
         if self.preview.playing {
             self.preview.clock += dt;
@@ -712,7 +708,7 @@ impl ApplicationHandler for App {
     }
     fn window_event(&mut self, ev: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(w) = &mut self.workspace else { return };
-        let used = w.g.event(&event);
+        w.g.event(&event);
         w.input.event(&event);
         match event {
             WindowEvent::CloseRequested => {
@@ -727,10 +723,35 @@ impl ApplicationHandler for App {
                 button: MouseButton::Right,
                 state,
                 ..
-            } if !used || state == ElementState::Released => w.input.capture(
-                &w.g.window,
-                state == ElementState::Pressed && !w.studio.inspecting(),
-            ),
+            } => {
+                let grabbing = state.is_pressed()
+                    && w.studio.viewport_hovered
+                    && !w.studio.inspecting()
+                    && w.studio.confirm.is_none();
+                if grabbing != w.input.captured {
+                    w.input.capture(&w.g.window, grabbing);
+                    tracing::info!(grabbing,eye=?w.studio.camera.eye,look=?w.studio.camera.look,"viewport camera");
+                }
+            }
+            // Resolve modifiers on the edge. A low refresh rate may put
+            // Ctrl down, S down and both releases into the same frame.
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state.is_pressed()
+                    && !event.repeat
+                    && !w.g.gui.wants_keyboard_input()
+                    && w.studio.confirm.is_none()
+                    && (w.input.down(Key::ControlLeft) || w.input.down(Key::ControlRight)) =>
+            {
+                if let winit::keyboard::PhysicalKey::Code(key) = event.physical_key {
+                    let redo = w.input.down(Key::ShiftLeft) || w.input.down(Key::ShiftRight);
+                    match key {
+                        Key::KeyS => w.studio.action = Some(Action::Save),
+                        Key::KeyZ => w.studio.action = Some(Action::Undo(redo)),
+                        Key::KeyY => w.studio.action = Some(Action::Undo(true)),
+                        _ => (),
+                    }
+                }
+            }
             WindowEvent::Resized(size) => w.g.resize(size.width, size.height),
             WindowEvent::RedrawRequested => match w.render(&self.args) {
                 Ok(true) => ev.exit(),
