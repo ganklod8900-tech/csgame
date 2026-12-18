@@ -1,0 +1,93 @@
+"""Validate local release archives in a fresh directory, never using workspace assets.
+
+    python tests/distribution.py
+    python tests/distribution.py --wine  # Windows binaries on Linux with Wine configured
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess as sp
+import tempfile
+import zipfile
+
+root = Path(__file__).resolve().parents[1]
+args = argparse.ArgumentParser()
+args.add_argument("--wine", action="store_true")
+args.add_argument("--no-demo", action="store_true")
+args.add_argument("--keep", action="store_true", help="Keep the two unpacked directories with logs")
+opt = args.parse_args()
+win = opt.wine or os.name == 'nt'
+name = 'Breakwater-' + ('win64' if win else 'linux')
+shots = root / '.run' / name
+shots.mkdir(parents=True, exist_ok=True)
+env = dict(os.environ)
+env.pop('BREAKWATER_ASSETS', None)
+env['RUST_LOG'] = 'info'
+if opt.wine:
+    runner = shutil.which("wine64") or shutil.which("wine")
+    assert runner, "Wine executable required"
+
+def unpack(temp, suffix):
+    base = name + suffix
+    zip_path = root / 'dist' / (base + '.zip')
+    digest = zip_path.with_suffix('.zip.sha256').read_text().split()[0]
+    assert digest == hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    with zipfile.ZipFile(zip_path) as z:
+        for f in z.namelist():
+            p = Path(f)
+            assert p.parts[0] == base and '..' not in p.parts
+            z.extract(f, temp)
+            if not win and len(p.parts) == 2 and not p.suffix:
+                (temp / p).chmod(0o755)
+    return temp / base
+
+def run(cwd, exe, *argv, shot=None, expect=()):
+    command = [str(cwd / (exe + ('.exe' if win else ''))), *map(str, argv)]
+    if shot:
+        command.extend(['--capture', shot+'.png'])
+    if opt.wine:
+        command.insert(0, runner)
+    log = shots / ((shot or exe) + '.log')
+    with log.open("wb") as out:
+        result = sp.run(command, cwd=cwd, env=env, stdout=out, stderr=sp.STDOUT, timeout=150)
+    text = log.read_text(errors='replace')
+    assert result.returncode == 0 and all(s in text for s in expect), text[-2200:]
+    if shot:
+        path = cwd / (shot+'.png')
+        png = path.read_bytes()
+        assert png[:8] == b'\x89PNG\r\n\x1a\n' and len(png)>15000
+        size = next(str(argv[i+1]) for i,a in enumerate(argv) if a == '--size')
+        assert struct.unpack('>II',png[16:24]) == tuple(map(int,size.split('x')))
+        shutil.copyfile(path, shots / path.name)
+    print('PASS', shot or exe, text.splitlines()[-1][:140], flush=True)
+
+def check(temp):
+    cli, srv = unpack(temp, ''), unpack(temp, '-server')
+    assert not (srv/'assets/models').exists() and not (srv/'assets/sounds').exists()
+    if win:
+        for key in ['Play','Bots','Studio','Range','Vulkan','DirectX12','LocalServer']:
+            assert (cli / (key+'.cmd')).is_file()
+    run(cli,'asset-compiler','--check',expect=['Content ID'])
+    common = ['--size','1024x576','--preset','Low']
+    run(cli,'breakwater','--test-play','--frames',53,*common,shot='reload',expect=['shots=1 kills=1','frames=53'])
+    if not opt.no_demo:
+        run(cli,'breakwater','--replay','replays/caldera.replay','--frames',12,*common,shot='replay',expect=['match state'])
+    run(cli,'tide-editor','--nav','--frames',5,'--size','1224x690',shot='studio')
+    run(srv,'breakwater-server','--config','assets/config/server.json','--bind','127.0.0.1:0',
+        '--wait',0,'--tickrate',128,'--ticks',320,'--record','trial.replay',expect=['ticks: 320'])
+    # Cross-build check. A native reader checks every frame produced by the standalone server.
+    tool = root / 'target/release' / ('field-test.exe' if os.name=='nt' else 'field-test')
+    sp.run([tool,'replay=trial.replay'],cwd=srv,env=env,check=True)
+    print('Verified',name,'screenshots in',shots,flush=True)
+
+if __name__ == "__main__":
+    if opt.keep:
+        place = Path(tempfile.mkdtemp(prefix=name+'-'))
+        print(place,flush=True)
+        check(place)
+    else:
+        with tempfile.TemporaryDirectory(prefix=name+'-') as tmp:
+            check(Path(tmp))
