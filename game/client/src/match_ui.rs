@@ -382,102 +382,20 @@ pub fn overlay(
             .title_bar(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-            .max_height(screen.height() - 32.)
-            .vscroll(true)
+            .auto_sized()
             .show(ctx, |ui| {
-                ui.set_min_width((screen.width() - 56.).min(575.));
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(if status.phase == Phase::Final {
-                            "MATCH   /   FINAL"
-                        } else {
-                            "CALDERA   /   07"
-                        })
-                        .font(title(29.))
-                        .color(MINT),
-                    );
-                    ui.label(mode_label(v.rules.mode));
-                });
-                for t in 0..if solo { 1 } else { 2 } {
-                    ui.separator();
-                    ui.label(
-                        RichText::new(if solo {
-                            format!("РЕЙТИНГ   /   ДО {}", v.rules.limit)
-                        } else {
-                            format!("{}   /   {}", side(t), status.score[t as usize])
-                        })
-                        .font(title(20.))
-                        .color(color(t)),
-                    );
-                    Grid::new(("score", t))
-                        .striped(true)
-                        .min_col_width(48.)
-                        .show(ui, |ui| {
-                            for label in [
-                                "Игрок",
-                                "ОЗ",
-                                "Устр.",
-                                "Смерти",
-                                "Очки",
-                                if solo { "Место" } else { "Кредиты" },
-                            ] {
-                                ui.weak(label);
-                            }
-                            ui.end_row();
-                            let mut players: Vec<_> = frame
-                                .players
-                                .iter()
-                                .filter(|p| !p.name.is_empty() && (solo || p.side == t))
-                                .collect();
-                            players.sort_by_key(|p| std::cmp::Reverse(p.kills));
-                            for player in players {
-                                let name = format!(
-                                    "{} {}",
-                                    if player.bot { "·" } else { "" },
-                                    player.name
-                                );
-                                ui.colored_label(
-                                    if player.id == me.id { MINT } else { PAPER },
-                                    name,
-                                );
-                                ui.label(if !player.alive() {
-                                    "×".into()
-                                } else if frame.allied(v.rules.mode, v.id, player.id as usize) {
-                                    player.hp.to_string()
-                                } else {
-                                    "—".into()
-                                });
-                                ui.label(player.kills.to_string());
-                                ui.label(player.deaths.to_string());
-                                ui.label(player.points.to_string());
-                                ui.label(if solo {
-                                    format!(
-                                        "#{}",
-                                        1 + frame
-                                            .players
-                                            .iter()
-                                            .filter(|p| p.kills > player.kills)
-                                            .count()
-                                    )
-                                } else if player.side == me.side {
-                                    player.credits.to_string()
-                                } else {
-                                    "—".into()
-                                });
-                                if !player.bot
-                                    && player.id != me.id
-                                    && live.is_some()
-                                    && ui.small_button("Жалоба").clicked()
-                                {
-                                    log.report = Some(player.id)
-                                }
-                                ui.end_row()
-                            }
-                        });
+                let interactive = *page == Page::Score || status.phase == Phase::Final;
+                if let Some(id) =
+                    crate::scoreboard::table(ui, v, interactive && live.is_some(), screen.size())
+                {
+                    log.report = Some(id);
+                }
+                if !interactive {
+                    log.report = None;
                 }
                 if let Some(id) = log.report {
-                    ui.horizontal(|ui| {
-                        ui.label("Причина");
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(format!("Жалоба / {}", frame.players[id as usize].name));
                         for reason in ["Грубость", "Нечестная игра", "Помехи"]
                         {
                             if ui.small_button(reason).clicked() {
@@ -490,29 +408,36 @@ pub fn overlay(
                                 log.report = None;
                             }
                         }
+                        if ui.small_button("Отмена").clicked() {
+                            log.report = None;
+                        }
                     });
                 }
-                if !solo
-                    && status.phase == Phase::Buy
-                    && *page == Page::Score
-                    && let Some(m) = live
-                    && ui.button("Сменить отряд").clicked()
-                {
-                    m.action(Action::SwitchTeam);
-                    *page = Page::Play;
-                }
-                if status.phase == Phase::Final {
-                    if let Some(m) = live
-                        && ui.button("Ещё матч").clicked()
-                    {
-                        m.action(Action::Rematch);
-                        *page = Page::Play
-                    }
-                    if ui.button("В меню").clicked() {
-                        *page = Page::Home
-                    }
-                } else if *page == Page::Score && ui.button("Закрыть").clicked() {
-                    *page = Page::Play
+                if interactive {
+                    ui.horizontal_wrapped(|ui| {
+                        if !solo
+                            && status.phase == Phase::Buy
+                            && *page == Page::Score
+                            && let Some(m) = live
+                            && ui.button("Сменить отряд").clicked()
+                        {
+                            m.action(Action::SwitchTeam);
+                            *page = Page::Play;
+                        }
+                        if status.phase == Phase::Final {
+                            if let Some(m) = live
+                                && ui.button("Ещё матч").clicked()
+                            {
+                                m.action(Action::Rematch);
+                                *page = Page::Play
+                            }
+                            if ui.button("В меню").clicked() {
+                                *page = Page::Home
+                            }
+                        } else if *page == Page::Score && ui.button("Закрыть").clicked() {
+                            *page = Page::Play
+                        }
+                    });
                 }
             });
     }

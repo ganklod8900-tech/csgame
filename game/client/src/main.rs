@@ -6,6 +6,7 @@ mod reload;
 mod tour;
 use front::{Choice, Front, Tab};
 mod match_ui;
+mod scoreboard;
 use bw_bots::Difficulty;
 use bw_modes::{Mode, Phase, Rules};
 use bw_session::{Live, MatchKind, View};
