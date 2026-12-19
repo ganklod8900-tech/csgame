@@ -1,0 +1,250 @@
+{
+  "clients": [
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 90,
+      "delay_ms": 0,
+      "jitter_ms": 0.8813218474388123,
+      "last_tick": 10032,
+      "loss_every": 0,
+      "missing_since_join": 0,
+      "pending": 0,
+      "ping_ms": 7.713554382324219,
+      "reconnects": 0,
+      "slot": 0,
+      "snapshots": 2518,
+      "swapped": true
+    },
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 81,
+      "delay_ms": 35,
+      "jitter_ms": 0.7535534501075745,
+      "last_tick": 10032,
+      "loss_every": 17,
+      "missing_since_join": 148,
+      "pending": 0,
+      "ping_ms": 46.47853469848633,
+      "reconnects": 0,
+      "slot": 5,
+      "snapshots": 2369,
+      "swapped": true
+    },
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 36,
+      "delay_ms": 0,
+      "jitter_ms": 0.6352153420448303,
+      "last_tick": 10032,
+      "loss_every": 0,
+      "missing_since_join": 0,
+      "pending": 0,
+      "ping_ms": 7.70559549331665,
+      "reconnects": 0,
+      "slot": 1,
+      "snapshots": 2518,
+      "swapped": true
+    },
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 21,
+      "delay_ms": 0,
+      "jitter_ms": 0.7049352526664734,
+      "last_tick": 10032,
+      "loss_every": 0,
+      "missing_since_join": 0,
+      "pending": 0,
+      "ping_ms": 7.906904220581055,
+      "reconnects": 0,
+      "slot": 6,
+      "snapshots": 2518,
+      "swapped": true
+    },
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 28,
+      "delay_ms": 0,
+      "jitter_ms": 1.0969562530517578,
+      "last_tick": 10032,
+      "loss_every": 0,
+      "missing_since_join": 0,
+      "pending": 0,
+      "ping_ms": 7.908573150634766,
+      "reconnects": 0,
+      "slot": 2,
+      "snapshots": 2518,
+      "swapped": true
+    },
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 33,
+      "delay_ms": 115,
+      "jitter_ms": 1.6434288024902344,
+      "last_tick": 10032,
+      "loss_every": 7,
+      "missing_since_join": 359,
+      "pending": 0,
+      "ping_ms": 125.43973541259766,
+      "reconnects": 0,
+      "slot": 7,
+      "snapshots": 2155,
+      "swapped": true
+    },
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 22,
+      "delay_ms": 115,
+      "jitter_ms": 1.5457937717437744,
+      "last_tick": 10032,
+      "loss_every": 7,
+      "missing_since_join": 359,
+      "pending": 0,
+      "ping_ms": 125.50885009765625,
+      "reconnects": 0,
+      "slot": 3,
+      "snapshots": 2155,
+      "swapped": true
+    },
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 23,
+      "delay_ms": 0,
+      "jitter_ms": 0.9231641888618469,
+      "last_tick": 10032,
+      "loss_every": 0,
+      "missing_since_join": 0,
+      "pending": 0,
+      "ping_ms": 7.960097312927246,
+      "reconnects": 0,
+      "slot": 8,
+      "snapshots": 2518,
+      "swapped": true
+    },
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 37,
+      "delay_ms": 65,
+      "jitter_ms": 0.7889283299446106,
+      "last_tick": 10032,
+      "loss_every": 11,
+      "missing_since_join": 228,
+      "pending": 0,
+      "ping_ms": 77.85060119628906,
+      "reconnects": 0,
+      "slot": 4,
+      "snapshots": 2288,
+      "swapped": true
+    },
+    {
+      "armor": true,
+      "chat": 4,
+      "corrections": 32,
+      "delay_ms": 65,
+      "jitter_ms": 0.8066089153289795,
+      "last_tick": 10032,
+      "loss_every": 11,
+      "missing_since_join": 116,
+      "pending": 0,
+      "ping_ms": 77.81559753417969,
+      "reconnects": 1,
+      "slot": 9,
+      "snapshots": 2282,
+      "swapped": true
+    }
+  ],
+  "hz": 128,
+  "rounds": [
+    {
+      "attack": 0,
+      "reason": "Detonated",
+      "round": 1,
+      "score": [
+        1,
+        0
+      ]
+    },
+    {
+      "attack": 0,
+      "reason": "Disarmed",
+      "round": 2,
+      "score": [
+        1,
+        1
+      ]
+    },
+    {
+      "attack": 1,
+      "reason": "Disarmed",
+      "round": 3,
+      "score": [
+        2,
+        1
+      ]
+    },
+    {
+      "attack": 1,
+      "reason": "Timeout",
+      "round": 4,
+      "score": [
+        3,
+        1
+      ]
+    }
+  ],
+  "seconds": 78.99351501464844,
+  "server": {
+    "ticks": 10106,
+    "rejected": 0,
+    "received": 98834,
+    "receive_yields": 17,
+    "send_errors": 0,
+    "receive_us": 844958,
+    "simulation_us": 830619,
+    "replication_us": 2018261,
+    "sent": 25201,
+    "voice_frames": 0,
+    "voice_deliveries": 0,
+    "bytes": 3304185,
+    "full_bytes": 9732031,
+    "delta_bytes": 1839445,
+    "joins": 11,
+    "max_tick_us": 62967,
+    "mean_tick_us": 366.26904809024296,
+    "p50_us": 64,
+    "p95_us": 1177,
+    "p99_us": 3862,
+    "over_budget": 45,
+    "late_starts": 111,
+    "discarded_ticks": 37,
+    "peak_lag_us": 57745,
+    "actual_hz": 127.52296422765667
+  },
+  "replay": {
+    "defuses": 2,
+    "frames": 1249,
+    "last_tick": 10030,
+    "plants": 3,
+    "shots": 194,
+    "victor": 0
+  },
+  "rules": {
+    "mode": "Relay",
+    "half": 2,
+    "buy": 2.5,
+    "live": 18.0,
+    "fuse": 6.0,
+    "intermission": 2.0,
+    "hz": 128,
+    "plant": 1.0,
+    "disarm": 2.0
+  }
+}

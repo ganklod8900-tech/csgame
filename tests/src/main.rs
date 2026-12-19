@@ -1,5 +1,6 @@
 //! Real UDP soak client. Exits with failure if traffic never produces verifiable state.
 mod radio;
+mod relay;
 use anyhow::{Context, Result, ensure};
 use bw_session::connection::{Conditions, Connection, probe};
 use bw_shared::{
@@ -17,6 +18,9 @@ use std::{
 async fn main() -> Result<()> {
     let level = Level::load(&tide_core::asset_dir())?;
     let args: Vec<_> = std::env::args().collect();
+    if let Some(path) = args.get(1).and_then(|s| s.strip_prefix("relay-replay=")) {
+        return relay::review(&level, Path::new(path));
+    }
     if let Some(path) = args.get(1).and_then(|s| s.strip_prefix("replay=")) {
         let mut r = replay::Reader::open(Path::new(path), &level)?;
         let mut prev = 0;
@@ -38,6 +42,9 @@ async fn main() -> Result<()> {
     let info = probe(&[addr], Duration::from_millis(180))?;
     ensure!(!info.is_empty(), "No UDP discovery response");
     let hz = info[0].1.hz;
+    if args.get(2).is_some_and(|arg| arg == "--relay") {
+        return relay::play(&level, addr, hz).await;
+    }
     let count = args.get(2).map_or(Ok(2), |a| a.parse::<usize>())?;
     ensure!((2..=10).contains(&count), "Expected 2..=10 clients");
     let voice = args.iter().any(|s| s == "--radio");

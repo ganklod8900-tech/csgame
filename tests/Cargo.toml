@@ -5,6 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+glam.workspace = true
+tide-nav.workspace = true
 tide-voice.workspace = true
 bw-session.workspace = true
 bw-shared.workspace = true
