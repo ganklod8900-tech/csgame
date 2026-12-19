@@ -5,6 +5,7 @@
 """
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -74,10 +75,17 @@ def check(temp):
     common = ['--size','1024x576','--preset','Low']
     run(cli,'breakwater','--test-play','--frames',53,*common,shot='reload',expect=['shots=1 kills=1','frames=53'])
     if not opt.no_demo:
+        if win:
+            assert '--events' in (cli/'Events.cmd').read_text()
         run(cli,'breakwater','--replay','replays/caldera.replay','--frames',12,*common,shot='replay',expect=['match state'])
+        run(cli,'breakwater','--replay','replays/caldera.replay','--events','--frames',7,
+            *common,shot='events',expect=['replay index ready markers=', 'match state'])
     run(cli,'tide-editor','--nav','--frames',5,'--size','1224x690',shot='studio')
     run(srv,'breakwater-server','--config','assets/config/server.json','--bind','127.0.0.1:0',
-        '--wait',0,'--tickrate',128,'--ticks',320,'--record','trial.replay',expect=['ticks: 320'])
+        '--wait',0,'--tickrate',128,'--ticks',320,'--record','trial.replay','--metrics','trial.json',expect=['ticks: 320'])
+    metrics=json.loads((srv/'trial.json').read_text())
+    assert metrics['ticks']==metrics['cpu_samples']==320
+    assert 0 < metrics['peak_tick'] <= 320 and metrics['peak_cpu_known']
     # Cross-build check. A native reader checks every frame produced by the standalone server.
     tool = root / 'target/release' / ('field-test.exe' if os.name=='nt' else 'field-test')
     sp.run([tool,'replay=trial.replay'],cwd=srv,env=env,check=True)

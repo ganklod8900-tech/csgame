@@ -22,7 +22,10 @@ use std::{
     time::{Duration, Instant},
 };
 use tide_nav::NavMesh;
-use tide_net::{Assembler, Bucket, Channel, Commands, Delta, History, MTU, fragment, pack, unpack};
+use tide_net::{
+    Assembler, Bucket, Channel, Commands, Delta, History, MAX_PACKET, MTU, fragment, pack,
+    pack_into, unpack,
+};
 use tide_profiler::thread_cpu_time;
 use tracing::{info, warn};
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -189,6 +192,10 @@ pub struct Metrics {
     pub expired_uses: u64,
     pub send_errors: u64,
     pub receive_us: u64,
+    pub socket_read_us: u64,
+    pub packet_handling_us: u64,
+    pub longest_read_us: u64,
+    pub longest_handler_us: u64,
     pub simulation_us: u64,
     pub replication_us: u64,
     pub sent: u64,
@@ -204,6 +211,9 @@ pub struct Metrics {
     /// The following measurements all describe the same worst wall tick.
     pub peak_tick: u32,
     pub peak_receive_us: u64,
+    pub peak_packets: u32,
+    pub peak_socket_read_us: u64,
+    pub peak_packet_handling_us: u64,
     pub peak_simulation_us: u64,
     pub peak_replication_us: u64,
     pub peak_tick_cpu_us: u64,
@@ -222,7 +232,17 @@ pub struct Metrics {
 }
 const TICK_WINDOW: usize = 16_384;
 
+#[derive(Default)]
+struct ReceiveSample {
+    packets: u32,
+    read: Duration,
+    dispatch: Duration,
+    longest_read: Duration,
+    longest_handler: Duration,
+}
+
 struct TickSample {
+    parts: ReceiveSample,
     receive: Duration,
     simulate: Duration,
     replicate: Duration,
@@ -234,7 +254,12 @@ impl Metrics {
         let micros = |t: Duration| t.as_micros() as u64;
         let total = micros(sample.receive + sample.simulate + sample.replicate)
             .min(u64::from(u32::MAX)) as u32;
+        let rx = sample.parts;
         self.receive_us += micros(sample.receive);
+        self.socket_read_us += micros(rx.read);
+        self.packet_handling_us += micros(rx.dispatch);
+        self.longest_read_us = self.longest_read_us.max(micros(rx.longest_read));
+        self.longest_handler_us = self.longest_handler_us.max(micros(rx.longest_handler));
         self.simulation_us += micros(sample.simulate);
         self.replication_us += micros(sample.replicate);
         if let Some(cpu) = sample.cpu {
@@ -252,6 +277,9 @@ impl Metrics {
             self.max_tick_us = total;
             self.peak_tick = self.ticks;
             self.peak_receive_us = micros(sample.receive);
+            self.peak_packets = rx.packets;
+            self.peak_socket_read_us = micros(rx.read);
+            self.peak_packet_handling_us = micros(rx.dispatch);
             self.peak_simulation_us = micros(sample.simulate);
             self.peak_replication_us = micros(sample.replicate);
             self.peak_cpu_known = sample.cpu.is_some();
@@ -279,6 +307,7 @@ pub struct Host {
     content: u32,
     packet: u32,
     assembler: Assembler,
+    outbound: Box<[u8]>,
     pub metrics: Metrics,
     recorder: Option<replay::Writer>,
     rates: HashMap<IpAddr, Budget>,
@@ -327,6 +356,7 @@ impl Host {
             content,
             packet: 0,
             assembler: Default::default(),
+            outbound: vec![0; MAX_PACKET].into_boxed_slice(),
             metrics: Default::default(),
             recorder,
             rates: Default::default(),
@@ -366,9 +396,9 @@ impl Host {
         }
     }
     fn send(&mut self, socket: &UdpSocket, addr: SocketAddr, msg: &Answer) -> Result<()> {
-        let data = pack(msg)?;
+        let data = pack_into(msg, &mut self.outbound)?;
         self.packet = self.packet.wrapping_add(1);
-        fragment(&data, self.packet, |d| {
+        fragment(data, self.packet, |d| {
             if let Ok(n) = socket.send_to(d, addr) {
                 self.metrics.sent += 1;
                 self.metrics.bytes += n as u64;
@@ -656,14 +686,12 @@ impl Host {
                     self.reject(addr, "packet rate");
                     return Ok(());
                 }
-                if cmds.len() > 6
-                    || cmds.iter().any(|c| {
-                        !c.valid()
-                            || c.seq == 0
-                            || c.seq.saturating_sub(peer.commands.consumed)
-                                > self.config.rules.hz as u32 * 4
-                    })
-                    || reliable.len() > ACTIONS
+                if cmds.samples().iter().any(|c| {
+                    !c.valid()
+                        || c.seq == 0
+                        || c.seq.saturating_sub(peer.commands.consumed)
+                            > self.config.rules.hz as u32 * 4
+                }) || reliable.len() > ACTIONS
                     || reliable.iter().any(|e| !e.payload.valid())
                 {
                     self.reject(addr, "invalid command");
@@ -677,7 +705,7 @@ impl Host {
                 peer.notices.confirm(ack);
                 self.arena.frame.players[id].bot = false;
                 if baseline >= peer.control_since && baseline <= self.arena.frame.tick {
-                    for c in cmds {
+                    for &c in cmds.samples() {
                         peer.commands.push(c.seq, c);
                     }
                 }
@@ -924,17 +952,28 @@ impl Host {
         // Leave time for gameplay and replication on every tick. Ingress
         // rates have a separate per-address and per-session token budget.
         let allowance = Duration::from_micros(400_000 / u64::from(self.config.rules.hz));
+        let mut parts = ReceiveSample::default();
         for attempt in 0..128 {
-            if attempt > 0 && start.elapsed() >= allowance {
+            let read_start = Instant::now();
+            if attempt > 0 && read_start.duration_since(start) >= allowance {
                 self.metrics.receive_yields += 1;
                 break;
             }
-            match socket.recv_from(&mut packet) {
+            let datagram = socket.recv_from(&mut packet);
+            let read_end = Instant::now();
+            let cost = read_end.duration_since(read_start);
+            parts.read += cost;
+            parts.longest_read = parts.longest_read.max(cost);
+            match datagram {
                 Ok((n, addr)) => {
+                    parts.packets += 1;
                     self.metrics.received += 1;
                     if let Err(e) = self.handle(socket, addr, &packet[..n]) {
                         self.reject(addr, &e.to_string())
                     }
+                    let cost = read_end.elapsed();
+                    parts.dispatch += cost;
+                    parts.longest_handler = parts.longest_handler.max(cost);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
                 Err(e)
@@ -966,6 +1005,7 @@ impl Host {
         }
         let finished = Instant::now();
         let sample = TickSample {
+            parts,
             receive: received.duration_since(start),
             simulate: simulated.duration_since(received),
             replicate: finished.duration_since(simulated),
@@ -1041,6 +1081,13 @@ mod tests {
         let mut window = Vec::new();
         let mut observe = |us, cpu: Option<u64>| {
             let sample = TickSample {
+                parts: ReceiveSample {
+                    packets: 2,
+                    read: Duration::from_micros(9),
+                    dispatch: Duration::from_micros(27),
+                    longest_read: Duration::from_micros(7),
+                    longest_handler: Duration::from_micros(16),
+                },
                 receive: Duration::from_micros(41),
                 simulate: Duration::from_micros(72),
                 replicate: Duration::from_micros(us),
@@ -1058,6 +1105,11 @@ mod tests {
         assert_eq!(m.thread_cpu_us, 802 + 121 * (u64::from(m.ticks) - 2));
         assert_eq!(m.over_budget, 2);
         assert_eq!(m.peak_tick, 2);
+        assert_eq!(m.peak_packets, 2);
+        assert_eq!(m.peak_socket_read_us, 9);
+        assert_eq!(m.peak_packet_handling_us, 27);
+        assert_eq!(m.longest_read_us, 7);
+        assert_eq!(m.longest_handler_us, 16);
         assert!(m.peak_cpu_known);
         assert_eq!(m.peak_tick_cpu_us, 802);
         assert_eq!(

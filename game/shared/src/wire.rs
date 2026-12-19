@@ -1,8 +1,10 @@
 //! Compact observer-specific state. Only the owner receives full inventory,
 //! economy, velocity and prediction timers. Unseen enemies have no transform.
+mod commands;
 use super::*;
 use crate::arena::{Frame, PLAYERS, Purchase};
 use bw_modes::{Mode, Rules, Status};
+pub use commands::CommandBatch;
 use tide_net::{Delta, Reliable};
 pub const VERSION: u32 = 12;
 pub const ACTIONS: usize = 4;
@@ -55,7 +57,7 @@ pub enum Request {
         echo: u32,
         ack: u32,
         reliable: Vec<Reliable<Action>>,
-        cmds: Vec<Command>,
+        cmds: CommandBatch,
     },
     Bye {
         token: u128,

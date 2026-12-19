@@ -12,7 +12,7 @@ use std::{
     net::{SocketAddr, UdpSocket},
     time::{Duration, Instant},
 };
-use tide_net::{Assembler, Channel, History, MTU, NetworkStats, fragment, pack, unpack};
+use tide_net::{Assembler, Channel, History, MTU, NetworkStats, datagram, fragment, pack, unpack};
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Conditions {
@@ -118,24 +118,18 @@ impl Connection {
     }
     fn transmit(&mut self, msg: Request) -> Result<()> {
         self.packet = self.packet.wrapping_add(1);
-        let bytes = pack(&msg)?;
-        ensure!(bytes.len() + 16 <= MTU, "Client command budget exceeded");
-        let mut err = None;
-        fragment(&bytes, self.packet, |packet| {
-            match self.socket.send(packet) {
-                Ok(n) => self.stats.out_bytes += n as u64,
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        ErrorKind::WouldBlock
-                            | ErrorKind::ConnectionRefused
-                            | ErrorKind::ConnectionReset
-                    ) => {}
-                Err(e) => err = Some(e),
-            }
-        })?;
-        if let Some(e) = err {
-            return Err(e.into());
+        let mut dst = [0u8; MTU];
+        let data = datagram(&msg, self.packet, &mut dst)?;
+        match self.socket.send(data) {
+            Ok(n) => self.stats.out_bytes += n as u64,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::WouldBlock
+                        | ErrorKind::ConnectionRefused
+                        | ErrorKind::ConnectionReset
+                ) => {}
+            Err(e) => return Err(e.into()),
         }
         Ok(())
     }
@@ -199,7 +193,9 @@ impl Connection {
             {
                 continue;
             }
-            if self.latched.len() < 256 {
+            if self.conditions.delay_ms == 0 && self.latched.is_empty() {
+                self.process_datagram(l, now, &data[..n])?;
+            } else if self.latched.len() < 256 {
                 self.latched.push_back(Datagram {
                     deadline: now + Duration::from_millis(self.conditions.delay_ms as u64),
                     data: data[..n].into(),
@@ -208,191 +204,195 @@ impl Connection {
         }
         while self.latched.front().is_some_and(|p| p.deadline <= now) {
             let p = self.latched.pop_front().unwrap();
-            let Ok(Some(bytes)) = self.assembler.push(&p.data, true) else {
-                continue;
-            };
-            let Ok(msg) = unpack::<Answer>(&bytes) else {
-                continue;
-            };
-            match msg {
-                Answer::Voice { token, packet }
-                    if token == self.token
-                        && self.id.is_some_and(|id| {
-                            let speaker = packet.sender as usize;
-                            speaker != id && speaker / 5 == id / 5
-                        })
-                        && self.rules.mode != bw_modes::Mode::Deathmatch
-                        && packet.block.valid()
-                        && self.radio.len() < 32 =>
-                {
-                    self.radio.push(packet)
-                }
-                Answer::Challenge { nonce, proof }
-                    if nonce == self.nonce && self.id.is_none() && proof != 0 =>
-                {
-                    if self.proof != proof {
-                        self.proof = proof;
-                        self.sent = None;
-                    }
-                }
-                Answer::Reject { nonce, reason } if nonce == self.nonce && self.id.is_none() => {
-                    anyhow::bail!("Server refused: {reason}")
-                }
-                Answer::Welcome {
-                    nonce,
-                    token,
-                    id,
-                    rules,
-                    names,
-                    tick,
-                } if nonce == self.nonce
-                    && self.proof != 0
-                    && id < 10
-                    && token != 0
-                    && (self.id.is_none() || tick >= self.newest_tick)
-                    && names.iter().all(|s| is_clean(s, 18)) =>
-                {
-                    if self.id.is_some() && self.token == token {
-                        continue;
-                    }
-                    self.rules = rules.validate()?;
-                    self.radio.clear();
-                    self.id = Some(id as usize);
-                    self.token = token;
-                    self.names = names;
-                    self.last = now;
-                    self.joined = Some(now);
-                    self.newest_tick = tick.saturating_sub(1);
-                    self.seq = 0;
-                    self.ack = 0;
-                    self.baseline = 0;
-                    self.last_seq = 0;
-                    self.reliable = Channel::default();
-                    self.pending.clear();
-                    self.timeline.clear();
-                    self.history = History::default();
-                    self.frame = None;
-                    self.stats = Default::default();
-                    self.offset = Vec3::ZERO;
-                    tracing::info!(id, tick, hz = rules.hz, "joined match");
-                }
-                Answer::Snapshot {
-                    token,
-                    packet,
-                    clock,
-                    tick,
-                    cmd_ack,
-                    ack,
-                    tick_us,
-                    waiting_for,
-                    reliable,
-                    update,
-                    sounds,
-                } if token == self.token && self.id.is_some() && tick > self.newest_tick => {
-                    if waiting_for > 10
-                        || cmd_ack > self.seq
-                        || cmd_ack < self.ack
-                        || sounds.len() > 16
-                        || !sounds.iter().all(Event::valid)
-                        || reliable.len() > NOTICES
-                        || reliable.iter().any(|v| !v.payload.valid())
-                    {
-                        continue;
-                    }
-                    let Ok(bytes) = update.decode(self.history.get(update.base)) else {
-                        self.baseline = 0;
-                        continue;
-                    };
-                    let Ok(snap) = unpack::<Snapshot>(&bytes) else {
-                        self.baseline = 0;
-                        continue;
-                    };
-                    let id = snap.me.id as usize;
-                    if !snap.validate(snap.me.id, &l.catalog) || snap.tick != tick {
-                        continue;
-                    }
-                    if self.id != Some(id)
-                        || self.frame.is_none()
-                        || self.frame.as_ref().is_some_and(|f| {
-                            f.status.round != snap.status.round
-                                || f.players[id].alive() != snap.me.alive()
-                        })
-                    {
-                        if self.id != Some(id) {
-                            self.radio.clear();
-                        }
-                        self.pending.clear();
-                        self.id = Some(id);
-                        self.timeline.clear();
-                        self.frame = None;
-                        self.offset = Vec3::ZERO;
-                    }
-                    self.last = now;
-                    self.waiting_for = waiting_for;
-                    self.stats.packet(packet);
-                    self.stats.tick_ms = tick_us as f32 * 0.001;
-                    let rtt = self.clock.wrapping_sub(clock);
-                    if clock != 0 && rtt <= 5000 {
-                        self.stats.pong(Duration::from_millis(rtt as u64))
-                    }
-                    self.last_seq = packet;
-                    self.reliable.confirm(ack);
-                    for note in reliable {
-                        if !self.reliable.accept(note.id) {
-                            continue;
-                        }
-                        if let Notice::Roster(names) = &note.payload {
-                            self.names.clone_from(names.as_ref())
-                        }
-                        self.events.push(note.payload)
-                    }
-                    self.history.insert(tick, bytes);
-                    self.baseline = tick;
-                    self.newest_tick = tick;
-                    self.ack = cmd_ack;
-                    self.snap_count += 1;
-                    self.events
-                        .extend(sounds.into_iter().take(32).filter(|e|!matches!(e,Event::Shot{source,..}|Event::Reload{source,..} if *source as usize==id)).map(Notice::Event));
-                    while self.pending.front().is_some_and(|c| c.seq <= cmd_ack) {
-                        self.pending.pop_front();
-                    }
-                    let (mut frame, visible) = snap.materialize(l, &self.names);
-                    self.timeline.push_back((frame.clone(), visible));
-                    while self.timeline.len() > 12 {
-                        self.timeline.pop_front();
-                    }
-                    // Restore the exact server body + gun timers, then replay input still in flight.
-                    for (n, cmd) in self
-                        .pending
-                        .iter()
-                        .take(if self.waiting_for == 0 { usize::MAX } else { 0 })
-                        .enumerate()
-                    {
-                        predict(
-                            &mut frame.players[id],
-                            l,
-                            self.rules,
-                            &frame.status,
-                            *cmd,
-                            tick.wrapping_add(n as u32 + 1),
-                        );
-                    }
-                    if let Some(old) = self.frame.as_ref() {
-                        let diff = old.players[id].body.feet - frame.players[id].body.feet;
-                        if diff.length() > 0.018 {
-                            self.corrections += 1;
-                        }
-                        if diff.length() < 0.58 {
-                            self.offset = (self.offset + diff).clamp_length_max(0.28)
-                        } else {
-                            self.offset = Vec3::ZERO
-                        }
-                    }
-                    self.visible = visible;
-                    self.frame = Some(frame);
-                }
-                _ => {}
+            self.process_datagram(l, now, &p.data)?;
+        }
+        Ok(())
+    }
+    fn process_datagram(&mut self, l: &Level, now: Instant, data: &[u8]) -> Result<()> {
+        let Ok(Some(bytes)) = self.assembler.push(data, true) else {
+            return Ok(());
+        };
+        let Ok(msg) = unpack::<Answer>(&bytes) else {
+            return Ok(());
+        };
+        match msg {
+            Answer::Voice { token, packet }
+                if token == self.token
+                    && self.id.is_some_and(|id| {
+                        let speaker = packet.sender as usize;
+                        speaker != id && speaker / 5 == id / 5
+                    })
+                    && self.rules.mode != bw_modes::Mode::Deathmatch
+                    && packet.block.valid()
+                    && self.radio.len() < 32 =>
+            {
+                self.radio.push(packet)
             }
+            Answer::Challenge { nonce, proof }
+                if nonce == self.nonce && self.id.is_none() && proof != 0 =>
+            {
+                if self.proof != proof {
+                    self.proof = proof;
+                    self.sent = None;
+                }
+            }
+            Answer::Reject { nonce, reason } if nonce == self.nonce && self.id.is_none() => {
+                anyhow::bail!("Server refused: {reason}")
+            }
+            Answer::Welcome {
+                nonce,
+                token,
+                id,
+                rules,
+                names,
+                tick,
+            } if nonce == self.nonce
+                && self.proof != 0
+                && id < 10
+                && token != 0
+                && (self.id.is_none() || tick >= self.newest_tick)
+                && names.iter().all(|s| is_clean(s, 18)) =>
+            {
+                if self.id.is_some() && self.token == token {
+                    return Ok(());
+                }
+                self.rules = rules.validate()?;
+                self.radio.clear();
+                self.id = Some(id as usize);
+                self.token = token;
+                self.names = names;
+                self.last = now;
+                self.joined = Some(now);
+                self.newest_tick = tick.saturating_sub(1);
+                self.seq = 0;
+                self.ack = 0;
+                self.baseline = 0;
+                self.last_seq = 0;
+                self.reliable = Channel::default();
+                self.pending.clear();
+                self.timeline.clear();
+                self.history = History::default();
+                self.frame = None;
+                self.stats = Default::default();
+                self.offset = Vec3::ZERO;
+                tracing::info!(id, tick, hz = rules.hz, "joined match");
+            }
+            Answer::Snapshot {
+                token,
+                packet,
+                clock,
+                tick,
+                cmd_ack,
+                ack,
+                tick_us,
+                waiting_for,
+                reliable,
+                update,
+                sounds,
+            } if token == self.token && self.id.is_some() && tick > self.newest_tick => {
+                if waiting_for > 10
+                    || cmd_ack > self.seq
+                    || cmd_ack < self.ack
+                    || sounds.len() > 16
+                    || !sounds.iter().all(Event::valid)
+                    || reliable.len() > NOTICES
+                    || reliable.iter().any(|v| !v.payload.valid())
+                {
+                    return Ok(());
+                }
+                let Ok(bytes) = update.decode(self.history.get(update.base)) else {
+                    self.baseline = 0;
+                    return Ok(());
+                };
+                let Ok(snap) = unpack::<Snapshot>(&bytes) else {
+                    self.baseline = 0;
+                    return Ok(());
+                };
+                let id = snap.me.id as usize;
+                if !snap.validate(snap.me.id, &l.catalog) || snap.tick != tick {
+                    return Ok(());
+                }
+                if self.id != Some(id)
+                    || self.frame.is_none()
+                    || self.frame.as_ref().is_some_and(|f| {
+                        f.status.round != snap.status.round
+                            || f.players[id].alive() != snap.me.alive()
+                    })
+                {
+                    if self.id != Some(id) {
+                        self.radio.clear();
+                    }
+                    self.pending.clear();
+                    self.id = Some(id);
+                    self.timeline.clear();
+                    self.frame = None;
+                    self.offset = Vec3::ZERO;
+                }
+                self.last = now;
+                self.waiting_for = waiting_for;
+                self.stats.packet(packet);
+                self.stats.tick_ms = tick_us as f32 * 0.001;
+                let rtt = self.clock.wrapping_sub(clock);
+                if clock != 0 && rtt <= 5000 {
+                    self.stats.pong(Duration::from_millis(rtt as u64))
+                }
+                self.last_seq = packet;
+                self.reliable.confirm(ack);
+                for note in reliable {
+                    if !self.reliable.accept(note.id) {
+                        continue;
+                    }
+                    if let Notice::Roster(names) = &note.payload {
+                        self.names.clone_from(names.as_ref())
+                    }
+                    self.events.push(note.payload)
+                }
+                self.history.insert(tick, bytes);
+                self.baseline = tick;
+                self.newest_tick = tick;
+                self.ack = cmd_ack;
+                self.snap_count += 1;
+                self.events
+                        .extend(sounds.into_iter().take(32).filter(|e|!matches!(e,Event::Shot{source,..}|Event::Reload{source,..} if *source as usize==id)).map(Notice::Event));
+                while self.pending.front().is_some_and(|c| c.seq <= cmd_ack) {
+                    self.pending.pop_front();
+                }
+                let (mut frame, visible) = snap.materialize(l, &self.names);
+                self.timeline.push_back((frame.clone(), visible));
+                while self.timeline.len() > 12 {
+                    self.timeline.pop_front();
+                }
+                // Restore the exact server body + gun timers, then replay input still in flight.
+                for (n, cmd) in self
+                    .pending
+                    .iter()
+                    .take(if self.waiting_for == 0 { usize::MAX } else { 0 })
+                    .enumerate()
+                {
+                    predict(
+                        &mut frame.players[id],
+                        l,
+                        self.rules,
+                        &frame.status,
+                        *cmd,
+                        tick.wrapping_add(n as u32 + 1),
+                    );
+                }
+                if let Some(old) = self.frame.as_ref() {
+                    let diff = old.players[id].body.feet - frame.players[id].body.feet;
+                    if diff.length() > 0.018 {
+                        self.corrections += 1;
+                    }
+                    if diff.length() < 0.58 {
+                        self.offset = (self.offset + diff).clamp_length_max(0.28)
+                    } else {
+                        self.offset = Vec3::ZERO
+                    }
+                }
+                self.visible = visible;
+                self.frame = Some(frame);
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -469,7 +469,7 @@ impl Connection {
             }
         }
         self.offset *= (-25. * self.rules.dt()).exp();
-        let cmds = self.pending.iter().rev().take(4).rev().copied().collect();
+        let cmds = CommandBatch::recent(&self.pending);
         let reliable = self.reliable.batch(ACTIONS, 640);
         self.transmit(Request::Input {
             token: self.token,

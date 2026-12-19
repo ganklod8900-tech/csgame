@@ -3,6 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, VecDeque},
     time::{Duration, Instant},
 };
@@ -30,14 +31,36 @@ pub fn fingerprint(data: &[u8]) -> u32 {
         (v ^ u32::from(*b)).wrapping_mul(16777619)
     })
 }
+/// Encode directly in the caller's scratch space. The serialized bytes are
+/// identical to pack(), but no heap buffer has to be returned to the caller.
+pub fn pack_into<'a, T: Serialize>(value: &T, dst: &'a mut [u8]) -> Result<&'a [u8]> {
+    let limit = dst.len().min(MAX_PACKET);
+    Ok(postcard::to_slice(value, &mut dst[..limit])?)
+}
+
+fn write_header(bytes: &mut [u8], id: u32, len: usize, hash: u32) {
+    bytes[..4].copy_from_slice(&MAGIC);
+    bytes[4..8].copy_from_slice(&id.to_le_bytes());
+    bytes[8..12].copy_from_slice(&hash.to_le_bytes());
+    bytes[12..14].copy_from_slice(&(len as u16).to_le_bytes());
+    bytes[14] = 0;
+    bytes[15] = len.div_ceil(CHUNK) as u8;
+}
+
+/// Send path for clients, where the complete message must fit a single UDP
+/// payload. Serialize after the header so there is no extra payload copy.
+pub fn datagram<'a, T: Serialize>(value: &T, id: u32, dst: &'a mut [u8; MTU]) -> Result<&'a [u8]> {
+    let data = pack_into(value, &mut dst[HEADER..]).context("Datagram limit exceeded")?;
+    let len = data.len();
+    ensure!(len > 0, "Empty packet");
+    let hash = fingerprint(data);
+    write_header(dst, id, len, hash);
+    Ok(&dst[..HEADER + len])
+}
 pub fn fragment(data: &[u8], id: u32, mut send: impl FnMut(&[u8])) -> Result<()> {
     ensure!(!data.is_empty() && data.len() <= MAX_PACKET, "Packet size");
     let mut bytes = [0u8; MTU];
-    bytes[..4].copy_from_slice(&MAGIC);
-    bytes[4..8].copy_from_slice(&id.to_le_bytes());
-    bytes[8..12].copy_from_slice(&fingerprint(data).to_le_bytes());
-    bytes[12..14].copy_from_slice(&(data.len() as u16).to_le_bytes());
-    bytes[15] = data.len().div_ceil(CHUNK) as u8;
+    write_header(&mut bytes, id, data.len(), fingerprint(data));
     for (index, part) in data.chunks(CHUNK).enumerate() {
         bytes[14] = index as u8;
         bytes[HEADER..HEADER + part.len()].copy_from_slice(part);
@@ -56,7 +79,9 @@ struct Partial {
     bytes: Vec<u8>,
 }
 impl Assembler {
-    pub fn push(&mut self, p: &[u8], allow_fragment: bool) -> Result<Option<Vec<u8>>> {
+    /// Single packets borrow the reader's receive buffer. Only fragmented
+    /// messages retain data beyond the current call.
+    pub fn push<'a>(&mut self, p: &'a [u8], allow_fragment: bool) -> Result<Option<Cow<'a, [u8]>>> {
         ensure!(
             p.len() > HEADER && p.len() <= MTU && p[..4] == MAGIC,
             "Unknown datagram"
@@ -76,7 +101,7 @@ impl Assembler {
         );
         if total == 1 {
             ensure!(hash == fingerprint(&p[HEADER..]), "Bad checksum");
-            return Ok(Some(p[HEADER..].to_vec()));
+            return Ok(Some(Cow::Borrowed(&p[HEADER..])));
         }
         ensure!(allow_fragment, "Client traffic must fit one datagram");
         if !self
@@ -107,7 +132,7 @@ impl Assembler {
         }
         let result = self.slots.remove(i).unwrap().bytes;
         ensure!(fingerprint(&result) == hash, "Fragment mismatch");
-        Ok(Some(result))
+        Ok(Some(Cow::Owned(result)))
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -427,6 +452,28 @@ mod tests {
             data: vec![0, 99],
         };
         assert!(d.decode(Some(&[])).is_err());
+    }
+    #[test]
+    fn single_packet_matches_fragmented_encoder_and_borrows_payload() -> Result<()> {
+        let mut dst = [0xab; MTU];
+        for len in [2, 3, 123, 445, CHUNK - 2] {
+            let data = vec![79u8; len];
+            let encoded = pack(&data)?;
+            let mut raw = vec![];
+            fragment(&encoded, 65538, |bytes| raw.extend_from_slice(bytes))?;
+            let bytes = datagram(&data, 65538, &mut dst)?;
+            assert_eq!(bytes, raw);
+            let decoded = Assembler::default().push(bytes, false)?.unwrap();
+            assert!(matches!(decoded, Cow::Borrowed(_)));
+            assert_eq!(unpack::<Vec<u8>>(&decoded)?, data);
+        }
+        assert!(datagram(&vec![0u8; CHUNK], 1, &mut dst).is_err());
+        assert!(datagram(&(), 1, &mut dst).is_err());
+        let bytes = datagram(&7u32, 12, &mut dst)?;
+        let mut bad = bytes.to_vec();
+        bad[HEADER] ^= 1;
+        assert!(Assembler::default().push(&bad, false).is_err());
+        Ok(())
     }
     #[test]
     fn udp_reordered_and_corrupted() {
