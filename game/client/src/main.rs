@@ -2,6 +2,7 @@
 use breakwater::{content, fx, sound};
 mod console;
 mod front;
+mod performance;
 mod radio;
 mod reload;
 mod tour;
@@ -87,6 +88,7 @@ struct Args {
     script: bool,
     clean: bool,
     trace_input: bool,
+    profile: bool,
     weapon: Option<String>,
     aim: bool,
     tour: Option<u32>,
@@ -140,6 +142,7 @@ impl Args {
                 }
                 "--warmup" => out.warmup = val()?.parse()?,
                 "--trace-input" => out.trace_input = true,
+                "--profile" => out.profile = true,
                 "--clean" => out.clean = true,
                 "--no-cull" => out.culling = Some(false),
                 "--no-shadow-cache" => out.shadow_cache = Some(false),
@@ -258,6 +261,7 @@ impl Game {
             .ok()
             .and_then(|d| serde_json::from_slice::<Prefs>(&d).ok())
             .unwrap_or_default();
+        prefs.profile |= args.profile;
         if let Some(p) = args.preset {
             prefs.graphics = Settings::preset(p)
         }

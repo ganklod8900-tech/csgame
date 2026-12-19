@@ -3,7 +3,7 @@
 use crate::Block;
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicU32, AtomicU64, Ordering},
     mpsc::{self, Receiver, SyncSender},
 };
 
@@ -11,6 +11,7 @@ use std::sync::{
 pub struct Input {
     epoch: Arc<AtomicU64>,
     tx: SyncSender<(u64, Block)>,
+    overflows: Arc<AtomicU32>,
 }
 #[derive(Clone)]
 pub struct Source {
@@ -27,12 +28,16 @@ pub fn uplink() -> (Input, Pending) {
     (
         Input {
             tx,
+            overflows: Arc::new(AtomicU32::new(0)),
             epoch: epoch.clone(),
         },
         Pending { epoch, rx },
     )
 }
 impl Input {
+    pub fn overflows(&self) -> u32 {
+        self.overflows.load(Ordering::Relaxed)
+    }
     pub fn open(&self) -> Source {
         let epoch = self.epoch.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
         Source {
@@ -58,7 +63,17 @@ impl Source {
         );
     }
     pub fn push(&self, block: Block) -> bool {
-        self.active() && self.input.tx.try_send((self.epoch, block)).is_ok()
+        if !self.active() {
+            return false;
+        }
+        match self.input.tx.try_send((self.epoch, block)) {
+            Ok(()) => true,
+            Err(mpsc::TrySendError::Full(_)) => {
+                self.input.overflows.fetch_add(1, Ordering::Relaxed);
+                false
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => false,
+        }
     }
 }
 impl Pending {
@@ -86,6 +101,7 @@ mod tests {
         key.close();
         assert!(!source.push(Block::default()));
         assert_eq!(rx.frames().count(), 0);
+        assert_eq!(key.overflows(), 1);
         let next = key.open();
         source.revoke();
         assert!(next.push(Block::default()));

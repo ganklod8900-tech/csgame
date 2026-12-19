@@ -152,7 +152,7 @@ pub fn hud(
 ) {
     let p = ctx.layer_painter(LayerId::new(Order::Background, Id::new("match")));
     let screen = ctx.content_rect();
-    let u = (screen.height() / 800.).clamp(0.72, 1.85);
+    let u = crate::performance::scale(screen);
     let width = screen.width();
     let height = screen.height();
     let c = screen.center();
@@ -290,46 +290,13 @@ pub fn hud(
         PAPER,
     );
     if profile {
-        let low = |f: Option<f32>| f.map_or("—".into(), |x| format!("{x:.1}"));
-        let text1 = format!(
-            "FRAME    {:5.2} ms\nCPU      {:5.2} ms\nGPU      {} ms\n1% LOW   {}\n.1% LOW  {}\nDRAWS    {}\nCULLED   {}\nCELLS    {}/{}/{}\nRAM      {} MiB\nVRAM     {} MiB\nMESHES   {:.1} MiB\nTEXTURES {}/{}   Q {}\nUPLOAD   {} KiB   E {}",
-            report.mean_ms,
-            report.cpu_ms,
-            low(report.gpu_ms),
-            low(report.low_1),
-            low(report.low_01),
-            stats.calls,
-            stats.culled,
-            stats.cells[0],
-            stats.cells[1],
-            stats.cells[2],
-            report.ram_mib.map_or("—".into(), |x| x.to_string()),
-            stats
-                .local_bytes
-                .map_or("—".into(), |x| (x / 1048576).to_string()),
-            stats.mesh_bytes as f32 / 1048576.,
-            stats.textures.loaded,
-            stats.textures.total,
-            stats.textures.queue,
-            stats.textures.uploaded_bytes / 1024,
-            stats.textures.errors
-        );
-        let r = Rect::from_min_max(tr + vec2(-196., 32.) * u, tr + vec2(0., 294.) * u);
-        block(&p, r, glass(225));
-        text(
-            &p,
-            r.min + vec2(12., 12.) * u,
-            Align2::LEFT_TOP,
-            text1,
-            mono(14. * u),
-            PAPER,
-        )
+        crate::performance::render(&p, screen.right(), u, report, stats);
     }
 }
 pub fn range(ctx: &Context, r: &Range, l: &Level) {
     let p = ctx.layer_painter(LayerId::new(Order::Background, Id::new("match")));
     let screen = ctx.content_rect();
-    let u = (screen.height() / 800.).clamp(0.72, 1.85);
+    let u = crate::performance::scale(screen);
     let center = pos2(screen.center().x, 44. * u);
     let rect = Rect::from_center_size(center, vec2(337., 40.) * u);
     block(&p, rect, glass(211));

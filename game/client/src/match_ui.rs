@@ -100,7 +100,7 @@ pub fn overlay(
     let me = &frame.players[v.id];
     let solo = v.rules.mode == Mode::Deathmatch;
     let screen = ctx.content_rect();
-    let u = (screen.height() / 800.).clamp(0.72, 1.75);
+    let u = crate::performance::scale(screen);
     let p = ctx.layer_painter(LayerId::new(Order::Background, Id::new("match")));
     let c = pos2(screen.center().x, 45. * u);
     let r = Rect::from_center_size(c, vec2(326., 44.) * u);
@@ -232,33 +232,12 @@ pub fn overlay(
         mono(11. * u),
         if solo { MINT } else { color(me.side) },
     );
-    if profile {
-        let s = &v.stats;
-        let net = if live.is_some_and(|s| matches!(s.kind, bw_session::MatchKind::Remote(_))) {
-            format!(
-                "RTT {:.1} ms   JIT {:.1}\nLOSS {:.1}%  TICK {:.2} ms",
-                s.ping_ms,
-                s.jitter_ms,
-                s.loss * 100.,
-                s.tick_ms
-            )
-        } else {
-            format!("{} Hz   {:.2} ms", v.rules.hz, s.tick_ms)
-        };
-        let r = Rect::from_min_size(
-            pos2(screen.right() - 244. * u, 253. * u),
-            vec2(220., 48.) * u,
-        );
-        block(&p, r, glass(217));
-        text(
-            &p,
-            r.center(),
-            Align2::CENTER_CENTER,
-            net,
-            mono(12.5 * u),
-            MINT,
-        )
-    }
+    let feed_y = if profile {
+        crate::performance::network(&p, screen.right(), u, v, live)
+    } else {
+        66.
+    };
+
     if status.actor == Some(me.id) {
         let bar = Rect::from_center_size(screen.center() + vec2(0., 70.) * u, vec2(208., 10.) * u);
         block(&p, bar, glass(200));
@@ -313,10 +292,7 @@ pub fn overlay(
         .filter(|(_, at)| now - at < 5.8)
         .enumerate()
     {
-        let pos = pos2(
-            screen.right() - 24. * u,
-            (if profile { 323. } else { 66. } + 33. * i as f32) * u,
-        );
+        let pos = pos2(screen.right() - 24. * u, (feed_y + 33. * i as f32) * u);
         let font = FontId::proportional(13. * u);
         let galley = p.layout_no_wrap(s.clone(), font, PAPER);
         let r = Rect::from_min_max(

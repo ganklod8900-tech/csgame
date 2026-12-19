@@ -11,7 +11,7 @@ use bw_shared::{
     wire::{Action, Notice},
 };
 use connection::Connection;
-pub use radio::Radio;
+pub use radio::{Radio, RadioStats};
 use std::{
     net::SocketAddr,
     sync::{

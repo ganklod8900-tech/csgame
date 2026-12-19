@@ -17,6 +17,7 @@ struct Shared {
     epoch: AtomicU32,
     muted: AtomicU16,
     active: AtomicU16,
+    overflows: AtomicU32,
 }
 type Envelope = (u32, Packet);
 
@@ -31,9 +32,20 @@ impl Output {
         if id >= PLAYERS || !packet.block.valid() || self.muted(id) {
             return false;
         }
-        self.tx
+        match self
+            .tx
             .try_send((self.shared.epoch.load(Ordering::Acquire), packet))
-            .is_ok()
+        {
+            Ok(()) => true,
+            Err(std::sync::mpsc::TrySendError::Full(_)) => {
+                self.shared.overflows.fetch_add(1, Ordering::Relaxed);
+                false
+            }
+            Err(std::sync::mpsc::TrySendError::Disconnected(_)) => false,
+        }
+    }
+    pub fn overflows(&self) -> u32 {
+        self.shared.overflows.load(Ordering::Relaxed)
     }
     pub fn active(&self) -> u16 {
         self.shared.active.load(Ordering::Acquire) & !self.shared.muted.load(Ordering::Acquire)
@@ -244,6 +256,19 @@ mod tests {
         assert!(finish(&mut p, SAMPLES) > 0.5);
         finish(&mut p, HANG);
         p.poll();
+        assert_eq!(out.active(), 0);
+    }
+    #[test]
+    fn only_full_queues_count_as_overflows() {
+        let (out, mut p) = channel();
+        for seq in 0..48 {
+            assert!(out.push(packet(seq, 1200)));
+        }
+        assert!(!out.push(packet(48, 1200)));
+        out.toggle_mute(2);
+        assert!(!out.push(packet(49, 1200)));
+        p.poll();
+        assert_eq!(out.overflows(), 1);
         assert_eq!(out.active(), 0);
     }
     #[test]

@@ -111,6 +111,12 @@ fn held_key_does_not_follow_a_player_across_teams() -> Result<()> {
     let listener = game.clients[friends[0]].live.radio.clone().unwrap();
     listener.output.toggle_mute(old);
     game.send(&source, &[])?;
+    let tx = radio.stats();
+    let rx = listener.stats();
+    assert!(tx.sent >= 30 && tx.received == 0);
+    assert!(rx.received >= 30 && rx.sent == 0);
+    assert_eq!(rx.playback_overflows, 0);
+    assert_eq!(tx.capture_overflows, 0);
     listener.output.toggle_mute(old);
     game.send(&source, &friends)?;
     game.clients[0].live.action(Action::SwitchTeam);
