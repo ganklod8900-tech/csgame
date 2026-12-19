@@ -8,6 +8,7 @@ rust-version.workspace = true
 tide-voice.workspace = true
 tide-core.workspace = true
 tide-nav.workspace = true
+tide-profiler.workspace = true
 tide-net.workspace = true
 bw-bots.workspace = true
 bw-shared.workspace = true

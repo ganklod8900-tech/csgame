@@ -1,5 +1,7 @@
 //! Rolling frame times. Tail FPS uses the reciprocal of mean slowest frame time.
+mod thread;
 use serde::Serialize;
+pub use thread::thread_cpu_time;
 #[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct Report {
     pub frames: usize,

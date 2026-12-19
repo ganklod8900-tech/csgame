@@ -23,6 +23,7 @@ use std::{
 };
 use tide_nav::NavMesh;
 use tide_net::{Assembler, Bucket, Channel, Commands, Delta, History, MTU, fragment, pack, unpack};
+use tide_profiler::thread_cpu_time;
 use tracing::{info, warn};
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(default)]
@@ -186,6 +187,16 @@ pub struct Metrics {
     pub full_bytes: u64,
     pub delta_bytes: u64,
     pub joins: u64,
+    /// CPU time of the simulation thread, not process-wide wall time.
+    pub thread_cpu_us: u64,
+    pub cpu_samples: u32,
+    /// The following measurements all describe the same worst wall tick.
+    pub peak_tick: u32,
+    pub peak_receive_us: u64,
+    pub peak_simulation_us: u64,
+    pub peak_replication_us: u64,
+    pub peak_tick_cpu_us: u64,
+    pub peak_cpu_known: bool,
     pub max_tick_us: u32,
     pub mean_tick_us: f64,
     pub p50_us: u32,
@@ -197,6 +208,48 @@ pub struct Metrics {
     pub discarded_ticks: u64,
     pub peak_lag_us: u64,
     pub actual_hz: f64,
+}
+const TICK_WINDOW: usize = 16_384;
+
+struct TickSample {
+    receive: Duration,
+    simulate: Duration,
+    replicate: Duration,
+    cpu: Option<Duration>,
+}
+
+impl Metrics {
+    fn record(&mut self, sample: TickSample, hz: u16, window: &mut Vec<u32>) -> u32 {
+        let micros = |t: Duration| t.as_micros() as u64;
+        let total = micros(sample.receive + sample.simulate + sample.replicate)
+            .min(u64::from(u32::MAX)) as u32;
+        self.receive_us += micros(sample.receive);
+        self.simulation_us += micros(sample.simulate);
+        self.replication_us += micros(sample.replicate);
+        if let Some(cpu) = sample.cpu {
+            self.thread_cpu_us += micros(cpu);
+            self.cpu_samples += 1;
+        }
+        if window.len() < TICK_WINDOW {
+            window.push(total);
+        } else {
+            // Before incrementing, ticks points at the oldest sample.
+            window[self.ticks as usize % TICK_WINDOW] = total;
+        }
+        self.ticks += 1;
+        if self.ticks == 1 || total > self.max_tick_us {
+            self.max_tick_us = total;
+            self.peak_tick = self.ticks;
+            self.peak_receive_us = micros(sample.receive);
+            self.peak_simulation_us = micros(sample.simulate);
+            self.peak_replication_us = micros(sample.replicate);
+            self.peak_cpu_known = sample.cpu.is_some();
+            self.peak_tick_cpu_us = sample.cpu.map(micros).unwrap_or_default();
+        }
+        self.over_budget += u32::from(total > 1_000_000 / u32::from(hz));
+        self.mean_tick_us += (f64::from(total) - self.mean_tick_us) / f64::from(self.ticks);
+        total
+    }
 }
 /// Keep the scheduled time grid through short OS stalls. Only two missed
 /// steps can follow the current tick, even after suspend/resume. Discarded
@@ -268,7 +321,7 @@ impl Host {
             rates: Default::default(),
             gate: Default::default(),
             tick_us: 0,
-            samples: Vec::with_capacity(16384),
+            samples: Vec::with_capacity(TICK_WINDOW),
             record_ready: true,
         })
     }
@@ -813,8 +866,7 @@ impl Host {
             }
         }
     }
-    fn snapshot(&mut self, socket: &UdpSocket, i: usize) -> Result<()> {
-        let waiting_for = self.waiting_for();
+    fn snapshot(&mut self, socket: &UdpSocket, i: usize, waiting_for: u8) -> Result<()> {
         let Some(p) = &mut self.peers[i] else {
             return Ok(());
         };
@@ -850,6 +902,7 @@ impl Host {
         self.send(socket, addr, &reply)
     }
     pub fn tick(&mut self, socket: &UdpSocket) -> Result<()> {
+        let cpu_start = thread_cpu_time();
         let start = Instant::now();
         let mut packet = [0u8; MTU + 1];
         // Leave time for gameplay and replication on every tick. Ingress
@@ -883,32 +936,28 @@ impl Host {
             }
         }
         let received = Instant::now();
-        self.metrics.receive_us += received.duration_since(start).as_micros() as u64;
         self.apply();
         let simulated = Instant::now();
-        self.metrics.simulation_us += simulated.duration_since(received).as_micros() as u64;
         let n = self.arena.frame.tick;
         if n.is_multiple_of(self.config.rules.hz as u32 / 32) {
+            let waiting_for = self.waiting_for();
             for i in 0..10 {
-                self.snapshot(socket, i)?
+                self.snapshot(socket, i, waiting_for)?
             }
         }
         if n.is_multiple_of(4096) {
             self.rates.clear()
         }
-        self.metrics.replication_us += simulated.elapsed().as_micros() as u64;
-        self.tick_us = start.elapsed().as_micros() as u32;
-        self.metrics.ticks += 1;
-        if self.samples.len() < 16384 {
-            self.samples.push(self.tick_us)
-        } else {
-            self.samples[self.metrics.ticks as usize % 16384] = self.tick_us
-        }
-        self.metrics.over_budget +=
-            u32::from(self.tick_us > 1_000_000 / self.config.rules.hz as u32);
-        self.metrics.max_tick_us = self.metrics.max_tick_us.max(self.tick_us);
-        self.metrics.mean_tick_us +=
-            (self.tick_us as f64 - self.metrics.mean_tick_us) / self.metrics.ticks as f64;
+        let finished = Instant::now();
+        let sample = TickSample {
+            receive: received.duration_since(start),
+            simulate: simulated.duration_since(received),
+            replicate: finished.duration_since(simulated),
+            cpu: cpu_start.and_then(|start| thread_cpu_time()?.checked_sub(start)),
+        };
+        self.tick_us = self
+            .metrics
+            .record(sample, self.config.rules.hz, &mut self.samples);
         Ok(())
     }
     pub async fn serve(mut self, socket: UdpSocket) -> Result<Metrics> {
@@ -961,6 +1010,38 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn peak_keeps_related_measurements_and_window_drops_oldest() {
+        let mut m = Metrics::default();
+        let mut window = Vec::new();
+        let mut observe = |us, cpu: Option<u64>| {
+            let sample = TickSample {
+                receive: Duration::from_micros(41),
+                simulate: Duration::from_micros(72),
+                replicate: Duration::from_micros(us),
+                cpu: cpu.map(Duration::from_micros),
+            };
+            m.record(sample, 128, &mut window)
+        };
+        assert_eq!(observe(10_000, None), 10_113);
+        assert_eq!(observe(12_000, Some(802)), 12_113);
+        for _ in 2..=TICK_WINDOW {
+            observe(309, Some(121));
+        }
+        assert_eq!(m.ticks, TICK_WINDOW as u32 + 1);
+        assert_eq!(m.cpu_samples, m.ticks - 1);
+        assert_eq!(m.thread_cpu_us, 802 + 121 * (u64::from(m.ticks) - 2));
+        assert_eq!(m.over_budget, 2);
+        assert_eq!(m.peak_tick, 2);
+        assert!(m.peak_cpu_known);
+        assert_eq!(m.peak_tick_cpu_us, 802);
+        assert_eq!(
+            m.peak_receive_us + m.peak_simulation_us + m.peak_replication_us,
+            u64::from(m.max_tick_us)
+        );
+        assert_eq!(window.len(), TICK_WINDOW);
+        assert_eq!(&window[..2], &[422, 12_113]);
+    }
     #[test]
     fn scheduler_keeps_short_stalls_and_limits_long_ones() {
         for hz in [64, 128] {

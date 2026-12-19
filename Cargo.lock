@@ -253,6 +253,7 @@ dependencies = [
  "tide-core",
  "tide-nav",
  "tide-net",
+ "tide-profiler",
  "tide-voice",
  "tokio",
  "tracing",
@@ -2882,6 +2883,7 @@ dependencies = [
 name = "tide-profiler"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "serde",
 ]
 
