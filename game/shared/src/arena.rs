@@ -88,15 +88,16 @@ impl Frame {
             return false;
         }
         let right = (to - from).cross(Vec3::Y).normalize_or_zero() * 0.27;
-        [
-            to,
-            to - Vec3::Y * 0.58,
-            to - Vec3::Y * 0.47 + right,
-            to - Vec3::Y * 0.47 - right,
-            target.body.feet + Vec3::Y * 0.2,
-        ]
-        .iter()
-        .any(|&v| l.world.clear(from, v))
+        l.world.any_clear(
+            from,
+            [
+                to,
+                to - Vec3::Y * 0.58,
+                to - Vec3::Y * 0.47 + right,
+                to - Vec3::Y * 0.47 - right,
+                target.body.feet + Vec3::Y * 0.2,
+            ],
+        )
     }
 }
 pub struct Arena {

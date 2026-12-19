@@ -203,11 +203,40 @@ impl World {
         })
     }
     pub fn clear(&self, from: Vec3, to: Vec3) -> bool {
-        let delta = to - from;
-        delta.length_squared() < 0.0001
-            || self
-                .ray(from, delta.normalize(), delta.length() - 0.001)
-                .is_none()
+        self.any_clear(from, [to])
+    }
+
+    /// Visibility to any of a group of nearby targets (e.g. head and torso).
+    /// A wall that blocked the preceding ray often also blocks the next one.
+    /// Test that collider first, falling back to the whole tree on every miss.
+    /// No occluder or visibility decision is shared between calls.
+    pub fn any_clear<const N: usize>(&self, from: Vec3, points: [Vec3; N]) -> bool {
+        let query = self.query();
+        let mut last: Option<&Collider> = None;
+        let origin = point(from);
+        for to in points {
+            let delta = to - from;
+            if delta.length_squared() < 0.0001 {
+                return true;
+            }
+            let ray = Ray::new(origin, vec(delta.normalize()));
+            let range = delta.length() - 0.001;
+            // A shape includes a hit exactly at max_toi. Rapier’s world
+            // query excludes that endpoint, so let the tree decide ties.
+            if let Some(obstacle) = last
+                && obstacle
+                    .shape()
+                    .cast_ray(obstacle.position(), &ray, range, true)
+                    .is_some_and(|t| t < range)
+            {
+                continue;
+            }
+            let Some((handle, _)) = query.cast_ray(&ray, range, true) else {
+                return true;
+            };
+            last = Some(&self.colliders[handle]);
+        }
+        false
     }
     pub fn blocked(&self, feet: Vec3, r: f32, h: f32) -> bool {
         let pad = Vec3::new(r, 0., r);
@@ -302,6 +331,79 @@ mod tests {
     use super::*;
     fn scene() -> World {
         World::new(Map::load("../../assets/maps/greybox.json").unwrap())
+    }
+    fn reference_clear(world: &World, from: Vec3, to: Vec3) -> bool {
+        let d = to - from;
+        d.length_squared() < 0.0001 || world.ray(from, d.normalize(), d.length() - 0.001).is_none()
+    }
+    #[test]
+    fn grouped_sight_agrees_with_independent_world_traces() {
+        let w = World::new(Map::load("../../assets/maps/caldera.json").unwrap());
+        let mut seed = 145903_u32;
+        let mut coordinate = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) as f32 / 16777216.
+        };
+        let mut point = || {
+            Vec3::new(
+                coordinate() * 52. - 26.,
+                coordinate() * 4.,
+                coordinate() * 62. - 31.,
+            )
+        };
+        let mut partial = 0;
+        for _ in 0..2048 {
+            let from = point();
+            let to = point();
+            let side = (to - from).cross(Vec3::Y).normalize_or_zero() * 0.27;
+            let mid = to - Vec3::Y * 0.47;
+            let targets = [
+                to,
+                to - Vec3::Y * 0.58,
+                mid + side,
+                mid - side,
+                to - Vec3::Y * 1.4,
+            ];
+            let expected = targets.map(|p| reference_clear(&w, from, p));
+            assert_eq!(targets.map(|p| w.clear(from, p)), expected);
+            assert_eq!(w.any_clear(from, targets), expected.contains(&true));
+            if !expected[0] && expected.contains(&true) {
+                partial += 1
+            }
+        }
+        assert!(
+            partial > 0,
+            "Exercise occluder misses and fallback to the full tree"
+        );
+    }
+    #[test]
+    fn sight_parallel_to_faces_and_close_to_edges() {
+        let world = World::new(Map {
+            solids: vec![Solid {
+                center: Vec3::ZERO,
+                size: Vec3::splat(2.),
+                surface: Surface::Stone,
+            }],
+            ..Default::default()
+        });
+        for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+            let transverse = Vec3::new(axis.z, axis.x, axis.y);
+            for offset in [0., 0.99999, 1., 1.00001, -1., -1.00001] {
+                let from = -4. * axis + transverse * offset;
+                let blocked = Vec3::ZERO;
+                for extent in [0., 0.0099, 0.01, 2.999, 3., 3.001, 3.002, 4., 8.] {
+                    let target = from + axis * extent;
+                    let expected = reference_clear(&world, from, target);
+                    assert_eq!(world.clear(from, target), expected, "{from} -> {target}");
+                    assert_eq!(
+                        world.any_clear(from, [blocked, target]),
+                        expected,
+                        "{from} -> {target}"
+                    );
+                }
+            }
+        }
+        assert!(!world.any_clear(Vec3::ZERO, []));
     }
     #[test]
     fn spawns_clear() {
