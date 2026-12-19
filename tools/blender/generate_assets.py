@@ -10,9 +10,11 @@ if wants('greybox') or wants('map'):
     import caldera
     if wants('greybox'):caldera.build(False)
     if wants('map'):caldera.build(True)
-if 'map-preview' in args:
+if 'map-preview' in args or 'map-spawn' in args:
     from preview import preview
     preview('maps/caldera','caldera-spawn',(0,-28,1.6),(0,0,4.7),18,film=(1280,720),samples=96,is_map=True)
+if 'map-preview' in args or 'map-air' in args:
+    from preview import preview
     preview('maps/caldera','caldera-air',(-47,-73,67),(0,0,2.7),39,film=(1376,860),samples=96,is_map=True)
 if wants('weapons') or any(x in args for x in ('rifle','pistol','viewmodels')):
     import arsenal
