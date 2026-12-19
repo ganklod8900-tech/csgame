@@ -1,0 +1,81 @@
+//! Isolate the cost of producing ten observer-specific snapshots. The
+//! optional dump contains length-prefixed wire states for a byte comparison.
+use anyhow::{Context, Result, ensure};
+use bw_shared::{Level, replay::Reader, wire::Snapshot};
+use serde_json::{Value, json};
+use std::{
+    fs::File,
+    io::{BufWriter, Write},
+    path::Path,
+    time::Instant,
+};
+use tide_net::{Delta, pack};
+
+fn summarize(mut data: Vec<u64>) -> Value {
+    data.sort_unstable();
+    let percentile = |p: usize| data[(data.len() - 1) * p / 100] as f64 / 1000.;
+    json!({
+        "mean":data.iter().sum::<u64>() as f64 / (1000.*data.len() as f64),
+        "p50":percentile(50),"p95":percentile(95),"p99":percentile(99),"max":percentile(100)
+    })
+}
+fn main() -> Result<()> {
+    let mut args = std::env::args_os().skip(1);
+    let filename = args
+        .next()
+        .context("snapshot-cost RECORD.replay [NEW_DUMP]")?;
+    let mut output = args
+        .next()
+        .map(File::create_new)
+        .transpose()?
+        .map(BufWriter::new);
+    let level = Level::load(&tide_core::asset_dir())?;
+    let mut reader = Reader::open(Path::new(&filename), &level)?;
+    let mode = reader.rules.mode;
+    let count = reader.count();
+    ensure!(count >= 16, "Need at least a second of recorded data");
+    let mut sample = Vec::with_capacity(count);
+    let mut packing = Vec::with_capacity(count);
+    let mut total = Vec::with_capacity(count);
+    let mut prev: Option<(u32, [Vec<u8>; 10])> = None;
+    let (mut full, mut delta) = (0usize, 0usize);
+    for i in 0..count {
+        let frame = reader.at(i)?.frame;
+        let start = Instant::now();
+        let snapshots: [_; 10] =
+            std::array::from_fn(|id| Snapshot::capture(&frame, &level, mode, id));
+        let middle = Instant::now();
+        let mut next: [Vec<u8>; 10] = Default::default();
+        for (id, snapshot) in snapshots.iter().enumerate() {
+            let bytes = pack(snapshot)?;
+            let base = prev.as_ref().map(|(tick, key)| (*tick, key[id].as_slice()));
+            let update = Delta::encode(&bytes, base)?;
+            full += bytes.len();
+            delta += std::hint::black_box(&update).data.len();
+            next[id] = bytes;
+        }
+        let finish = Instant::now();
+        sample.push((middle - start).as_nanos() as u64);
+        packing.push((finish - middle).as_nanos() as u64);
+        total.push((finish - start).as_nanos() as u64);
+        if let Some(file) = &mut output {
+            for bytes in &next {
+                file.write_all(&(bytes.len() as u32).to_le_bytes())?;
+                file.write_all(bytes)?;
+            }
+        }
+        prev = Some((frame.tick, next));
+    }
+    if let Some(file) = &mut output {
+        file.flush()?
+    }
+    println!(
+        "{}",
+        json!({
+            "frames":count,"hz":reader.rules.hz,"snapshots":count*10,
+            "full_bytes":full,"delta_bytes":delta,"capture_us":summarize(sample),
+            "packing_us":summarize(packing),"combined_us":summarize(total)
+        })
+    );
+    Ok(())
+}
