@@ -2,6 +2,7 @@
 use breakwater::{content, fx, sound};
 mod console;
 mod front;
+mod radio;
 mod reload;
 mod tour;
 use front::{Choice, Front, Tab};
@@ -41,6 +42,7 @@ struct Prefs {
     sensitivity: f32,
     fov: f32,
     audio: tide_audio::Levels,
+    microphone: bool,
     endpoint: String,
     rules: Rules,
     difficulty: Difficulty,
@@ -55,6 +57,7 @@ impl Default for Prefs {
             sensitivity: 1.85,
             fov: 71.,
             audio: Default::default(),
+            microphone: false,
             endpoint: "127.0.0.1:29370".into(),
             rules: Rules::default(),
             difficulty: Difficulty::Operator,
@@ -220,6 +223,7 @@ struct Game {
     g: Graphics,
     front: Front,
     sound: Option<sound::Sound>,
+    mic: tide_audio::Microphone,
     assets: Assets,
     effects: fx::Fx,
     changes: reload::Changes,
@@ -323,7 +327,13 @@ impl Game {
             None
         };
         let live = game
-            .map(|game| Live::launch(game, prefs.name.clone()))
+            .map(|game| {
+                Live::launch_with_audio(
+                    game,
+                    prefs.name.clone(),
+                    sound.as_ref().map(sound::Sound::radio),
+                )
+            })
             .transpose()?;
         let replay = args
             .replay
@@ -336,6 +346,7 @@ impl Game {
             level,
             front,
             sound,
+            mic: Default::default(),
             live,
             view: None,
             replay,
@@ -364,6 +375,7 @@ impl Game {
         })
     }
     fn open(&mut self, page: Page) {
+        self.mic.release();
         tracing::info!(?page, "screen");
         if page == Page::Home {
             self.live = None;
@@ -406,7 +418,13 @@ impl Game {
             }
             Choice::Range(k) => self.range.equip(&self.level, k),
             Choice::Record(file) => self.replay = Some(Playback::new(&file, &self.level)?),
-            Choice::Join(kind) => self.live = Some(Live::launch(kind, self.prefs.name.clone())?),
+            Choice::Join(kind) => {
+                self.live = Some(Live::launch_with_audio(
+                    kind,
+                    self.prefs.name.clone(),
+                    self.sound.as_ref().map(sound::Sound::radio),
+                )?)
+            }
         }
         self.front.back();
         self.open(Page::Play);
@@ -640,6 +658,9 @@ impl Game {
             None
         };
         if let Some(v) = incoming {
+            if self.view.as_ref().is_some_and(|prior| prior.id != v.id) {
+                self.mic.release();
+            }
             if self.view.as_ref().is_none_or(|prev| {
                 prev.id != v.id
                     || prev.frame.status.round != v.frame.status.round
@@ -827,6 +848,11 @@ impl Game {
                         self.live.as_ref(),
                         &mut menu,
                     );
+                    if menu == Page::Play
+                        && let Some(live) = &self.live
+                    {
+                        radio::indicators(ctx, live, v, &self.mic);
+                    }
                     if menu == Page::Arsenal
                         && let Some(live) = self.live.as_ref()
                     {
@@ -966,6 +992,21 @@ impl ApplicationHandler for App {
         let Some(g) = &mut self.game else { return };
         g.g.event(&event);
         g.input.event(&event);
+        match &event {
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic,
+                ..
+            } if event.physical_key == winit::keyboard::PhysicalKey::Code(Key::KeyK)
+                && !event.repeat =>
+            {
+                if !*is_synthetic || !event.state.is_pressed() {
+                    g.push_to_talk(event.state.is_pressed());
+                }
+            }
+            WindowEvent::Focused(false) | WindowEvent::CloseRequested => g.mic.release(),
+            _ => {}
+        }
         match event {
             WindowEvent::CloseRequested => {
                 g.save();

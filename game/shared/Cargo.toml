@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+tide-voice.workspace = true
 tide-core.workspace = true
 tide-physics.workspace = true
 bw-movement.workspace = true

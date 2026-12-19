@@ -421,10 +421,16 @@ pub fn quality(ui: &mut Ui, p: &mut Prefs) {
             ("Шаги", &mut a.steps),
             ("Окружение", &mut a.ambience),
             ("Сигналы", &mut a.cues),
+            ("Голоса отряда", &mut a.radio),
         ] {
             ui.add(Slider::new(val, 0.0..=1.).text(label));
         }
         ui.checkbox(&mut a.headphones, "Наушники   ·   HRTF   /   MIT KEMAR");
+        ui.checkbox(
+            &mut p.microphone,
+            "Микрофон   ·   говорить с отрядом, удерживая K",
+        );
+        ui.weak("В командной игре голос передаётся через сервер без шифрования.");
     });
 }
 pub fn menu(
@@ -495,7 +501,11 @@ pub fn menu(
                         }
                     }
                     Page::Settings => {
-                        quality(ui, prefs);
+                        let height = (ctx.content_rect().height() - 144.).max(140.);
+                        ScrollArea::vertical()
+                            .max_height(height)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| quality(ui, prefs));
                         if ui.button("Применить    ESC").clicked() {
                             *page = Page::Play
                         }

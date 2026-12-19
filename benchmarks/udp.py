@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 exe='.exe' if os.name=='nt' else ''
 binpath=root/'target/release'
-def run(hz,count,*,host=None,client=None,seconds=6.4):
+def run(hz,count,*,host=None,client=None,seconds=6.4,voice=False):
     host=host or [binpath/('breakwater-server'+exe)]
     client=client or [binpath/('field-test'+exe)]
     with socket.socket(type=socket.SOCK_DGRAM) as sock:
@@ -25,7 +25,7 @@ def run(hz,count,*,host=None,client=None,seconds=6.4):
                 time.sleep(.015)
             if 'server ready' not in (out/'server.log').read_text():
                 raise RuntimeError((out/'server.log').read_text()[-1400:])
-            result=sp.run([*client,addr,str(count)],capture_output=True,text=True,timeout=18)
+            result=sp.run([*client,addr,str(count),*(['--radio'] if voice else [])],capture_output=True,text=True,timeout=18)
             print(result.stdout,result.stderr,flush=True)
             (out/'clients.log').write_text(result.stdout+result.stderr)
             try:
@@ -44,7 +44,10 @@ def run(hz,count,*,host=None,client=None,seconds=6.4):
         finally:
             if server.poll() is None:server.terminate();server.wait()
 if __name__=='__main__':
-    if len(sys.argv)>1:run(int(sys.argv[1]),int(sys.argv[2]))
+    if sys.argv[1:]==['--radio']:
+        run(64,4,voice=True)
+        run(128,10,voice=True)
+    elif len(sys.argv)>1:run(int(sys.argv[1]),int(sys.argv[2]),voice='--radio' in sys.argv)
     else:
         run(64,2)
         run(128,10)

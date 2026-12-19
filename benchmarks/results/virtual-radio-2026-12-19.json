@@ -1,0 +1,25 @@
+{
+  "server": {
+    "rejected": 0,
+    "voice_frames": 357,
+    "voice_deliveries": 357,
+    "held_ms": 7218
+  },
+  "outputs": {
+    "Talker": {
+      "rms": 0.0,
+      "tone": 0.0,
+      "tone_ms": 0
+    },
+    "Rival": {
+      "rms": 0.0,
+      "tone": 0.0,
+      "tone_ms": 0
+    },
+    "Ally": {
+      "rms": 0.33093,
+      "tone": 0.467473,
+      "tone_ms": 7300
+    }
+  }
+}

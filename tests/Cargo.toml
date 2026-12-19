@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+tide-voice.workspace = true
 bw-session.workspace = true
 bw-shared.workspace = true
 bw-modes.workspace = true
@@ -13,3 +14,6 @@ tide-core.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+breakwater-server = {path="../game/server"}

@@ -1,4 +1,5 @@
 //! Real UDP soak client. Exits with failure if traffic never produces verifiable state.
+mod radio;
 use anyhow::{Context, Result, ensure};
 use bw_session::connection::{Conditions, Connection, probe};
 use bw_shared::{
@@ -39,6 +40,9 @@ async fn main() -> Result<()> {
     let hz = info[0].1.hz;
     let count = args.get(2).map_or(Ok(2), |a| a.parse::<usize>())?;
     ensure!((2..=10).contains(&count), "Expected 2..=10 clients");
+    let voice = args.iter().any(|s| s == "--radio");
+    ensure!(!voice || count >= 4, "Radio needs at least four clients");
+    let mut listeners: Vec<_> = (0..count).map(|_| radio::Listener::new()).collect();
     let mut clients: Vec<_> = (0..count)
         .map(|i| Connection::connect(addr, &format!("Test{i}"), &level))
         .collect::<Result<Vec<_>>>()?;
@@ -54,6 +58,7 @@ async fn main() -> Result<()> {
     let mut slot = None;
     for t in 0..(hz as usize * 5) {
         interval.tick().await;
+        let speaker = clients[0].id;
         for (i, c) in clients.iter_mut().enumerate() {
             let mut cmd = Command::default();
             let elapsed = t as f32 / hz as f32;
@@ -90,7 +95,26 @@ async fn main() -> Result<()> {
                     }
                 }
             }
+            // The reconnecting client may be an opponent. Also impair
+            // the entire receiving squad so audio always sees packet loss.
+            if voice
+                && i != 0
+                && c.id
+                    .zip(speaker)
+                    .is_some_and(|(id, from)| id / 5 == from / 5)
+            {
+                c.conditions = Conditions {
+                    loss_every: 7,
+                    delay_ms: 55,
+                };
+            }
             c.update(&level, cmd)?;
+            if voice {
+                if i == 0 {
+                    radio::broadcast(c, t, hz as usize)?;
+                }
+                listeners[i].pump(c, t, hz as usize, speaker)?;
+            }
             for n in c.notices() {
                 match n {
                     Notice::Line { text, .. } if text == "link check 17" && i == 0 => {
@@ -105,9 +129,12 @@ async fn main() -> Result<()> {
     for (i, c) in clients.iter().enumerate() {
         let (f, _) = c.presentation().context("No state")?;
         let id = c.id.unwrap();
+        if voice {
+            listeners[i].verify(id, clients[0].id.context("No sender")?)?;
+        }
         println!(
             "{}",
-            serde_json::json!({"client":i,"slot":id,"tick":f.tick,"snapshots":c.snap_count,"ping_ms":c.stats.ping_ms,"jitter_ms":c.stats.jitter_ms,"loss":c.stats.loss,"missing":c.stats.missing,"received":c.stats.received,"corrections":c.corrections,"reconnects":c.reconnects,"bytes":c.stats.in_bytes,"feet":f.players[id].body.feet})
+            serde_json::json!({"client":i,"slot":id,"voice_blocks":listeners[i].delivered,"audible_samples":listeners[i].audible,"tick":f.tick,"snapshots":c.snap_count,"ping_ms":c.stats.ping_ms,"jitter_ms":c.stats.jitter_ms,"loss":c.stats.loss,"missing":c.stats.missing,"received":c.stats.received,"corrections":c.corrections,"reconnects":c.reconnects,"bytes":c.stats.in_bytes,"feet":f.players[id].body.feet})
         );
         ensure!(c.snap_count > 70 && c.last_seq > 0, "too few snapshots");
     }

@@ -46,6 +46,8 @@ pub struct Connection {
     timeline: VecDeque<(Frame, [bool; 10])>,
     names: [String; 10],
     events: Vec<Notice>,
+    radio: Vec<tide_voice::Packet>,
+    talk_seq: u32,
     latched: VecDeque<Datagram>,
     counter: u32,
     offset: Vec3,
@@ -76,6 +78,8 @@ impl Connection {
             socket,
             name: clean(name, 18),
             content: content_id(level),
+            radio: Vec::with_capacity(16),
+            talk_seq: 0,
             nonce: rand::random::<u64>().max(1),
             proof: 0,
             token: 0,
@@ -135,6 +139,23 @@ impl Connection {
         }
         Ok(())
     }
+    pub fn voice(&mut self, block: tide_voice::Block) -> Result<bool> {
+        let Some(id) = self.id else { return Ok(false) };
+        if self.frame.is_none() || self.rules.mode == bw_modes::Mode::Deathmatch || !block.valid() {
+            return Ok(false);
+        }
+        self.talk_seq = self.talk_seq.wrapping_add(1);
+        self.transmit(Request::Voice {
+            token: self.token,
+            expected_slot: id as u8,
+            seq: self.talk_seq,
+            block,
+        })?;
+        Ok(true)
+    }
+    pub fn take_radio(&mut self) -> impl Iterator<Item = tide_voice::Packet> + '_ {
+        self.radio.drain(..)
+    }
     pub fn request(&mut self, action: Action) -> bool {
         action.valid() && self.reliable.queue(action)
     }
@@ -145,6 +166,7 @@ impl Connection {
         self.reliable.backlog()
     }
     pub fn reconnect(&mut self) {
+        self.radio.clear();
         self.id = None;
         self.nonce = rand::random::<u64>().max(1);
         self.proof = 0;
@@ -193,6 +215,18 @@ impl Connection {
                 continue;
             };
             match msg {
+                Answer::Voice { token, packet }
+                    if token == self.token
+                        && self.id.is_some_and(|id| {
+                            let speaker = packet.sender as usize;
+                            speaker != id && speaker / 5 == id / 5
+                        })
+                        && self.rules.mode != bw_modes::Mode::Deathmatch
+                        && packet.block.valid()
+                        && self.radio.len() < 32 =>
+                {
+                    self.radio.push(packet)
+                }
                 Answer::Challenge { nonce, proof }
                     if nonce == self.nonce && self.id.is_none() && proof != 0 =>
                 {
@@ -222,6 +256,7 @@ impl Connection {
                         continue;
                     }
                     self.rules = rules.validate()?;
+                    self.radio.clear();
                     self.id = Some(id as usize);
                     self.token = token;
                     self.names = names;
@@ -283,6 +318,9 @@ impl Connection {
                                 || f.players[id].alive() != snap.me.alive()
                         })
                     {
+                        if self.id != Some(id) {
+                            self.radio.clear();
+                        }
                         self.pending.clear();
                         self.id = Some(id);
                         self.timeline.clear();

@@ -35,6 +35,9 @@ fn index(surface: Surface) -> usize {
     }
 }
 impl Sound {
+    pub fn radio(&self) -> tide_voice::Output {
+        self.output.radio.clone()
+    }
     pub fn load(root: &Path, levels: Levels) -> Result<Self> {
         let bank = Bank::load(&root.join("sounds"))?;
         let mut shots = [Id::default(); 8];

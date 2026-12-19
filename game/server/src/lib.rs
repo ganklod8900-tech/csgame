@@ -72,6 +72,9 @@ struct Peer {
     confirmed: bool,
     swapped_round: Option<u16>,
     reports: Bucket,
+    radio: Bucket,
+    stream: u32,
+    last_voice: Option<u32>,
     times: VecDeque<(u32, Instant)>,
     latency: f32,
     echo: u32,
@@ -98,6 +101,9 @@ impl Peer {
             confirmed: false,
             swapped_round: None,
             reports: Bucket::new(0.10, 2.),
+            radio: Bucket::new(52., 7.),
+            stream: rand::random(),
+            last_voice: None,
             times: Default::default(),
             latency: 0.,
             echo: 0,
@@ -174,6 +180,8 @@ pub struct Metrics {
     pub simulation_us: u64,
     pub replication_us: u64,
     pub sent: u64,
+    pub voice_frames: u64,
+    pub voice_deliveries: u64,
     pub bytes: u64,
     pub full_bytes: u64,
     pub delta_bytes: u64,
@@ -501,6 +509,65 @@ impl Host {
                     );
                 };
                 self.assign(socket, idx, addr, nonce, clean(&name, 18))?;
+            }
+            Request::Voice {
+                token,
+                seq,
+                expected_slot,
+                block,
+            } => {
+                let Some(id) = self.slot(addr, token) else {
+                    self.reject(addr, "radio session");
+                    return Ok(());
+                };
+                let peer = self.peers[id].as_mut().unwrap();
+                if self.config.rules.mode == Mode::Deathmatch
+                    || !peer.confirmed
+                    || now.saturating_duration_since(peer.seen) > Duration::from_secs(4)
+                    || !peer.radio.allow(now)
+                    || !block.valid()
+                {
+                    self.reject(addr, "radio policy");
+                    return Ok(());
+                }
+                if id != expected_slot as usize {
+                    return Ok(());
+                }
+                // An old datagram can arrive after a newer one. Suppress
+                // duplicates at the relay instead of replaying stale sound.
+                if peer
+                    .last_voice
+                    .is_some_and(|n| seq.wrapping_sub(n) as i32 <= 0)
+                {
+                    return Ok(());
+                }
+                peer.last_voice = Some(seq);
+                let packet = tide_voice::Packet {
+                    sender: id as u8,
+                    stream: peer.stream,
+                    seq,
+                    block,
+                };
+                self.metrics.voice_frames += 1;
+                for other in (id / 5 * 5)..(id / 5 * 5 + 5) {
+                    if other == id {
+                        continue;
+                    }
+                    let Some(dst) = self.peers[other].as_ref() else {
+                        continue;
+                    };
+                    if !dst.confirmed
+                        || now.saturating_duration_since(dst.seen) > Duration::from_secs(4)
+                    {
+                        continue;
+                    }
+                    let answer = Answer::Voice {
+                        token: dst.token,
+                        packet,
+                    };
+                    self.send(socket, dst.addr, &answer)?;
+                    self.metrics.voice_deliveries += 1;
+                }
             }
             Request::Bye { token } => {
                 if let Some(i) = self.slot(addr, token) {
@@ -970,6 +1037,58 @@ mod tests {
         peer.spawn(Default::default(), 42);
         assert_eq!(peer.commands.consumed, 36);
         assert!(!peer.command().trigger.reload);
+    }
+    #[test]
+    fn radio_delivers_only_once_to_confirmed_allies() -> Result<()> {
+        let mut host = Host::new(Config::default(), Path::new("../../assets"))?;
+        let bind = || UdpSocket::bind("127.0.0.1:0");
+        let socket = bind()?;
+        socket.set_nonblocking(true)?;
+        let clients = [bind()?, bind()?, bind()?, bind()?];
+        for (id, client) in [0, 1, 2, 5].into_iter().zip(&clients) {
+            client.set_nonblocking(true)?;
+            let mut p = Peer::new(client.local_addr()?, id as u64 + 11, Default::default(), 64);
+            p.confirmed = id != 2;
+            host.peers[id] = Some(p);
+        }
+        let token = host.peers[0].as_ref().unwrap().token;
+        let addr = clients[0].local_addr()?;
+        let block = tide_voice::Block::encode(&[12500; tide_voice::SAMPLES]);
+        let send = |host: &mut Host, seq, token, expected_slot| -> Result<()> {
+            let data = pack(&Request::Voice {
+                token,
+                seq,
+                expected_slot,
+                block,
+            })?;
+            let mut d = vec![];
+            fragment(&data, seq, |part| d.extend_from_slice(part))?;
+            host.handle(&socket, addr, &d)
+        };
+        send(&mut host, 1, 0, 0)?;
+        send(&mut host, 1, token, 5)?;
+        assert_eq!(host.metrics.voice_frames, 0);
+        send(&mut host, 1, token, 0)?;
+        send(&mut host, 1, token, 0)?;
+        host.config.rules.mode = Mode::Deathmatch;
+        send(&mut host, 2, token, 0)?;
+        assert_eq!(host.metrics.voice_deliveries, 1);
+        let mut buf = [0; MTU];
+        let n = clients[1].recv(&mut buf)?;
+        let bytes = Assembler::default().push(&buf[..n], true)?.unwrap();
+        let Answer::Voice { token: dst, packet } = unpack(&bytes)? else {
+            panic!("wrong type")
+        };
+        assert_eq!(packet.sender, 0);
+        assert_eq!(packet.block, block);
+        assert_eq!(dst, host.peers[1].as_ref().unwrap().token);
+        for c in &clients {
+            assert_eq!(
+                c.recv(&mut buf).unwrap_err().kind(),
+                std::io::ErrorKind::WouldBlock
+            );
+        }
+        Ok(())
     }
     #[test]
     fn slot_requires_challenge_and_survives_team_switch() -> Result<()> {

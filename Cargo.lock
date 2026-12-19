@@ -233,6 +233,7 @@ dependencies = [
  "tide-profiler",
  "tide-renderer",
  "tide-ui",
+ "tide-voice",
  "tracing",
  "tracing-subscriber",
  "winit",
@@ -252,6 +253,7 @@ dependencies = [
  "tide-core",
  "tide-nav",
  "tide-net",
+ "tide-voice",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -309,6 +311,7 @@ dependencies = [
  "tide-core",
  "tide-nav",
  "tide-net",
+ "tide-voice",
  "tracing",
 ]
 
@@ -326,6 +329,7 @@ dependencies = [
  "tide-core",
  "tide-net",
  "tide-physics",
+ "tide-voice",
 ]
 
 [[package]]
@@ -791,12 +795,14 @@ name = "field-test"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "breakwater-server",
  "bw-modes",
  "bw-session",
  "bw-shared",
  "serde_json",
  "tide-core",
  "tide-net",
+ "tide-voice",
  "tokio",
 ]
 
@@ -2766,6 +2772,7 @@ dependencies = [
  "glam 0.30.10",
  "hound",
  "serde",
+ "tide-voice",
  "tracing",
 ]
 
@@ -2915,6 +2922,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "egui",
+]
+
+[[package]]
+name = "tide-voice"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

@@ -4,7 +4,7 @@ use super::*;
 use crate::arena::{Frame, PLAYERS, Purchase};
 use bw_modes::{Mode, Rules, Status};
 use tide_net::{Delta, Reliable};
-pub const VERSION: u32 = 11;
+pub const VERSION: u32 = 12;
 pub const ACTIONS: usize = 4;
 pub const NOTICES: usize = 12;
 pub const DISCOVERY_BYTES: usize = 448;
@@ -59,6 +59,14 @@ pub enum Request {
     },
     Bye {
         token: u128,
+    },
+    // Slot is only a precondition to discard in-flight speech after a
+    // team change. The server derives both identity and recipients itself.
+    Voice {
+        token: u128,
+        expected_slot: u8,
+        seq: u32,
+        block: tide_voice::Block,
     },
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -130,6 +138,10 @@ pub enum Answer {
         reliable: Vec<Reliable<Notice>>,
         update: Delta,
         sounds: Vec<Event>,
+    },
+    Voice {
+        token: u128,
+        packet: tide_voice::Packet,
     },
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]

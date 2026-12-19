@@ -76,7 +76,8 @@ pub struct Budget {
 impl Default for Budget {
     fn default() -> Self {
         Self {
-            packets: Bucket::new(1800., 192.),
+            // Ten 128 Hz clients plus 20 ms voice blocks may share a NAT.
+            packets: Bucket::new(2048., 192.),
             handshakes: Bucket::new(20., 36.),
         }
     }

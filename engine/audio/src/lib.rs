@@ -1,12 +1,14 @@
 //! 48 kHz spatial mixer. Events, not samples, cross the bounded command queue.
 //! Stereo convolution uses short measured HRIRs. The device callback never
 //! touches the map, files or render thread state.
+mod mic;
 use anyhow::{Context, Result, ensure};
 use cpal::{
     self, FromSample, SizedSample,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use glam::{Quat, Vec2, Vec3, Vec4};
+pub use mic::Microphone;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -28,6 +30,7 @@ pub struct Levels {
     pub ambience: f32,
     pub cues: f32,
     pub headphones: bool,
+    pub radio: f32,
 }
 impl Default for Levels {
     fn default() -> Self {
@@ -38,6 +41,7 @@ impl Default for Levels {
             ambience: 0.47,
             cues: 0.83,
             headphones: true,
+            radio: 0.8,
         }
     }
 }
@@ -330,10 +334,19 @@ pub struct Mixer {
     data: Library,
     active: Vec<Voice>,
     ears: Listener,
+    radio: tide_voice::Playout,
+    output: tide_voice::Output,
+    last: [f32; 2],
+    phase: u32,
 }
 impl Mixer {
     pub fn new(bank: Bank) -> Self {
+        let (output, radio) = tide_voice::channel();
         Self {
+            radio,
+            output,
+            last: [0.; 2],
+            phase: 0,
             data: bank.data,
             active: Vec::with_capacity(LIMIT),
             ears: Listener::default(),
@@ -386,6 +399,16 @@ impl Mixer {
                 false
             }
         });
+        // Team radio is non-spatial and independent of the spatial SFX cap.
+        const RATIO: u32 = RATE / tide_voice::RATE;
+        if self.phase == 0 {
+            self.last = [self.last[1], self.radio.sample()];
+        }
+        let levels = self.ears.levels;
+        let t = self.phase as f32 / RATIO as f32;
+        self.phase = (self.phase + 1) % RATIO;
+        let radio = self.last[0] * (1. - t) + self.last[1] * t;
+        s += Vec2::splat(radio * (levels.master * levels.radio).clamp(0., 1.));
         let s = s * 1.17;
         (s / (Vec2::ONE + s.abs() * 0.52))
             .clamp(-Vec2::ONE, Vec2::ONE)
@@ -399,6 +422,7 @@ enum Command {
 }
 pub struct Audio {
     _output: cpal::Stream,
+    pub radio: tide_voice::Output,
     tx: SyncSender<Command>,
 }
 impl Audio {
@@ -415,6 +439,7 @@ impl Audio {
         let (tx, rx) = mpsc::sync_channel(384);
         tracing::info!(name=?device.name(),hz=config.sample_rate.0,channels=config.channels,hrtf=bank.hrtf(),"audio output");
         let mixer = Mixer::new(bank);
+        let radio = mixer.output.clone();
         let stream = match fmt {
             cpal::SampleFormat::F32 => stream::<f32>(&device, &config, rx, mixer),
             cpal::SampleFormat::I16 => stream::<i16>(&device, &config, rx, mixer),
@@ -426,6 +451,7 @@ impl Audio {
         stream.play()?;
         Ok(Self {
             _output: stream,
+            radio,
             tx,
         })
     }
@@ -453,6 +479,7 @@ fn stream<T: SizedSample + FromSample<f32>>(
     Ok(device.build_output_stream(
         config,
         move |samples: &mut [T], _| {
+            mixer.radio.poll();
             for cmd in rx.try_iter().take(384) {
                 match cmd {
                     Command::Ears(ears) => mixer.listen(ears),
@@ -502,6 +529,50 @@ mod tests {
                 f * f
             })
             .sum()
+    }
+    #[test]
+    fn radio_resamples_to_both_ears_and_respects_both_gains() {
+        let mut mixer = Mixer::new(load());
+        let out = mixer.output.clone();
+        for seq in 1..=6 {
+            assert!(out.push(tide_voice::Packet {
+                sender: 3,
+                stream: 18,
+                seq,
+                block: tide_voice::Block::encode(&[12000; tide_voice::SAMPLES]),
+            }));
+        }
+        mixer.radio.poll();
+        assert_eq!(out.active(), 1 << 3);
+        let block = tide_voice::SAMPLES * RATE as usize / tide_voice::RATE as usize;
+        for _ in 0..2 * block {
+            assert_eq!(mixer.frame(), [0.; 2]);
+        }
+        for _ in 0..block / 2 {
+            mixer.frame();
+        }
+        let [l, r] = mixer.frame();
+        assert_eq!(l, r);
+        assert!(l > 0.16 && l < 0.4);
+        let mut ears = Listener::default();
+        ears.levels.radio = 0.;
+        mixer.listen(ears);
+        assert_eq!(mixer.frame(), [0.; 2]);
+        ears.levels.radio = 1.;
+        ears.levels.master = 0.;
+        mixer.listen(ears);
+        assert_eq!(mixer.frame(), [0.; 2]);
+        mixer.listen(Listener::default());
+        assert!(mixer.frame()[0] > 0.16);
+        out.toggle_mute(3);
+        mixer.radio.poll();
+        for _ in 0..6 {
+            mixer.frame();
+        }
+        assert_eq!(out.active(), 0);
+        for _ in 0..block {
+            assert_eq!(mixer.frame(), [0.; 2]);
+        }
     }
     #[test]
     fn stereo_tracks_direction_and_obstruction() {

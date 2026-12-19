@@ -16,7 +16,7 @@ pub struct Log {
     pub input: String,
     pub message: String,
     pub timer: f32,
-    pub report: Option<u8>,
+    report: Option<(u8, String)>,
 }
 impl Log {
     pub fn alert(&mut self, line: impl Into<String>) {
@@ -388,14 +388,35 @@ pub fn overlay(
                 if let Some(id) =
                     crate::scoreboard::table(ui, v, interactive && live.is_some(), screen.size())
                 {
-                    log.report = Some(id);
+                    log.report = Some((id, frame.players[id as usize].name.clone()));
                 }
-                if !interactive {
+                // Never keep the report/mute menu open for a new occupant.
+                if !interactive
+                    || log.report.as_ref().is_some_and(|(id, name)| {
+                        let p = &frame.players[*id as usize];
+                        p.bot || p.name.is_empty() || *id as usize == v.id || p.name != *name
+                    })
+                {
                     log.report = None;
                 }
-                if let Some(id) = log.report {
+                if let Some((id, _)) = log.report {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(format!("Жалоба / {}", frame.players[id as usize].name));
+                        let slot = id as usize;
+                        ui.label(&frame.players[slot].name);
+                        if slot / 5 == v.id / 5
+                            && !solo
+                            && let Some(radio) = live.and_then(|m| m.radio.as_ref())
+                            && ui
+                                .small_button(if radio.output.muted(slot) {
+                                    "Включить голос"
+                                } else {
+                                    "Заглушить"
+                                })
+                                .clicked()
+                        {
+                            radio.output.toggle_mute(slot);
+                        }
+                        ui.weak("Жалоба");
                         for reason in ["Грубость", "Нечестная игра", "Помехи"]
                         {
                             if ui.small_button(reason).clicked() {

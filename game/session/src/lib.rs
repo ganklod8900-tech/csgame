@@ -1,6 +1,7 @@
 //! Independent client transport. The owning thread polls at simulation rate,
 //! so network IO and authority updates do not depend on the GPU frame rate.
 pub mod connection;
+mod radio;
 use anyhow::Result;
 use bw_bots::{Difficulty, Squad};
 use bw_modes::{Phase, Rules};
@@ -10,6 +11,7 @@ use bw_shared::{
     wire::{Action, Notice},
 };
 use connection::Connection;
+pub use radio::Radio;
 use std::{
     net::SocketAddr,
     sync::{
@@ -70,15 +72,29 @@ pub struct Live {
     state: Arc<Mutex<Exchange>>,
     worker: Option<JoinHandle<()>>,
     pub kind: MatchKind,
+    pub radio: Option<Radio>,
 }
 impl Live {
     pub fn launch(kind: MatchKind, name: String) -> Result<Self> {
+        Self::launch_with_audio(kind, name, None)
+    }
+    pub fn launch_with_audio(
+        kind: MatchKind,
+        name: String,
+        audio: Option<tide_voice::Output>,
+    ) -> Result<Self> {
+        let (radio, relay) = if let (MatchKind::Remote(_), Some(out)) = (kind, audio) {
+            let (radio, relay) = Radio::connect(out);
+            (Some(radio), Some(relay))
+        } else {
+            (None, None)
+        };
         let state = Arc::new(Mutex::new(Exchange::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let status = state.clone();
         let end = stop.clone();
         let worker = thread::Builder::new().name("match".into()).spawn(move || {
-            if let Err(e) = run(kind, name, &status, &end) {
+            if let Err(e) = run(kind, name, &status, &end, relay) {
                 status.lock().unwrap().error = Some(format!("{e:#}"))
             }
         })?;
@@ -86,6 +102,7 @@ impl Live {
             stop,
             state,
             worker: Some(worker),
+            radio,
             kind,
         })
     }
@@ -130,7 +147,13 @@ impl Drop for Live {
         }
     }
 }
-fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool) -> Result<()> {
+fn run(
+    kind: MatchKind,
+    name: String,
+    state: &Mutex<Exchange>,
+    stop: &AtomicBool,
+    mut relay: Option<radio::Relay>,
+) -> Result<()> {
     let root = asset_dir();
     let level = Level::load(&root)?;
     let mut remote = None;
@@ -186,6 +209,9 @@ fn run(kind: MatchKind, name: String, state: &Mutex<Exchange>, stop: &AtomicBool
                 cmd = Command::idle(frame.players[id].look);
             }
             c.update(&level, cmd)?;
+            if let Some(r) = &mut relay {
+                r.tick(c)?;
+            }
             notices.extend(c.notices());
             let v = c.presentation().map(|(frame, visible)| View {
                 id: c.id.unwrap(),
