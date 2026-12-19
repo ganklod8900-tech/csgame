@@ -76,6 +76,7 @@ enum Page {
     Chat,
     Console,
     Score,
+    Review,
     Pause,
     Settings,
     Arsenal,
@@ -106,6 +107,7 @@ struct Args {
     score: bool,
     shop: bool,
     settings: bool,
+    events: bool,
     preset: Option<tide_renderer::Preset>,
 }
 impl Args {
@@ -135,6 +137,7 @@ impl Args {
                 }
                 "--test-play" => out.script = true,
                 "--settings" => out.settings = true,
+                "--events" => out.events = true,
                 "--tour" => {
                     out.tour = Some(val()?.parse()?);
                     out.clean = true;
@@ -198,6 +201,10 @@ impl Args {
                 "--weapon / --aim only available on the local range"
             );
         }
+        anyhow::ensure!(
+            !out.events || out.replay.is_some(),
+            "--events requires --replay"
+        );
         if out.tour.is_some() {
             anyhow::ensure!(
                 !out.bots
@@ -304,7 +311,9 @@ impl Game {
         let mut front = Front::default();
         front.tab = args.tab;
         front.faction = args.team;
-        let page = if args.settings {
+        let page = if args.events {
+            Page::Review
+        } else if args.settings {
             Page::Settings
         } else if args.shop {
             Page::Arsenal
@@ -614,6 +623,13 @@ impl Game {
             if self.input.take(Key::F2) {
                 self.open(Page::Settings)
             }
+            if self.input.take(Key::KeyT) && self.replay.is_some() {
+                self.open(if self.page == Page::Review {
+                    Page::Play
+                } else {
+                    Page::Review
+                })
+            }
             if self.input.take(Key::F4) && self.view.is_some() {
                 self.open(Page::Score)
             }
@@ -646,7 +662,7 @@ impl Game {
                 }
             }
         } else if let Some(r) = self.replay.as_mut() {
-            let (view, jumped) = r.read(&mut self.input, real, playing, &mut self.notes)?;
+            let (view, jumped) = r.read(&mut self.input, real, self.page, &mut self.notes)?;
             if jumped {
                 self.actors = Default::default();
                 self.hands = Default::default();
@@ -673,7 +689,8 @@ impl Game {
                 self.look = v.frame.players[v.id].look;
                 self.hands = Default::default();
             }
-            if v.frame.status.phase == Phase::Final
+            if self.replay.is_none()
+                && v.frame.status.phase == Phase::Final
                 && self
                     .view
                     .as_ref()
@@ -862,8 +879,8 @@ impl Game {
                     {
                         match_ui::shop(ctx, v, &self.level, live, &mut menu);
                     }
-                    if let Some(r) = &self.replay {
-                        r.overlay(ctx, &p.name);
+                    if let Some(r) = &mut self.replay {
+                        r.overlay(ctx, &p.name, &self.level, &mut menu);
                     }
                 } else if self.live.is_some() {
                     egui::CentralPanel::default().show(ctx, |ui| {

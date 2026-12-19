@@ -1,8 +1,10 @@
 //! Seekable match recordings. Each independently checksummed frame can start playback.
+mod highlights;
 use super::*;
 use crate::{arena::Frame, wire::content_id};
 use anyhow::Context;
 use bw_modes::Rules;
+pub use highlights::{Highlight, IndexJob, KeyMoment};
 use std::{
     fs::File,
     io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
@@ -86,7 +88,8 @@ impl Writer {
 pub struct Reader {
     input: BufReader<File>,
     pub rules: Rules,
-    offsets: Vec<u64>,
+    offsets: std::sync::Arc<[u64]>,
+    next: Option<usize>,
     catalog: Catalog,
 }
 impl Reader {
@@ -124,7 +127,8 @@ impl Reader {
         Ok(Self {
             input,
             rules: head.rules.validate()?,
-            offsets,
+            offsets: offsets.into(),
+            next: None,
             catalog: l.catalog.clone(),
         })
     }
@@ -132,9 +136,14 @@ impl Reader {
         self.offsets.len()
     }
     pub fn at(&mut self, i: usize) -> Result<Sample> {
-        self.input.seek(SeekFrom::Start(
-            *self.offsets.get(i).context("End of replay")?,
-        ))?;
+        if self.next != Some(i) {
+            self.input.seek(SeekFrom::Start(
+                *self.offsets.get(i).context("End of replay")?,
+            ))?;
+        } else {
+            ensure!(i < self.count(), "End of replay");
+        }
+        self.next = None;
         let sample: Sample = read_record(&mut self.input)?;
         ensure!(
             sample
@@ -149,6 +158,7 @@ impl Reader {
                 && sample.events.iter().all(Event::valid),
             "Invalid replay state"
         );
+        self.next = Some(i + 1);
         Ok(sample)
     }
 }

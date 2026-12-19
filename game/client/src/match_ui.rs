@@ -353,14 +353,15 @@ pub fn overlay(
                 }
             });
     }
-    if board || status.phase == Phase::Final || *page == Page::Score {
+    let match_over = status.phase == Phase::Final && live.is_some();
+    if board || match_over || *page == Page::Score {
         Window::new("scoreboard")
             .title_bar(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .auto_sized()
             .show(ctx, |ui| {
-                let interactive = *page == Page::Score || status.phase == Phase::Final;
+                let interactive = *page == Page::Score || match_over;
                 if let Some(id) =
                     crate::scoreboard::table(ui, v, interactive && live.is_some(), screen.size())
                 {
@@ -421,7 +422,7 @@ pub fn overlay(
                             m.action(Action::SwitchTeam);
                             *page = Page::Play;
                         }
-                        if status.phase == Phase::Final {
+                        if match_over {
                             if let Some(m) = live
                                 && ui.button("Ещё матч").clicked()
                             {

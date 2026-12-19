@@ -458,7 +458,8 @@ pub fn menu(
                             ui.label("Влево и вправо  ·  Шаг 5 секунд");
                             ui.label("Вверх и вниз  ·  Скорость повтора");
                             ui.label("V  ·  Сменить игрока");
-                            ui.label("Home  ·  К началу записи");
+                            ui.label("Home / End  ·  Начало и конец записи");
+                            ui.label("T   ·   События     PgUp / PgDn   ·   Раунды");
                         } else {
                             ui.label("E  ·  Реле       Tab  ·  Счёт       Enter  ·  Чат");
                             ui.label("WASD  ·  Движение       Shift  ·  Тихий шаг");
@@ -515,4 +516,112 @@ pub fn menu(
                 }
             });
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    /// Hit-test the same labels the user sees, including the scroll clip.
+    #[test]
+    fn sound_section_and_apply_remain_clickable_in_small_windows() {
+        let path = Path::new("../../assets");
+        let level = Level::load(path).unwrap();
+        for (w, h) in [
+            (640f32, 360f32),
+            (800., 450.),
+            (1024., 768.),
+            (1920., 1080.),
+        ] {
+            let zoom = (w / 1030.).min(h / 645.).clamp(0.5, 1.55);
+            let rect = Rect::from_min_size(Pos2::ZERO, vec2(w, h) / zoom);
+            let ctx = Context::default();
+            configure(&ctx, path).unwrap();
+            let mut page = Page::Settings;
+            let mut prefs = Prefs::default();
+            let mut now = 0.;
+            let mut draw = |events: Vec<Event>| {
+                now += 1. / 30.;
+                let out = ctx.run(
+                    RawInput {
+                        time: Some(now),
+                        screen_rect: Some(rect),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        menu(
+                            ui, &mut page, &mut prefs, &mut false, &level, &mut None, false,
+                        )
+                    },
+                );
+                let mut labels = [None; 3];
+                for shape in out.shapes {
+                    if let Shape::Text(t) = shape.shape {
+                        let bounds = Rect::from_min_size(t.pos, t.galley.size());
+                        if rect
+                            .intersect(shape.clip_rect)
+                            .expand(1.)
+                            .contains_rect(bounds)
+                        {
+                            for (i, s) in ["Звук", "Микрофон", "Применить"].iter().enumerate()
+                            {
+                                if t.galley.text().starts_with(s) {
+                                    labels[i] = Some(bounds.center())
+                                }
+                            }
+                        }
+                    }
+                }
+                labels
+            };
+            let click = |pos: Pos2| {
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::default(),
+                    },
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::default(),
+                    },
+                ]
+            };
+            for _ in 0..5 {
+                draw(vec![]);
+            }
+            let sound = draw(vec![])[0].unwrap_or_else(|| panic!("Sound hidden in {w}x{h}"));
+            draw(vec![Event::PointerMoved(sound)]);
+            draw(click(sound));
+            for _ in 0..12 {
+                draw(vec![]);
+            }
+            draw(vec![
+                Event::PointerMoved(rect.center()),
+                Event::MouseWheel {
+                    unit: MouseWheelUnit::Point,
+                    delta: vec2(0., -1200.),
+                    modifiers: Modifiers::default(),
+                },
+            ]);
+            for _ in 0..18 {
+                draw(vec![]);
+            }
+            let labels = draw(vec![]);
+            let mic = labels[1].unwrap_or_else(|| panic!("Microphone hidden in {w}x{h}"));
+            draw(vec![Event::PointerMoved(mic)]);
+            draw(click(mic));
+            let apply = labels[2].unwrap_or_else(|| panic!("Cannot apply in {w}x{h}"));
+            draw(vec![Event::PointerMoved(apply)]);
+            draw(click(apply));
+            assert!(prefs.microphone, "Failed to opt in in {w}x{h}");
+            assert_eq!(page, Page::Play);
+        }
+    }
 }

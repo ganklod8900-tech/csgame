@@ -1,14 +1,22 @@
 //! Independent playback clock. The recording rate never caps rendering FPS.
+mod review;
+use super::Page;
 use anyhow::Result;
 use bw_session::View;
 use bw_shared::{Level, replay::Timeline, wire::Notice};
 use egui::*;
+use review::Review;
 use std::{path::Path, time::Instant};
 use tide_input::{Input, Key};
 use tide_ui::*;
 const RATES: [f32; 5] = [0.25, 0.5, 1., 2., 4.];
 
+fn stamp(s: f32) -> String {
+    format!("{:02}:{:02}", s as usize / 60, s as usize % 60)
+}
+
 pub struct Playback {
+    review: Review,
     timeline: Timeline,
     time: f32,
     pub paused: bool,
@@ -19,8 +27,11 @@ pub struct Playback {
 }
 impl Playback {
     pub fn new(path: &Path, level: &Level) -> Result<Self> {
+        let timeline = Timeline::open(path, level)?;
+        let review = Review::new(timeline.index(path)?);
         Ok(Self {
-            timeline: Timeline::open(path, level)?,
+            review,
+            timeline,
             time: 0.,
             paused: false,
             id: 0,
@@ -33,14 +44,37 @@ impl Playback {
         &mut self,
         input: &mut Input,
         real: f32,
-        playing: bool,
+        page: Page,
         notes: &mut Vec<Notice>,
     ) -> Result<(View, bool)> {
+        let playing = page == Page::Play;
         let end = self.timeline.duration();
         let previous = (self.paused, self.id, self.speed);
         let mut seek = false;
         let mut change = false;
+        if let Some(jump) = self.review.update() {
+            self.time = jump.time.clamp(0., end);
+            if let Some(id) = jump.camera {
+                self.id = id
+            }
+            seek = true;
+            self.paused = !playing;
+        }
+        if playing || page == Page::Review {
+            for (key, forward) in [(Key::PageUp, false), (Key::PageDown, true)] {
+                if input.take(key)
+                    && let Some(t) = self.review.round(self.time, forward)
+                {
+                    self.time = t;
+                    seek = true;
+                }
+            }
+        }
         if playing {
+            if input.take(Key::End) {
+                self.time = end;
+                seek = true;
+            }
             if input.take(Key::Space) {
                 if self.time >= end && self.paused {
                     self.time = 0.;
@@ -109,7 +143,15 @@ impl Playback {
             seek || change,
         ))
     }
-    pub fn overlay(&self, ctx: &Context, name: &str) {
+    pub fn overlay(&mut self, ctx: &Context, name: &str, level: &Level, page: &mut Page) {
+        if *page == Page::Review {
+            self.review
+                .show(ctx, level, self.time, self.timeline.duration(), page);
+            return;
+        }
+        if *page != Page::Play {
+            return;
+        }
         let screen = ctx.content_rect();
         let paint = ctx.layer_painter(LayerId::new(
             Order::Background,
@@ -121,7 +163,6 @@ impl Playback {
             vec2(width, 63.),
         );
         block(&paint, r, glass(223));
-        let stamp = |s: f32| format!("{:02}:{:02}", s as usize / 60, s as usize % 60);
         let duration = self.timeline.duration();
         let fraction = self.time / duration.max(0.001);
         let status = if self.time >= duration {
@@ -147,6 +188,14 @@ impl Playback {
             mono(13.),
             PAPER,
         );
+        text(
+            &paint,
+            pos2(r.center().x, r.top() + 17.),
+            Align2::CENTER_CENTER,
+            "T   СОБЫТИЯ",
+            title(14.),
+            MINT,
+        );
         let slider = Rect::from_min_size(
             pos2(r.left() + 14., r.center().y),
             vec2(r.width() - 28., 3.),
@@ -157,6 +206,7 @@ impl Playback {
             Rect::from_min_size(slider.min, vec2(slider.width() * fraction, 3.)),
             MINT,
         );
+        self.review.marks(&paint, slider, duration);
         paint.circle_filled(
             slider.left_center() + vec2(slider.width() * fraction, 0.),
             4.,
