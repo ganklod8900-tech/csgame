@@ -186,6 +186,8 @@ pub struct Mesh {
     pub rig: Rig,
     pub pose: Pose,
     pub v: Buffer,
+    attribute_buffer: Buffer,
+    pub attributes: wgpu::BindGroup,
     pub i: Buffer,
     pub count: u32,
     pub opaque: u32,
@@ -194,10 +196,12 @@ pub struct Mesh {
     pub bytes: u64,
 }
 impl Mesh {
-    pub fn new(d: &Device, mut m: Model) -> Self {
+    pub fn new(d: &Device, mut m: Model, layout: &wgpu::BindGroupLayout) -> Self {
         let visibility = super::visibility::Geometry::create(d, &mut m);
         let overhead = visibility.as_ref().map_or(0, |v| v.bytes);
-        let vertex = bytemuck::cast_slice(&m.vertices);
+        let (geometry, attributes) = super::vertex::encode(&m.vertices);
+        let vertex = bytemuck::cast_slice(&geometry);
+        let table = bytemuck::cast_slice(&attributes);
         let index = bytemuck::cast_slice(&m.indices);
         let make = |label, data, usage| {
             d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -206,7 +210,12 @@ impl Mesh {
                 usage,
             })
         };
+        let attribute_buffer = make("Surface and skin table", table, BufferUsages::STORAGE);
+        let attributes =
+            super::resources::group(d, layout, &[attribute_buffer.as_entire_binding()]);
         Self {
+            attributes,
+            attribute_buffer,
             v: make("Vertices", vertex, BufferUsages::VERTEX),
             i: make("Triangles", index, BufferUsages::INDEX),
             count: m.indices.len() as u32,
@@ -215,9 +224,13 @@ impl Mesh {
             rig: m.rig,
             center: (m.max + m.min) * 0.5,
             radius: m.max.distance(m.min) * 0.5,
-            bytes: (vertex.len() + index.len()) as u64 + overhead,
+            bytes: (vertex.len() + index.len() + table.len()) as u64 + overhead,
             visibility,
         }
+    }
+    pub fn rebind(&mut self, d: &Device, layout: &wgpu::BindGroupLayout) {
+        self.attributes =
+            super::resources::group(d, layout, &[self.attribute_buffer.as_entire_binding()]);
     }
 }
 pub const MAX_OBJECTS: usize = 4096;
@@ -365,6 +378,7 @@ impl Lists {
             if r.is_empty() {
                 continue;
             }
+            pass.set_bind_group(2, &m.attributes, &[]);
             pass.set_vertex_buffer(0, m.v.slice(..));
             pass.set_index_buffer(m.i.slice(..), IndexFormat::Uint32);
             if indirect

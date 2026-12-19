@@ -1,0 +1,62 @@
+[
+  {
+    "view": "fire",
+    "frames": 5,
+    "size": [
+      960,
+      540
+    ],
+    "changed": 0,
+    "before_bytes": 76560928,
+    "after_bytes": 35156780,
+    "adapter": "llvmpipe (LLVM 19.1.7, 256 bits) \u00b7 Vulkan \u00b7 Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)"
+  },
+  {
+    "view": "reload",
+    "frames": 32,
+    "size": [
+      960,
+      540
+    ],
+    "changed": 0,
+    "before_bytes": 76560928,
+    "after_bytes": 35156780,
+    "adapter": "llvmpipe (LLVM 19.1.7, 256 bits) \u00b7 Vulkan \u00b7 Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)"
+  },
+  {
+    "view": "coast",
+    "frames": 6,
+    "size": [
+      960,
+      540
+    ],
+    "changed": 0,
+    "before_bytes": 76560928,
+    "after_bytes": 35156780,
+    "adapter": "llvmpipe (LLVM 19.1.7, 256 bits) \u00b7 Vulkan \u00b7 Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)"
+  },
+  {
+    "view": "site",
+    "frames": 6,
+    "size": [
+      960,
+      540
+    ],
+    "changed": 0,
+    "before_bytes": 76560928,
+    "after_bytes": 35156780,
+    "adapter": "llvmpipe (LLVM 19.1.7, 256 bits) \u00b7 Vulkan \u00b7 Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)"
+  },
+  {
+    "view": "avenue",
+    "frames": 6,
+    "size": [
+      960,
+      540
+    ],
+    "changed": 0,
+    "before_bytes": 76560928,
+    "after_bytes": 35156780,
+    "adapter": "llvmpipe (LLVM 19.1.7, 256 bits) \u00b7 Vulkan \u00b7 Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)"
+  }
+]

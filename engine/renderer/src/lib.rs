@@ -7,6 +7,7 @@ mod shader;
 mod streaming;
 pub use streaming::Residency;
 mod timing;
+mod vertex;
 mod visibility;
 use anyhow::{Context, Result, ensure};
 use egui_wgpu::ScreenDescriptor;
@@ -298,7 +299,7 @@ impl Graphics {
     }
     pub fn add(&mut self, model: Model) -> usize {
         let id = self.meshes.len();
-        let m = Mesh::new(&self.device, model);
+        let m = Mesh::new(&self.device, model, &self.pipelines.attributes);
         self.stats.mesh_bytes += m.bytes;
         self.meshes.push(m);
         id
@@ -306,7 +307,7 @@ impl Graphics {
     pub fn replace(&mut self, id: usize, m: Model) {
         if let Some(old) = self.meshes.get_mut(id) {
             self.shadow.invalidate(id);
-            let new = Mesh::new(&self.device, m);
+            let new = Mesh::new(&self.device, m, &self.pipelines.attributes);
             self.stats.mesh_bytes = self.stats.mesh_bytes - old.bytes + new.bytes;
             *old = new;
         }
@@ -347,6 +348,9 @@ impl Graphics {
         self.targets = Targets::new(device, &next, cfg.width, cfg.height, &self.frame);
         if let Some(cache) = &mut self.shadow.cache {
             cache.keys = [None; 2];
+        }
+        for mesh in &mut self.meshes {
+            mesh.rebind(device, &next.attributes);
         }
         self.pipelines = next;
         tracing::info!("updated shading pipelines");
@@ -470,6 +474,7 @@ impl Graphics {
                 });
                 pass.set_pipeline(&self.pipelines.shadows[layer]);
                 pass.set_bind_group(0, &self.global, &[]);
+                pass.set_bind_group(1, &self.pipelines.depth_maps, &[]);
                 self.lists.draw(&self.meshes, &mut pass, kind)
             };
         let shadow_kind = if self.settings.cache_shadows
@@ -516,6 +521,7 @@ impl Graphics {
                 visibility::Task {
                     frame: &self.frame,
                     transforms: &self.global,
+                    depth_maps: &self.pipelines.depth_maps,
                     depth: &self.targets.depth,
                     prepass: &self.pipelines.prepass,
                     width: cfg.width,

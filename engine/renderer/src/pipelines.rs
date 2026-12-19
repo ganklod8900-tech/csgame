@@ -1,5 +1,4 @@
 use super::resources::*;
-use tide_assets::Vertex;
 use wgpu::*;
 pub const HDR: TextureFormat = TextureFormat::Rgba16Float;
 pub const AUX: TextureFormat = TextureFormat::Rgba8Unorm;
@@ -7,6 +6,8 @@ pub const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 pub struct Pipelines {
     pub global: BindGroupLayout,
     pub maps: BindGroupLayout,
+    pub attributes: BindGroupLayout,
+    pub depth_maps: BindGroup,
     pub post: BindGroupLayout,
     pub solid: RenderPipeline,
     pub prepass: RenderPipeline,
@@ -64,8 +65,14 @@ impl Pipelines {
             ],
         );
         let [forward, resolve_shader] = src.modules(d);
-        let shadow_layout = pipeline_layout(d, &[&global]);
-        let draw_layout = pipeline_layout(d, &[&global, &maps]);
+        // Group 2 holds per-mesh data in both passes. Depth-only rendering
+        // must not sample the shadow array while writing into it.
+        let attributes = layout(d, "Vertex attributes", &[(St::VERTEX, buf(false))]);
+        let no_maps = layout(d, "Depth-only pass", &[]);
+        let depth_maps = group(d, &no_maps, &[]);
+        let shadow_layout = pipeline_layout(d, &[&global, &no_maps, &attributes]);
+        let draw_layout = pipeline_layout(d, &[&global, &maps, &attributes]);
+        let sky_layout = pipeline_layout(d, &[&global, &maps]);
         let post_layout = pipeline_layout(d, &[&post]);
         let create = |entry: &str, alpha: bool| {
             let shadow = entry != "vertex";
@@ -85,14 +92,45 @@ impl Pipelines {
                     },
                 }),
             ];
-            d.create_render_pipeline(&RenderPipelineDescriptor{
- label:Some(entry),layout:Some(if shadow{&shadow_layout}else{&draw_layout}),vertex:VertexState{
- module:&forward,entry_point:Some(entry),compilation_options:Default::default(),
- buffers:&[VertexBufferLayout{array_stride:std::mem::size_of::<Vertex>() as u64,step_mode:VertexStepMode::Vertex,
- attributes:&vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2,3=>Float32x4,4=>Float32x4,5=>Uint16x4,6=>Float32x4]}]},
- fragment:(!shadow).then_some(FragmentState{module:&forward,entry_point:Some("fragment"),compilation_options:Default::default(),targets:&targets}),
- primitive:PrimitiveState{cull_mode:None,..Default::default()},depth_stencil:Some(DepthStencilState{format:DEPTH,depth_write_enabled:!alpha,depth_compare:CompareFunction::LessEqual,stencil:Default::default(),bias:if shadow&&entry!="prepass"{DepthBiasState{constant:2,slope_scale:1.85,clamp:0.}}else{Default::default()}}),
- multisample:Default::default(),multiview:None,cache:None})
+            let bias = if shadow && entry != "prepass" {
+                DepthBiasState {
+                    constant: 2,
+                    slope_scale: 1.85,
+                    clamp: 0.,
+                }
+            } else {
+                DepthBiasState::default()
+            };
+            d.create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some(entry),
+                layout: Some(if shadow { &shadow_layout } else { &draw_layout }),
+                vertex: VertexState {
+                    module: &forward,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    buffers: &[super::vertex::layout()],
+                },
+                fragment: (!shadow).then_some(FragmentState {
+                    module: &forward,
+                    entry_point: Some("fragment"),
+                    compilation_options: Default::default(),
+                    targets: &targets,
+                }),
+                primitive: PrimitiveState {
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: !alpha,
+                    depth_compare: CompareFunction::LessEqual,
+                    stencil: Default::default(),
+                    bias,
+                }),
+                multisample: Default::default(),
+                multiview: None,
+                cache: None,
+            })
         };
         let solid = create("vertex", false);
         let alpha = create("vertex", true);
@@ -101,7 +139,7 @@ impl Pipelines {
         // glass, smoke and the full-frame AA resolve.
         let sky = d.create_render_pipeline(&RenderPipelineDescriptor {
             label: Some("Coastal atmosphere"),
-            layout: Some(&draw_layout),
+            layout: Some(&sky_layout),
             vertex: VertexState {
                 module: &forward,
                 entry_point: Some("horizon"),
@@ -150,6 +188,8 @@ impl Pipelines {
         Self {
             global,
             maps,
+            depth_maps,
+            attributes,
             post,
             solid,
             prepass: create("prepass", false),

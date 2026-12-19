@@ -28,14 +28,18 @@ struct Clusters { lights: array<Light,32>, masks: array<u32,1024> };
 @group(1) @binding(5) var tri: sampler;
 @group(1) @binding(6) var pcf: sampler_comparison;
 @group(1) @binding(7) var weather: texture_2d<f32>;
+struct Attributes {
+    base: vec4<f32>,
+    pbr: vec4<f32>,
+    joints: vec4<u32>,
+    weights: vec4<f32>,
+};
+@group(2) @binding(0) var<storage, read> attributes: array<Attributes>;
 struct Input {
     @location(0) p: vec3<f32>,
     @location(1) n: vec3<f32>,
     @location(2) uv: vec2<f32>,
-    @location(3) base: vec4<f32>,
-    @location(4) pbr: vec4<f32>,
-    @location(5) joints: vec4<u32>,
-    @location(6) weights: vec4<f32>,
+    @location(3) slot: u32,
     @builtin(instance_index) instance: u32,
 };
 struct Varying {
@@ -48,11 +52,12 @@ struct Varying {
     @location(5) @interpolate(flat) flags: vec2<u32>,
 };
 fn skin(v: Input) -> mat4x4<f32>{
-    let joints = v.joints + vec4<u32>(objects[v.instance].info.x);
+    let entry = attributes[v.slot];
+    let joints = entry.joints + vec4<u32>(objects[v.instance].info.x);
     let a = transforms[joints.x];
-    if v.weights.x > 0.9999 {return a;}
-    return a*v.weights.x + transforms[joints.y]*v.weights.y +
-        transforms[joints.z]*v.weights.z + transforms[joints.w]*v.weights.w;
+    if entry.weights.x > 0.9999 {return a;}
+    return a*entry.weights.x + transforms[joints.y]*entry.weights.y +
+        transforms[joints.z]*entry.weights.z + transforms[joints.w]*entry.weights.w;
 }
 @vertex fn shadow_near(v: Input) -> @builtin(position) vec4<f32>{
     return frame.near_light * (skin(v)*vec4(v.p,1.0));
@@ -76,8 +81,8 @@ fn camera_clip(clip:vec4<f32>,first:bool)->vec4<f32>{
     out.w = w.xyz;
     out.n = normalize((m*vec4(v.n,0.0)).xyz);
     out.uv = v.uv;
-    out.pbr = v.pbr;
-    out.base = v.base*o.tint;
+    out.pbr = attributes[v.slot].pbr;
+    out.base = attributes[v.slot].base*o.tint;
     out.flags = o.info.yz;
     out.clip = camera_clip(frame.vp*w,o.info.y==1u);
     return out;
