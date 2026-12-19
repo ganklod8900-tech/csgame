@@ -68,6 +68,7 @@ struct Peer {
     latest: Command,
     control_since: u32,
     missed: u8,
+    use_grace: u8,
     notices: Channel<Notice>,
     sent: History,
     events: Vec<Event>,
@@ -97,6 +98,7 @@ impl Peer {
             latest: Command::idle(look),
             control_since: 0,
             missed: 0,
+            use_grace: (3 * hz / 64) as u8,
             notices: Channel::default(),
             sent: Default::default(),
             events: Vec::with_capacity(18),
@@ -119,7 +121,7 @@ impl Peer {
         self.missed = 0;
         self.commands.discard();
     }
-    fn command(&mut self) -> Command {
+    fn command(&mut self, using_device: bool) -> Command {
         if let Some(mut c) = self.commands.pop() {
             // A burst of late packets is one simulation step. Keep at most
             // two more commands queued and merge discrete button edges.
@@ -139,16 +141,20 @@ impl Peer {
         }
         self.missed = self.missed.saturating_add(1);
         // Preserve movement over a short gap, never manufacture an extra fire edge.
-        if self.missed <= 3 {
+        let mut cmd = if self.missed <= 3 {
             let mut cmd = self.latest;
             cmd.trigger.fire = false;
             cmd.trigger.select = 0;
             cmd.trigger.reload = false;
-            cmd.interact = false;
             cmd
         } else {
             Command::idle(self.latest.look)
-        }
+        };
+        // A missing datagram isn't a release of a held button. Bridge only
+        // an existing server-confirmed action, for at most 46.875 ms at
+        // both tickrates. Arena still checks life, grounding, range and LOS.
+        cmd.interact = using_device && self.latest.interact && self.missed <= self.use_grace;
+        cmd
     }
     fn acknowledge(&mut self, echo: u32, now: Instant) {
         if echo <= self.echo {
@@ -179,6 +185,8 @@ pub struct Metrics {
     pub rejected: u64,
     pub received: u64,
     pub receive_yields: u32,
+    pub continued_use_ticks: u64,
+    pub expired_uses: u64,
     pub send_errors: u64,
     pub receive_us: u64,
     pub simulation_us: u64,
@@ -801,7 +809,7 @@ impl Host {
             self.arena.frame.tick = self.arena.frame.tick.wrapping_add(1);
             self.arena.events.clear();
             for p in self.peers.iter_mut().flatten() {
-                p.command();
+                p.command(false);
             }
             return;
         }
@@ -814,7 +822,12 @@ impl Host {
             if let Some(peer) = slot
                 && !self.arena.frame.players[i].bot
             {
-                inputs[i] = peer.command();
+                let using = self.arena.frame.status.actor == Some(i as u8);
+                inputs[i] = peer.command(using);
+                if using && peer.missed > 0 && peer.latest.interact {
+                    self.metrics.continued_use_ticks += u64::from(inputs[i].interact);
+                    self.metrics.expired_uses += u64::from(peer.missed == peer.use_grace + 1);
+                }
                 // Interpolation uses a two-snapshot delay in addition to measured one-way transit.
                 rewind[i] =
                     ((peer.latency * 0.5 + 0.0625) * self.config.rules.hz as f32).round() as u8;
@@ -1108,6 +1121,88 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn held_use_survives_short_gaps_without_inventing_new_actions() {
+        for hz in [64, 128] {
+            let mut peer = Peer::new(
+                "127.0.0.1:49215".parse().unwrap(),
+                9,
+                Default::default(),
+                hz,
+            );
+            let mut hold = Command {
+                interact: true,
+                ..Default::default()
+            };
+            hold.trigger.fire = true;
+            hold.trigger.reload = true;
+            hold.trigger.select = 2;
+            peer.commands.push(1, hold);
+            assert!(peer.command(false).interact);
+            assert!(
+                !peer.command(false).interact,
+                "must not initiate on stale input"
+            );
+            peer.commands.push(2, hold);
+            assert!(peer.command(false).interact);
+            for _ in 0..3 * hz / 64 {
+                let cmd = peer.command(true);
+                assert!(cmd.interact);
+                assert!(!cmd.trigger.fire && !cmd.trigger.reload && cmd.trigger.select == 0);
+            }
+            assert!(!peer.command(true).interact);
+            peer.commands.push(3, hold);
+            assert!(peer.command(false).interact);
+            peer.commands.push(4, Command::default());
+            assert!(!peer.command(true).interact, "explicit release");
+            assert!(!peer.command(true).interact, "gap following release");
+            peer.commands.push(5, hold);
+            assert!(peer.command(false).interact);
+            peer.spawn(Default::default(), 42);
+            assert!(!peer.command(true).interact);
+        }
+    }
+    #[test]
+    fn plant_and_disarm_are_continuous_at_both_rates_with_gaps() -> Result<()> {
+        let level = Level::load(Path::new("../../assets"))?;
+        for hz in [64, 128] {
+            let rules = Rules {
+                hz,
+                plant: 0.25,
+                disarm: 0.25,
+                ..Default::default()
+            };
+            let mut arena = Arena::new(&level, rules);
+            let start = level.world.map.sites[1].center.with_z(-2.);
+            arena.frame.status.phase = Phase::Live;
+            for (slot, offset) in [(0, 0.), (5, 1.)] {
+                let mut peer = Peer::new("127.0.0.1:49215".parse()?, 9, Default::default(), hz);
+                arena.frame.players[slot].body.feet = start.with_x(21. + offset);
+                for t in 1..=u32::from(hz) / 4 {
+                    if t % 4 == 1 {
+                        peer.commands.push(
+                            t,
+                            Command {
+                                interact: true,
+                                ..Default::default()
+                            },
+                        );
+                    }
+                    let mut inputs = [Command::default(); 10];
+                    inputs[slot] = peer.command(arena.frame.status.actor == Some(slot as u8));
+                    arena.step(&level, inputs, [0; 10]);
+                    if t < u32::from(hz) / 4 {
+                        assert_eq!(arena.frame.status.actor, Some(slot as u8));
+                    }
+                }
+                if slot == 0 {
+                    assert_eq!(arena.frame.status.phase, Phase::Armed);
+                }
+            }
+            assert_eq!(arena.frame.status.reason, Some(bw_modes::Reason::Disarmed));
+        }
+        Ok(())
+    }
+    #[test]
     fn delayed_burst_is_bounded_to_one_step() {
         let mut peer = Peer::new(
             "127.0.0.1:42712".parse().unwrap(),
@@ -1123,13 +1218,13 @@ mod tests {
             c.trigger.reload = seq == 4;
             peer.commands.push(seq, c);
         }
-        let c = peer.command();
+        let c = peer.command(false);
         assert_eq!(c.seq, 34);
         assert!(c.trigger.reload);
         assert_eq!(peer.commands.backlog(), 2);
         peer.spawn(Default::default(), 42);
         assert_eq!(peer.commands.consumed, 36);
-        assert!(!peer.command().trigger.reload);
+        assert!(!peer.command(false).trigger.reload);
     }
     #[test]
     fn radio_delivers_only_once_to_confirmed_allies() -> Result<()> {
