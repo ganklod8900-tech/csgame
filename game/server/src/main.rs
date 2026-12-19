@@ -9,6 +9,7 @@ async fn main() -> Result<()> {
         .with_ansi(false)
         .init();
     let mut config = Config::default();
+    let mut metrics_path: Option<std::path::PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || {
@@ -33,6 +34,8 @@ async fn main() -> Result<()> {
             "--record" => config.record = Some(value()?.into()),
             "--reports" => config.reports = value()?.into(),
             "--wait" => config.wait_for_players = value()?.parse()?,
+            "--once" => config.once = true,
+            "--metrics" => metrics_path = Some(value()?.into()),
             "--ticks" => config.stop_after = Some(value()?.parse()?),
             "--buy" => config.rules.buy = value()?.parse()?,
             "--round" => config.rules.live = value()?.parse()?,
@@ -42,16 +45,25 @@ async fn main() -> Result<()> {
             }
             "--help" => {
                 println!(
-                    "breakwater-server [--config FILE] [--bind IP:PORT] [--tickrate 64|128] [--mode relay|dm|tdm] [--wait N] [--no-bots] [--difficulty recruit|operator|veteran] [--record FILE] [--reports FILE] [--ticks N] [--write-config FILE]"
+                    "breakwater-server [--config FILE] [--bind IP:PORT] [--tickrate 64|128] [--mode relay|dm|tdm] [--wait N] [--no-bots] [--difficulty recruit|operator|veteran] [--record FILE] [--reports FILE] [--once] [--ticks N] [--metrics FILE] [--write-config FILE]"
                 );
                 return Ok(());
             }
             _ => anyhow::bail!("Unknown server option {arg}"),
         }
     }
+    if let Some(path) = &metrics_path {
+        anyhow::ensure!(
+            config.record.as_ref() != Some(path) && path != &config.reports,
+            "Server metrics, recording and reports require distinct paths"
+        );
+    }
     let socket = UdpSocket::bind(config.bind)?;
-    Host::new(config, &tide_core::asset_dir())?
+    let metrics = Host::new(config, &tide_core::asset_dir())?
         .serve(socket)
         .await?;
+    if let Some(path) = metrics_path {
+        tide_core::atomic_save(&path, &metrics)?;
+    }
     Ok(())
 }

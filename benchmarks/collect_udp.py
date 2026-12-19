@@ -11,7 +11,9 @@ def summarize(run):
     m = re.search(r"server stopped self.metrics=Metrics \{ (.*) \}", server)
     if not m or not any("chat=true, reconnect=true, moved=true" in line for line in clients):
         raise ValueError(f"Run incomplete: {run}")
-    metrics = {key: json.loads(value) for key, value in (p.split(": ") for p in m.group(1).split(", "))}
+    stats = run/"metrics.json"
+    # Support archived runs from before the structured metrics option.
+    metrics = json.loads(stats.read_text()) if stats.is_file() else {key: json.loads(value) for key, value in (p.split(": ") for p in m.group(1).split(", "))}
     settings = run.name.split("_")
     profiles = [json.loads(line) for line in clients if line.startswith('{"')]
     if len(profiles) != int(settings[2]):

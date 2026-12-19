@@ -17,7 +17,7 @@ def run(hz,count,*,host=None,client=None,seconds=6.4,voice=False):
     reports=out/'reports.jsonl'
     print(out,flush=True)
     with (out/'server.log').open('w') as log:
-        server=sp.Popen([*host,'--bind',addr,'--buy','1.25','--tickrate',str(hz),'--ticks',str(int(hz*seconds)),'--record',replay,'--reports',reports,'--no-bots','--wait','2'],stdout=log,stderr=sp.STDOUT)
+        server=sp.Popen([*host,'--bind',addr,'--buy','1.25','--tickrate',str(hz),'--ticks',str(int(hz*seconds)),'--record',replay,'--metrics',out/'metrics.json','--reports',reports,'--no-bots','--wait','2'],stdout=log,stderr=sp.STDOUT)
         try:
             deadline=time.monotonic()+30
             while 'server ready' not in (out/'server.log').read_text() and time.monotonic()<deadline:
@@ -38,6 +38,8 @@ def run(hz,count,*,host=None,client=None,seconds=6.4,voice=False):
             if rc:
                 raise RuntimeError((out/'server.log').read_text()[-1200:])
             result.check_returncode()
+            metrics=json.loads((out/'metrics.json').read_text())
+            assert metrics['ticks']==int(hz*seconds) and metrics['joins']>=count
             records=reports.read_text().splitlines()
             assert len(records)==1 and json.loads(records[0])['reason']=='integration check'
             sp.run([*client,'replay='+str(replay)],check=True)

@@ -36,6 +36,8 @@ pub struct Config {
     pub record: Option<PathBuf>,
     pub reports: PathBuf,
     pub stop_after: Option<u32>,
+    /// Hold the final score for two seconds, then exit without a rematch.
+    pub once: bool,
     pub wait_for_players: u8,
 }
 impl Default for Config {
@@ -49,6 +51,7 @@ impl Default for Config {
             record: None,
             reports: "user/reports.jsonl".into(),
             stop_after: None,
+            once: false,
             wait_for_players: 1,
         }
     }
@@ -753,7 +756,7 @@ impl Host {
                 }
             }
             Action::Rematch => {
-                if self.arena.frame.status.phase == Phase::Final {
+                if !self.config.once && self.arena.frame.status.phase == Phase::Final {
                     self.restart()
                 }
             }
@@ -972,6 +975,7 @@ impl Host {
         clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Burst);
         let stop = tokio::signal::ctrl_c();
         tokio::pin!(stop);
+        let mut final_since = None;
         loop {
             let scheduled = tokio::select! {_=&mut stop=>break,deadline=clock.tick()=>deadline};
             let lag = scheduled.elapsed();
@@ -983,6 +987,14 @@ impl Host {
                 clock.reset_at(scheduled + period * (dropped + 1));
             }
             self.tick(&socket)?;
+            // Continue serving snapshots for delayed clients even if the
+            // last active player disconnects just as the match concludes.
+            if self.config.once
+                && self.arena.frame.status.phase == Phase::Final
+                && final_since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_secs(2)
+            {
+                break;
+            }
             if self
                 .config
                 .stop_after

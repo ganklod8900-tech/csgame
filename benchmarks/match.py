@@ -5,8 +5,6 @@ from pathlib import Path
 import argparse
 import json
 import os
-import re
-import signal
 import socket
 import subprocess as sp
 import time
@@ -34,9 +32,10 @@ def run(hz,half,out):
     client=binaries/("field-test"+exe)
     server=binaries/("breakwater-server"+exe)
     log=folder/"server.log"
+    stats=folder/"metrics.json"
     flags=sp.CREATE_NEW_PROCESS_GROUP if os.name=="nt" else 0
     with log.open("wb") as fh:
-        host=sp.Popen([server,"--config",conf,"--record",replay],cwd=folder,env=env,
+        host=sp.Popen([server,"--config",conf,"--record",replay,"--once","--metrics",stats],cwd=folder,env=env,
                       stdout=fh,stderr=sp.STDOUT,creationflags=flags)
         try:
             deadline=time.monotonic()+15
@@ -50,18 +49,18 @@ def run(hz,half,out):
             if report.returncode:
                 raise RuntimeError((folder/"clients.log").read_text()[-1700:])
             result=json.loads(report.stdout)
-            # Let the server flush the final frame and emit its aggregate metrics.
-            if os.name!="nt":
-                host.send_signal(signal.SIGINT)
-            assert host.wait(timeout=max_secs+10 if os.name=="nt" else 10)==0
+            if host.wait(timeout=12) != 0:
+                raise RuntimeError(log.read_text()[-1600:])
         finally:
             if host.poll() is None:
                 host.terminate()
                 host.wait(timeout=10)
     verified=json.loads(sp.check_output([client,"relay-replay="+str(replay)],cwd=folder,env=env))
-    m=re.search(r"server stopped self.metrics=Metrics \{ (.*) \}",log.read_text())
-    assert m,log.read_text()[-700:]
-    metrics={k:json.loads(v) for k,v in (item.split(": ") for item in m.group(1).split(", "))}
+    metrics=json.loads(stats.read_text())
+    assert 0 < metrics["peak_tick"] <= metrics["ticks"] < max_secs*hz
+    phases=sum(metrics[k] for k in ("peak_receive_us","peak_simulation_us","peak_replication_us"))
+    assert 0 <= metrics["max_tick_us"] - phases <= 2
+    assert metrics["cpu_samples"] <= metrics["ticks"]
     assert len(result["rounds"])==rounds and result["rounds"]==verified.pop("rounds")
     assert result["hz"]==hz
     assert sorted(c["slot"] for c in result["clients"])==list(range(10))
