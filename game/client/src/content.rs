@@ -592,7 +592,15 @@ mod tests {
         let initial = pose.world.clone();
         pose.evaluate(&rig, Sample::once("Current", 0.375).into(), Mat4::IDENTITY);
         let mut rotating = 0;
-        for (p, q) in initial.iter().zip(&pose.world) {
+        let launch = rig.node("Sounding_14").unwrap();
+        for (index, (p, q)) in initial.iter().zip(&pose.world).enumerate() {
+            if index == launch {
+                let rest = p.w_axis.truncate();
+                assert!(rest.abs_diff_eq(Vec3::new(-42.34, -2.45, 8.), 0.0001));
+                assert!((q.w_axis.y - rest.y) > 0.045);
+                assert!((q.x_axis.y.abs()) > 0.012);
+                continue;
+            }
             assert!(p.w_axis.abs_diff_eq(q.w_axis, 1e-4));
             rotating += usize::from(!p.abs_diff_eq(*q, 0.1));
         }

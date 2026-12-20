@@ -32,7 +32,12 @@ def preview(path,tag,eye,look,lens=32,orth=0,film=(1024,576),samples=4,is_map=Fa
     if path=='maps/caldera':
         with bpy.data.libraries.load(output('blender/props/caldera_drive.blend'),link=False) as (src,dst):
             dst.objects=list(src.objects)
-        for part in dst.objects:scene.collection.objects.link(part)
+        for part in dst.objects:
+            scene.collection.objects.link(part)
+            if part.animation_data:
+                for track in part.animation_data.nla_tracks:
+                    track.mute=track.name!='Current'
+        scene.frame_set(frame)
 
     scene.world=bpy.data.worlds.new('Atmosphere')
     scene.world.use_nodes=True

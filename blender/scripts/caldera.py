@@ -1,6 +1,7 @@
 """Caldera 07 • seawater research station, western breakwater."""
 from kit import *
 import dockyard
+import harbour
 
 def colors():
     mat('chalk','dfd8c4',.85,0,1);mat('pearl','f2e9d1',.68,0,1)
@@ -338,6 +339,4 @@ def decorate(g,world,lamp,motors):
             motors.append((x-1.,y,z))
             t((x-1.5,y,z),(x+1.1,y,z),.62,'chalk',12)
     b((0,0,-2.5),(390,390,.1),'water')
-    for i in range(39):
-        a=2*pi*i/39;r=random.uniform(106,160)
-        t((r*cos(a),r*sin(a),-8),(r*cos(a)+8,r*sin(a),random.uniform(5,32)),random.uniform(19,58),'distance',9,random.uniform(1,10),smooth=False)
+    harbour.coast(g)

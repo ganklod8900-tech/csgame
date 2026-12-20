@@ -16,6 +16,10 @@ if 'map-preview' in args or 'map-spawn' in args:
 if 'map-preview' in args or 'map-air' in args:
     from preview import preview
     preview('maps/caldera','caldera-air',(-47,-73,67),(0,0,2.7),39,film=(1376,860),samples=96,is_map=True)
+if 'harbour-preview' in args:
+    from preview import preview
+    preview('maps/caldera','caldera-14',(-53.5,1.4,4.8),(-42.2,-8.,-.65),36,
+            film=(1280,720),samples=64,is_map=True,frame=20)
 if wants('weapons') or any(x in args for x in ('rifle','pistol','viewmodels')):
     import arsenal
     items=[1] if 'pistol' in args else [0] if 'rifle' in args else range(len(arsenal.names))

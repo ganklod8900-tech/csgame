@@ -277,5 +277,7 @@ def machinery(motors):
             part=g.finish(uv=.38)
             part.location=(k*6.21,side*(15-3.26),2.07)
             rotate(part,(5+side)*k)
+    from harbour import launch
+    launch()
     save('props/caldera_drive')
     export('models/caldera_drive',True)
