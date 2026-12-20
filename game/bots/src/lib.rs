@@ -2,6 +2,7 @@
 //! replication. A squad may share only the last observed point, never a live
 //! opponent reference. Every action goes through a regular input command.
 mod guard;
+mod screen;
 use bw_modes::{Mode, Phase};
 use bw_shared::{
     Command, Level,
@@ -52,6 +53,7 @@ struct Brain {
     shoot_timer: f32,
     jump_delay: f32,
     cover: Option<Sighting>,
+    smoke: screen::Plan,
     last_look: Look,
 }
 pub struct Squad {
@@ -60,6 +62,7 @@ pub struct Squad {
     pub difficulty: Difficulty,
     work: Search,
     guards: guard::Detail,
+    screen_until: [f32; 2],
 }
 impl Squad {
     pub fn new(difficulty: Difficulty) -> Self {
@@ -69,6 +72,7 @@ impl Squad {
             difficulty,
             work: Default::default(),
             guards: Default::default(),
+            screen_until: [0.; 2],
         }
     }
     pub fn update(&mut self, l: &Level, nav: &NavMesh, a: &mut Arena) -> [Command; 10] {
@@ -83,6 +87,7 @@ impl Squad {
         if self.agents[0].round != status.round {
             self.seen = [None; 2];
             self.guards = Default::default();
+            self.screen_until = [0.; 2];
         }
         self.guards.update(&a.frame, l, nav);
         for (i, brain) in self.agents.iter_mut().enumerate() {
@@ -113,8 +118,17 @@ impl Squad {
                     }
                     a.buy(l, i, Purchase::Plate);
                     a.buy(l, i, Purchase::Tool);
+                    let kit = a.frame.players[i].kit;
+                    if relay
+                        && screen::support(i, self.difficulty)
+                        && kit.slots[0].is_some()
+                        && kit.slots[3].is_none()
+                    {
+                        a.buy(l, i, Purchase::Weapon(Kind::Smoke));
+                    }
                     brain.last_buy = status.round;
                 }
+                screen::restore(&a.frame.players[i], &mut cmds[i]);
                 continue;
             }
             if !status.fighting() {
@@ -138,6 +152,7 @@ impl Squad {
                 + Vec3::new(sign * (member as f32 - 2.) * 0.56, 0., 2.5);
             let can = relay && a.frame.can_interact(l, i);
             if can && (status.actor.is_none() || status.actor == Some(i as u8)) {
+                brain.smoke.cancel();
                 cmds[i].interact = true;
                 continue;
             }
@@ -339,6 +354,29 @@ impl Squad {
             }
             if let Some(hold) = post {
                 wish = hold.steer(me, wish);
+            }
+            if relay && screen::support(i, self.difficulty) {
+                let target = if brain.tracking.is_none() && post.is_none() && brain.cover.is_none()
+                {
+                    screen::goal(l, p, status, site)
+                } else {
+                    None
+                };
+                if let Some(plan) =
+                    brain
+                        .smoke
+                        .decide(l, p, target, clock, &mut self.screen_until[team], step)
+                {
+                    aim = plan.look;
+                    wish = Vec3::ZERO;
+                    cmd.motion = Default::default();
+                    cmd.trigger = Default::default();
+                    cmd.trigger.select = 4;
+                    cmd.trigger.fire = plan.fire;
+                    brain.stuck = 0.;
+                } else {
+                    screen::restore(p, cmd);
+                }
             }
             let angle = (aim.yaw - p.look.yaw + PI).rem_euclid(PI * 2.) - PI;
             cmd.look.yaw += angle.clamp(-rate * step, rate * step);

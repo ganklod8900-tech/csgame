@@ -240,12 +240,46 @@ pub struct Projectile {
     pub kind: Kind,
     pub age: f32,
 }
+impl Projectile {
+    pub fn launch(owner: u8, kind: Kind, look: Look, origin: Vec3) -> Self {
+        Self {
+            pos: origin,
+            vel: look.forward() * 15.2 + Vec3::Y * 2.8,
+            kind,
+            age: 0.,
+            owner,
+        }
+    }
+    /// One tick of the in-game object, with no access to player state.
+    /// Returns false on the tick when the effect opens.
+    pub fn advance(&mut self, w: &World, dt: f32) -> bool {
+        self.age += dt;
+        self.vel.y -= 13.5 * dt;
+        let delta = self.vel * dt;
+        if delta.length_squared() > 1e-10 {
+            if let Some(h) = w.ray(self.pos, delta.normalize(), delta.length() + 0.055) {
+                self.pos = h.point + h.normal * 0.059;
+                self.vel = (self.vel - 1.67 * h.normal * self.vel.dot(h.normal)) * 0.69;
+            } else {
+                self.pos += delta
+            }
+        }
+        self.age < 1.65
+    }
+}
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Cloud {
     pub pos: Vec3,
     pub age: f32,
 }
 impl Cloud {
+    pub fn open(landing: Vec3) -> Self {
+        Self {
+            pos: landing + Vec3::Y,
+            age: 0.,
+        }
+    }
+
     pub fn radius(self) -> f32 {
         3.54 * (self.age * 2.15).min(1.) * ((13. - self.age) * 0.56).clamp(0., 1.)
     }
@@ -263,14 +297,8 @@ pub struct Objects {
 }
 impl Objects {
     pub fn throw(&mut self, owner: u8, fire: Fire, origin: Vec3) {
-        let d = fire.look.forward();
-        self.flying.push(Projectile {
-            pos: origin,
-            vel: d * 15.2 + Vec3::Y * 2.8,
-            kind: fire.kind,
-            age: 0.,
-            owner,
-        });
+        self.flying
+            .push(Projectile::launch(owner, fire.kind, fire.look, origin));
     }
     pub fn step(
         &mut self,
@@ -284,18 +312,7 @@ impl Objects {
             c.age < 13.
         });
         self.flying.retain_mut(|g| {
-            g.age += dt;
-            g.vel.y -= 13.5 * dt;
-            let delta = g.vel * dt;
-            if delta.length_squared() > 1e-10 {
-                if let Some(h) = w.ray(g.pos, delta.normalize(), delta.length() + 0.055) {
-                    g.pos = h.point + h.normal * 0.059;
-                    g.vel = (g.vel - 1.67 * h.normal * g.vel.dot(h.normal)) * 0.69;
-                } else {
-                    g.pos += delta
-                }
-            }
-            if g.age < 1.65 {
+            if g.advance(w, dt) {
                 return true;
             }
             let smoke = g.kind == Kind::Smoke;
@@ -304,10 +321,7 @@ impl Objects {
                 if self.smoke.len() == 8 {
                     self.smoke.remove(0);
                 }
-                self.smoke.push(Cloud {
-                    pos: g.pos + Vec3::Y,
-                    age: 0.,
-                });
+                self.smoke.push(Cloud::open(g.pos));
             } else {
                 explosion(*g)
             }
