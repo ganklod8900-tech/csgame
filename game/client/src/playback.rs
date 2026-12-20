@@ -1,7 +1,9 @@
 //! Independent playback clock. The recording rate never caps rendering FPS.
 mod camera;
 mod capture;
+mod cuts;
 pub use capture::Pose;
+pub use cuts::Sequence;
 mod review;
 mod tactical;
 use super::Page;
@@ -31,7 +33,8 @@ pub struct Playback {
     speed: usize,
     pub step: f32,
     initial: bool,
-    capture: Option<capture::Capture>,
+    capture: Option<cuts::Queue>,
+    pub clean: bool,
     pov: Option<usize>,
 }
 impl Playback {
@@ -50,6 +53,7 @@ impl Playback {
             step: 0.,
             initial: true,
             capture: None,
+            clean: false,
             pov: None,
         })
     }
@@ -61,14 +65,7 @@ impl Playback {
             self.director.place(pose.0);
         }
         if args.movie.is_some() {
-            self.time = args.seek.unwrap_or_default();
-            self.capture = Some(capture::Capture::new(
-                self.time,
-                self.timeline.duration(),
-                args.frames,
-                args.rate(),
-                args.pose.zip(args.to_pose),
-            )?);
+            self.capture = Some(cuts::Queue::new(args, self.timeline.duration())?);
         } else if let Some(t) = args.seek {
             self.time = t.min(self.timeline.duration());
             self.paused = true;
@@ -146,7 +143,18 @@ impl Playback {
             change = input.take(Key::KeyV);
         }
         if let Some(capture) = &mut self.capture {
-            let (t, dt, cam) = capture.next();
+            let (begin, t, dt, cam) = capture.next()?;
+            if let Some(shot) = begin {
+                seek = !self.initial || t > 0.;
+                self.paused = false;
+                self.director = Director::new(shot.camera);
+                if let Some(pose) = shot.pose {
+                    self.director.place(pose.0);
+                }
+                self.id = shot.pov.unwrap_or(1) - 1;
+                self.pov = shot.pov;
+                self.clean = shot.clean;
+            }
             self.time = t;
             self.step = dt;
             if let Some(cam) = cam {

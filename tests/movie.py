@@ -41,6 +41,8 @@ def inspect(movie, size, fps, frames, audio=True):
     video, sound = data["streams"]
     assert (video["width"], video["height"]) == size
     assert (video["codec_name"], video["pix_fmt"]) == ("h264", "yuv420p")
+    assert video["color_range"] == "tv"
+    assert all(video[k]=="bt709" for k in ("color_space","color_transfer","color_primaries"))
     assert video["r_frame_rate"] == f"{fps}/1" and int(video["nb_frames"]) == frames
     assert (sound["codec_name"], sound["channels"], sound["sample_rate"]) == ("aac", 2, "48000")
     for stream in (video, sound):
@@ -112,5 +114,22 @@ with TemporaryDirectory(prefix="tide-movie-") as folder:
         assert abs(z-2*t) < .0001 and abs(fov-(60-16*t)) < .0001
         assert abs(math.degrees(yaw)) > 175.9 and abs(math.degrees(pitch)-(-22+8*t)) < .0001
     inspect(rail, (854, 480), 25, 5, audio=False)
+    cuts = dest / "cuts.json"
+    montage = dest / "montage.mp4"
+    plan = [{"seek":10.25, "frames":3, "camera":"map"},
+            {"seek":4, "frames":4, "pov":8},
+            {"seek":2, "frames":2, "camera":"free", "pose":[-52,6,14,57,-18,50], "clean":True}]
+    cuts.write_text(json.dumps(plan))
+    cmd = ["--replay",record,"--sequence",cuts,"--movie",montage,
+           "--size","854x480","--fps",30,"--trace-input","--preset","Low"]
+    invoke(*cmd,"--frames","18",failure="shot list")
+    invoke(*cmd,"--pov",1,failure="shot list")
+    log = invoke(*cmd)
+    rows = trace.findall(log)
+    assert [row[0] for row in rows] == ["Map"]*3+["Player"]*4+["Free"]*2
+    assert [row[2] for row in rows] == ["0"]*3+["7"]*4+["0"]*2
+    assert [float(rows[i][1]) for i in (0,3,7)] == [10.25,4.,2.]
+    assert "samples=14400" in log
+    inspect(montage, (854,480),30,9, audio=False)
     assert not (dest/"user/preferences.json").exists()
-print("PASS · capture clocks, chase and rail, 29 unique frames, audio sync, cleanup and overwrite protection")
+print("PASS · clocks, chase, rail, shot list, 38 unique frames, BT.709, stereo sync, cleanup and overwrite protection")

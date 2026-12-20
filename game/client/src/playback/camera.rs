@@ -4,7 +4,8 @@ use tide_core::{Camera, Look};
 use tide_input::{Input, Key};
 use tide_physics::World;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Lens {
     #[default]
     Player,

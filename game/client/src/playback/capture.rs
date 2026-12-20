@@ -4,7 +4,8 @@ use anyhow::{Context, Result, ensure};
 use glam::Vec3;
 use std::str::FromStr;
 use tide_core::{Camera, Look};
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(try_from = "[f32; 6]")]
 pub struct Pose(pub Camera);
 
 impl FromStr for Pose {
@@ -14,10 +15,16 @@ impl FromStr for Pose {
             .split(',')
             .map(|x| x.trim().parse::<f32>())
             .collect::<Result<Vec<_>, _>>()?;
-        let [x, y, z, yaw, pitch, fov]: [f32; 6] = nums
+        let values: [f32; 6] = nums
             .try_into()
             .ok()
             .context("Pose format: X,Y,Z,YAW,PITCH,FOV (metres, degrees)")?;
+        Self::try_from(values)
+    }
+}
+impl TryFrom<[f32; 6]> for Pose {
+    type Error = anyhow::Error;
+    fn try_from([x, y, z, yaw, pitch, fov]: [f32; 6]) -> Result<Self> {
         ensure!(
             x.abs() <= 70. && z.abs() <= 70. && (0.16..=55.).contains(&y),
             "Camera outside the free flight volume"
@@ -68,6 +75,12 @@ pub struct Capture {
     rail: Option<(Pose, Pose)>,
 }
 impl Capture {
+    pub fn first(&self) -> bool {
+        self.frame == 0
+    }
+    pub fn finished(&self) -> bool {
+        self.frame == self.frames
+    }
     pub fn new(
         start: f32,
         end: f32,

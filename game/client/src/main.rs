@@ -110,6 +110,7 @@ struct Args {
     pov: Option<usize>,
     movie: Option<PathBuf>,
     fps: Option<u32>,
+    sequence: Option<playback::Sequence>,
     pose: Option<playback::Pose>,
     to_pose: Option<playback::Pose>,
     score: bool,
@@ -186,6 +187,9 @@ impl Args {
                 "--seek" => out.seek = Some(val()?.parse()?),
                 "--movie" => out.movie = Some(val()?.into()),
                 "--fps" => out.fps = Some(val()?.parse()?),
+                "--sequence" => {
+                    out.sequence = Some(playback::Sequence::load(std::path::Path::new(&val()?))?)
+                }
                 "--pov" => out.pov = Some(val()?.parse()?),
                 "--pose" => out.pose = Some(val()?.parse()?),
                 "--to-pose" => out.to_pose = Some(val()?.parse()?),
@@ -236,6 +240,18 @@ impl Args {
             out.to_pose.is_none() || (out.pose.is_some() && out.movie.is_some() && out.frames >= 2),
             "--to-pose requires --pose, --movie and at least two frames"
         );
+        if let Some(sequence) = &out.sequence {
+            anyhow::ensure!(out.movie.is_some(), "--sequence requires --movie");
+            anyhow::ensure!(
+                out.lens.is_none()
+                    && out.pov.is_none()
+                    && out.frames == 0
+                    && out.seek.is_none()
+                    && out.pose.is_none(),
+                "Use the shot list to set frame counts, POVs, cameras and start times"
+            );
+            out.frames = sequence.frames;
+        }
         if let Some(path) = &out.movie {
             anyhow::ensure!(out.replay.is_some(), "--movie requires --replay");
             anyhow::ensure!(
@@ -956,7 +972,7 @@ impl Game {
         let done = self.g.draw_to(
             &mut scene,
             |ctx| {
-                if args.clean {
+                if args.clean || self.replay.as_ref().is_some_and(|r| r.clean) {
                     return;
                 }
                 if !overview {

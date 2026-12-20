@@ -135,6 +135,7 @@ pub struct Graphics {
     meshes: Vec<Mesh>,
     lists: Lists,
     timer: Option<Timer>,
+    movie_readback: Option<Buffer>,
     culling: Option<visibility::Culling>,
     memory: memory::Memory,
     last_memory_poll: Option<std::time::Instant>,
@@ -271,6 +272,7 @@ impl Graphics {
             overlay,
             pipelines,
             shaders,
+            movie_readback: None,
             targets,
             textures,
             shadow,
@@ -618,12 +620,19 @@ impl Graphics {
                 cfg.usage.contains(TextureUsages::COPY_SRC),
                 "Screenshot unavailable on this swap chain"
             );
-            let b = d.create_buffer(&BufferDescriptor {
-                label: Some("Screenshot"),
-                size: pitch as u64 * cfg.height as u64,
-                usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
+            let size = u64::from(pitch) * u64::from(cfg.height);
+            let b = self
+                .movie_readback
+                .take()
+                .filter(|b| b.size() == size)
+                .unwrap_or_else(|| {
+                    d.create_buffer(&BufferDescriptor {
+                        label: Some("Framebuffer readback"),
+                        size,
+                        usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+                        mapped_at_creation: false,
+                    })
+                });
             e.copy_texture_to_buffer(
                 output.texture.as_image_copy(),
                 TexelCopyBufferInfo {
@@ -688,8 +697,12 @@ impl Graphics {
                     px.swap(0, 2)
                 }
             }
+            drop(bytes);
+            b.unmap();
             if let Some(path) = path {
                 image::save_buffer(path, data, cfg.width, cfg.height, image::ColorType::Rgba8)?;
+            } else {
+                self.movie_readback = Some(b);
             }
         }
         Ok(true)

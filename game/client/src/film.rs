@@ -95,8 +95,18 @@ impl Film {
                 "fast",
                 "-crf",
                 "17",
-                "-pix_fmt",
-                "yuv420p",
+                // Specify the RGB-to-video conversion even below HD so
+                // players can recover the intended colours at every size.
+                "-vf",
+                "scale=iw:ih:out_color_matrix=bt709:out_range=tv,format=yuv420p",
+                "-colorspace",
+                "bt709",
+                "-color_primaries",
+                "bt709",
+                "-color_trc",
+                "bt709",
+                "-color_range",
+                "tv",
             ])
             .arg(work.0.join("picture.mp4"))
             .stdin(Stdio::piped())
@@ -186,6 +196,10 @@ impl Film {
                 "aac",
                 "-b:a",
                 "192k",
+                // FFmpeg 7 may discard primaries and transfer on the raw
+                // input path. Stamp the matching VUI on the final bitstream.
+                "-bsf:v",
+                "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1",
                 "-movflags",
                 "+faststart",
             ])
