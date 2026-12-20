@@ -186,6 +186,8 @@ impl Peer {
 pub struct Metrics {
     pub ticks: u32,
     pub rejected: u64,
+    pub source_rejections: u64,
+    pub shared_ip_inputs: u64,
     pub received: u64,
     pub receive_yields: u32,
     pub continued_use_ticks: u64,
@@ -495,19 +497,58 @@ impl Host {
         self.announce();
         Ok(())
     }
+    /// Only consulted when the normal per-IP bucket is empty. Ten clients
+    /// behind one NAT can accumulate over 192 packets during a scheduling
+    /// stall. Debit the next refill, only for recent, confirmed endpoints.
+    fn shared_input_token(&mut self, addr: SocketAddr, now: Instant) -> Option<u128> {
+        let mut count: u16 = 0;
+        let mut token = None;
+        for peer in self.peers.iter().flatten() {
+            if peer.confirmed
+                && peer.addr.ip() == addr.ip()
+                && now.saturating_duration_since(peer.seen) < Duration::from_secs(4)
+            {
+                count += 1;
+                if peer.addr == addr {
+                    token = Some(peer.token);
+                }
+            }
+        }
+        let token = token?;
+        if count < 2 {
+            return None;
+        }
+        // At 128 Hz a further 125 ms per additional player. All ten
+        // combined may advance at most 144 packets, or 70.3 ms of refill.
+        let rate = &mut self.rates.get_mut(&addr.ip())?.packets;
+        rate.allow_advance(now, (count - 1) * (self.config.rules.hz / 8))
+            .then_some(token)
+    }
     fn handle(&mut self, socket: &UdpSocket, addr: SocketAddr, data: &[u8]) -> Result<()> {
         let now = Instant::now();
         if self.rates.len() >= 1024 && !self.rates.contains_key(&addr.ip()) {
             return Ok(());
         }
-        if !self.rates.entry(addr.ip()).or_default().packets.allow(now) {
+        let advance = if self.rates.entry(addr.ip()).or_default().packets.allow(now) {
+            None
+        } else if let Some(token) = self.shared_input_token(addr, now) {
+            Some(token)
+        } else {
+            self.metrics.source_rejections += 1;
             self.reject(addr, "source rate");
             return Ok(());
-        }
+        };
         let Some(bytes) = self.assembler.push(data, false)? else {
             return Ok(());
         };
         let msg = unpack::<Request>(&bytes)?;
+        if let Some(expected) = advance
+            && !matches!(&msg, Request::Input { token, .. } if *token == expected)
+        {
+            self.metrics.source_rejections += 1;
+            self.reject(addr, "shared source requires confirmed input");
+            return Ok(());
+        }
         if matches!(msg, Request::Probe { .. } | Request::Join { .. })
             && (!self
                 .rates
@@ -697,6 +738,7 @@ impl Host {
                     self.reject(addr, "invalid command");
                     return Ok(());
                 }
+                self.metrics.shared_ip_inputs += u64::from(advance.is_some());
                 peer.confirmed = true;
                 peer.seen = now;
                 peer.clock = clock;
@@ -1277,6 +1319,89 @@ mod tests {
         peer.spawn(Default::default(), 42);
         assert_eq!(peer.commands.consumed, 36);
         assert!(!peer.command(false).trigger.reload);
+    }
+    #[test]
+    fn source_advance_only_accepts_bound_input_from_recent_shared_endpoints() -> Result<()> {
+        let mut host = Host::new(Config::default(), Path::new("../../assets"))?;
+        let socket = UdpSocket::bind("127.0.0.1:0")?;
+        let addr: SocketAddr = "127.0.0.1:4200".parse()?;
+        let other: SocketAddr = "127.0.0.1:4201".parse()?;
+        let mut a = Peer::new(addr, 3, Default::default(), 128);
+        a.confirmed = true;
+        let token = a.token;
+        host.peers[0] = Some(a);
+        host.peers[1] = Some(Peer::new(other, 5, Default::default(), 128));
+        host.rates.entry(addr.ip()).or_default().packets = Bucket::new(0., 0.);
+        assert_eq!(host.shared_input_token(addr, Instant::now()), None);
+        host.peers[1].as_mut().unwrap().confirmed = true;
+        let send = |host: &mut Host, endpoint, msg| -> Result<()> {
+            let mut payload = vec![];
+            fragment(&pack(&msg)?, 1, |p| payload.extend_from_slice(p))?;
+            host.handle(&socket, endpoint, &payload)
+        };
+        let input = |token| Request::Input {
+            token,
+            clock: 132,
+            baseline: 0,
+            echo: 0,
+            ack: 0,
+            reliable: vec![],
+            cmds: CommandBatch::default(),
+        };
+        send(&mut host, "127.0.0.1:4202".parse()?, input(token))?;
+        send(&mut host, addr, input(token ^ 1))?;
+        send(
+            &mut host,
+            addr,
+            Request::Join {
+                version: VERSION,
+                content: 0,
+                name: "Guest".into(),
+                nonce: 9,
+                resume: 0,
+                proof: 0,
+            },
+        )?;
+        send(&mut host, addr, Request::Bye { token })?;
+        assert_eq!(host.metrics.source_rejections, 4);
+        assert_eq!(host.metrics.shared_ip_inputs, 0);
+        assert_eq!(host.peers[0].as_ref().unwrap().clock, 0);
+        send(&mut host, addr, input(token))?;
+        assert_eq!(host.metrics.shared_ip_inputs, 1);
+        assert_eq!(host.peers[0].as_ref().unwrap().clock, 132);
+        host.peers[1].as_mut().unwrap().seen -= Duration::from_secs(5);
+        send(&mut host, addr, input(token))?;
+        assert_eq!(host.metrics.shared_ip_inputs, 1);
+        assert_eq!(host.metrics.source_rejections, 5);
+        Ok(())
+    }
+    #[test]
+    fn shared_source_consumes_a_bounded_advance_at_both_rates() -> Result<()> {
+        for hz in [64, 128] {
+            let mut config = Config::default();
+            config.rules.hz = hz;
+            let mut host = Host::new(config, Path::new("../../assets"))?;
+            for (i, p) in host.peers.iter_mut().enumerate() {
+                let addr = SocketAddr::from(([127, 0, 0, 1], 4200 + i as u16));
+                let mut peer = Peer::new(addr, i as u64 + 1, Default::default(), hz);
+                peer.confirmed = true;
+                *p = Some(peer);
+            }
+            let addr = host.peers[0].as_ref().unwrap().addr;
+            let source = host.rates.entry(addr.ip()).or_default();
+            let now = Instant::now();
+            for _ in 0..192 {
+                assert!(source.packets.allow(now));
+            }
+            assert!(!source.packets.allow(now));
+            for i in 0..9 * hz / 8 {
+                let p = host.peers[i as usize % 10].as_ref().unwrap();
+                let (endpoint, token) = (p.addr, p.token);
+                assert_eq!(host.shared_input_token(endpoint, now), Some(token));
+            }
+            assert_eq!(host.shared_input_token(addr, now), None);
+        }
+        Ok(())
     }
     #[test]
     fn radio_delivers_only_once_to_confirmed_allies() -> Result<()> {

@@ -330,17 +330,36 @@ impl Bucket {
         }
     }
     pub fn allow(&mut self, now: Instant) -> bool {
+        self.allow_advance(now, 0)
+    }
+    /// Borrow at most `limit` future tokens. The refill rate and the maximum
+    /// stored credit never change. Ordinary consumers must wait for repayment.
+    pub fn allow_advance(&mut self, now: Instant, limit: u16) -> bool {
         self.tokens = (self.tokens
             + now.saturating_duration_since(self.last).as_secs_f32() * self.rate)
             .min(self.burst);
         self.last = now;
-        if self.tokens < 1. {
+        if self.tokens < 1. - f32::from(limit) {
             false
         } else {
             self.tokens -= 1.;
             true
         }
     }
+}
+#[test]
+fn burst_advance_is_bounded_and_repaid_before_normal_use() {
+    let mut rate = Bucket::new(1000., 2.);
+    let now = Instant::now();
+    assert!(rate.allow(now) && rate.allow(now) && !rate.allow(now));
+    for _ in 0..4 {
+        assert!(rate.allow_advance(now, 4));
+    }
+    assert!(!rate.allow_advance(now, 4));
+    assert!(!rate.allow(now + std::time::Duration::from_millis(4)));
+    let end = now + std::time::Duration::from_millis(5);
+    assert!(rate.allow(end));
+    assert!(!rate.allow(end));
 }
 #[derive(Clone, Debug, Default)]
 pub struct NetworkStats {
