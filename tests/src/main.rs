@@ -23,6 +23,38 @@ async fn main() -> Result<()> {
     }
     if let Some(path) = args.get(1).and_then(|s| s.strip_prefix("replay=")) {
         let mut r = replay::Reader::open(Path::new(path), &level)?;
+        if args.get(2).is_some_and(|s| s == "--highlights") {
+            // The same lead times used in the client event browser, with
+            // one-based player slots for --pov. Keep stdout machine readable.
+            let mut cuts = Vec::new();
+            for mark in r.highlights(|| false)? {
+                use replay::KeyMoment::*;
+                let (event, detail) = match mark.event {
+                    Round { attack } => ("round", serde_json::json!({"attack":attack})),
+                    Kill {
+                        attacker,
+                        victim,
+                        weapon,
+                        head,
+                    } => (
+                        "kill",
+                        serde_json::json!({"attacker":attacker,"victim":victim,"weapon":weapon,"head":head}),
+                    ),
+                    Plant { site } => ("plant", serde_json::json!({"site":site})),
+                    Defuse { site } => ("defuse", serde_json::json!({"site":site})),
+                    Result { score, reason } => {
+                        ("result", serde_json::json!({"score":score,"reason":reason}))
+                    }
+                };
+                cuts.push(
+                    serde_json::json!({"round":mark.round,"seek":mark.start,"time":mark.time,
+                    "pov":mark.camera.map(|slot|slot+1),"event":event,"detail":detail}),
+                );
+            }
+            let index = serde_json::json!({"duration":(r.count()-1) as f64/16., "events":cuts});
+            println!("{}", serde_json::to_string_pretty(&index)?);
+            return Ok(());
+        }
         let mut prev = 0;
         let mut events = 0;
         for i in 0..r.count() {

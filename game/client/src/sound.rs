@@ -39,6 +39,17 @@ impl Sound {
         self.output.radio.clone()
     }
     pub fn load(root: &Path, levels: Levels) -> Result<Self> {
+        Ok(Self::initialize(root, levels, false)?.0)
+    }
+    pub fn offline(root: &Path, levels: Levels) -> Result<(Self, tide_audio::Offline)> {
+        let (sound, sink) = Self::initialize(root, levels, true)?;
+        Ok((sound, sink.expect("offline audio initialized")))
+    }
+    fn initialize(
+        root: &Path,
+        levels: Levels,
+        offline: bool,
+    ) -> Result<(Self, Option<tide_audio::Offline>)> {
         let bank = Bank::load(&root.join("sounds"))?;
         let mut shots = [Id::default(); 8];
         let mut step = [[Id::default(); 3]; 4];
@@ -59,6 +70,7 @@ impl Sound {
         }
         let mut coast = Play::new(bank.id("coast")?, Bus::Ambience, 0.21);
         coast.repeat = true;
+        let mut sink = None;
         let sound = Self {
             shots,
             step,
@@ -73,7 +85,13 @@ impl Sound {
             offline: bank.id("offline")?,
             tick: bank.id("tick")?,
             switch: bank.id("switch")?,
-            output: Audio::open(bank)?,
+            output: if offline {
+                let (tx, rx) = Audio::offline(bank);
+                sink = Some(rx);
+                tx
+            } else {
+                Audio::open(bank)?
+            },
             seq: 0,
             ear: Vec3::ZERO,
             next: 0.,
@@ -84,7 +102,7 @@ impl Sound {
             ..Default::default()
         });
         sound.output.play(coast);
-        Ok(sound)
+        Ok((sound, sink))
     }
     pub fn ears(&mut self, cam: Camera, levels: Levels) {
         self.ear = cam.eye;

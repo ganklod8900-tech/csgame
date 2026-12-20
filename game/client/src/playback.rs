@@ -1,5 +1,7 @@
 //! Independent playback clock. The recording rate never caps rendering FPS.
 mod camera;
+mod capture;
+pub use capture::Pose;
 mod review;
 mod tactical;
 use super::Page;
@@ -29,6 +31,8 @@ pub struct Playback {
     speed: usize,
     pub step: f32,
     initial: bool,
+    capture: Option<capture::Capture>,
+    pov: Option<usize>,
 }
 impl Playback {
     pub fn new(path: &Path, level: &Level) -> Result<Self> {
@@ -45,15 +49,31 @@ impl Playback {
             speed: 2,
             step: 0.,
             initial: true,
+            capture: None,
+            pov: None,
         })
     }
-    pub fn start(mut self, mode: Lens, seconds: Option<f32>) -> Self {
-        self.director = Director::new(mode);
-        if let Some(t) = seconds {
+    pub fn start(mut self, args: &super::Args) -> Result<Self> {
+        self.director = Director::new(args.lens.unwrap_or_default());
+        self.pov = args.pov;
+        self.id = args.pov.unwrap_or(1) - 1;
+        if let Some(pose) = args.pose {
+            self.director.place(pose.0);
+        }
+        if args.movie.is_some() {
+            self.time = args.seek.unwrap_or_default();
+            self.capture = Some(capture::Capture::new(
+                self.time,
+                self.timeline.duration(),
+                args.frames,
+                args.rate(),
+                args.pose.zip(args.to_pose),
+            )?);
+        } else if let Some(t) = args.seek {
             self.time = t.min(self.timeline.duration());
             self.paused = true;
         }
-        self
+        Ok(self)
     }
     pub fn time(&self) -> f32 {
         self.time
@@ -125,12 +145,21 @@ impl Playback {
             }
             change = input.take(Key::KeyV);
         }
-        self.step = if !self.initial && playing && !self.paused && !seek {
-            real.min(0.5) * RATES[self.speed]
+        if let Some(capture) = &mut self.capture {
+            let (t, dt, cam) = capture.next();
+            self.time = t;
+            self.step = dt;
+            if let Some(cam) = cam {
+                self.director.place(cam);
+            }
         } else {
-            0.
-        };
-        self.time = (self.time + self.step).min(end);
+            self.step = if !self.initial && playing && !self.paused && !seek {
+                real.min(0.5) * RATES[self.speed]
+            } else {
+                0.
+            };
+            self.time = (self.time + self.step).min(end);
+        }
         if self.time >= end {
             self.paused = true;
         }
@@ -165,6 +194,15 @@ impl Playback {
         }
         if change {
             self.director.focus();
+        }
+        if (self.initial || self.capture.is_some())
+            && let Some(pov) = self.pov
+        {
+            anyhow::ensure!(
+                !frame.players[pov - 1].name.is_empty(),
+                "Empty replay slot {pov} at {:.3}s",
+                self.time
+            );
         }
         if change || frame.players[self.id].name.is_empty() {
             for _ in 0..10 {

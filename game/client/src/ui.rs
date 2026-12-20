@@ -145,7 +145,7 @@ pub fn hud(
     me: &Player,
     l: &Level,
     feedback: Option<&Feedback>,
-    report: Report,
+    report: Option<Report>,
     stats: Stats,
     profile: bool,
     allies: &[(Vec3, Color32)],
@@ -276,6 +276,7 @@ pub fn hud(
             MINT,
         );
     }
+    let Some(report) = report else { return };
     let tr = pos2(width - 24. * u, 24. * u);
     let rect = Rect::from_min_max(tr - vec2(113. * u, 0.), tr + vec2(0., 27. * u));
     block(&p, rect, glass(191));

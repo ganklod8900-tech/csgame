@@ -55,6 +55,9 @@ impl Director {
             free: None,
         }
     }
+    pub fn place(&mut self, cam: Camera) {
+        self.free = Some(cam);
+    }
     pub fn mode(&self) -> Lens {
         self.mode
     }

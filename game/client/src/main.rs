@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use breakwater::{content, fx, sound};
 mod console;
+mod film;
 mod front;
 mod performance;
 mod radio;
@@ -106,6 +107,11 @@ struct Args {
     replay: Option<PathBuf>,
     lens: Option<Lens>,
     seek: Option<f32>,
+    pov: Option<usize>,
+    movie: Option<PathBuf>,
+    fps: Option<u32>,
+    pose: Option<playback::Pose>,
+    to_pose: Option<playback::Pose>,
     score: bool,
     shop: bool,
     settings: bool,
@@ -178,6 +184,11 @@ impl Args {
                 "--replay" => out.replay = Some(val()?.into()),
                 "--camera" => out.lens = Some(val()?.parse()?),
                 "--seek" => out.seek = Some(val()?.parse()?),
+                "--movie" => out.movie = Some(val()?.into()),
+                "--fps" => out.fps = Some(val()?.parse()?),
+                "--pov" => out.pov = Some(val()?.parse()?),
+                "--pose" => out.pose = Some(val()?.parse()?),
+                "--to-pose" => out.to_pose = Some(val()?.parse()?),
                 "--mode" => out.rules.mode = val()?.parse()?,
                 "--buy" => out.rules.buy = val()?.parse()?,
                 "--tickrate" => out.rules.hz = val()?.parse()?,
@@ -210,9 +221,36 @@ impl Args {
             "--events requires --replay"
         );
         anyhow::ensure!(
-            (out.lens.is_none() && out.seek.is_none()) || out.replay.is_some(),
-            "--camera and --seek require --replay"
+            (out.lens.is_none() && out.seek.is_none() && out.pov.is_none()) || out.replay.is_some(),
+            "--camera, --seek and --pov require --replay"
         );
+        anyhow::ensure!(
+            out.pov.is_none_or(|i| (1..=10).contains(&i)),
+            "--pov requires a player slot from 1 to 10"
+        );
+        anyhow::ensure!(
+            out.pose.is_none() || out.lens == Some(Lens::Free),
+            "--pose requires --camera free"
+        );
+        anyhow::ensure!(
+            out.to_pose.is_none() || (out.pose.is_some() && out.movie.is_some() && out.frames >= 2),
+            "--to-pose requires --pose, --movie and at least two frames"
+        );
+        if let Some(path) = &out.movie {
+            anyhow::ensure!(out.replay.is_some(), "--movie requires --replay");
+            anyhow::ensure!(
+                !out.settings
+                    && !out.events
+                    && out.benchmark.is_none()
+                    && out.capture.is_none()
+                    && !out.profile
+                    && !out.score,
+                "Movie export cannot be combined with menus, screenshots or profiling"
+            );
+            film::validate(path, out.size, out.rate(), out.frames)?;
+        } else {
+            anyhow::ensure!(out.fps.is_none(), "--fps requires --movie");
+        }
         anyhow::ensure!(
             out.seek.is_none_or(|t| t.is_finite() && t >= 0.),
             "--seek requires a finite, non-negative number of seconds"
@@ -245,8 +283,12 @@ impl Args {
         }
         Ok(out)
     }
+    fn rate(&self) -> u32 {
+        self.fps.unwrap_or(30)
+    }
 }
 struct Game {
+    movie: Option<film::Film>,
     g: Graphics,
     front: Front,
     sound: Option<sound::Sound>,
@@ -299,6 +341,7 @@ impl Game {
             ev.create_window(
                 Window::default_attributes()
                     .with_title("BREAKWATER   /   Tide Engine")
+                    .with_resizable(args.movie.is_none())
                     .with_inner_size(PhysicalSize::new(args.size.0, args.size.1))
                     .with_min_inner_size(PhysicalSize::new(640, 360)),
             )?,
@@ -306,11 +349,20 @@ impl Game {
         let mut g = Graphics::new(window, &root, prefs.graphics)?;
         ui::configure(&g.gui, &root)?;
         let level = Level::load(&root)?;
-        let sound = sound::Sound::load(&root, prefs.audio)
-            .map_err(|e| tracing::warn!("audio disabled: {e:#}"))
-            .ok();
+        let (sound, sink) = if args.movie.is_some() {
+            prefs.profile = false;
+            let (sound, sink) = sound::Sound::offline(&root, prefs.audio)?;
+            (Some(sound), Some(sink))
+        } else {
+            (
+                sound::Sound::load(&root, prefs.audio)
+                    .map_err(|e| tracing::warn!("audio disabled: {e:#}"))
+                    .ok(),
+                None,
+            )
+        };
         let assets = Assets::load(&mut g, &root, &level.catalog)?;
-        if args.capture.is_some() || args.benchmark.is_some() {
+        if args.capture.is_some() || args.benchmark.is_some() || args.movie.is_some() {
             g.prewarm()?;
         }
         let effects = fx::Fx::new(&root, assets.effects)?;
@@ -344,7 +396,7 @@ impl Game {
         } else {
             Page::Play
         };
-        input.capture(&g.window, page == Page::Play);
+        input.capture(&g.window, page == Page::Play && args.movie.is_none());
         let game = if let Some(addr) = args.address {
             Some(MatchKind::Remote(addr))
         } else if args.bots && args.rules.mode != Mode::Training {
@@ -368,12 +420,17 @@ impl Game {
         let replay = args
             .replay
             .as_deref()
-            .map(|p| {
-                Playback::new(p, &level).map(|r| r.start(args.lens.unwrap_or_default(), args.seek))
-            })
+            .map(|p| Playback::new(p, &level)?.start(args))
             .transpose()?;
+        let movie = match (args.movie.as_deref(), sink) {
+            (Some(path), Some(sink)) => {
+                Some(film::Film::begin(path, args.size, args.rate(), sink)?)
+            }
+            _ => None,
+        };
         let look = range.player.look;
         Ok(Self {
+            movie,
             g,
             level,
             front,
@@ -511,7 +568,11 @@ impl Game {
     }
     fn render(&mut self, args: &Args) -> Result<bool> {
         let start = Instant::now();
-        let real = start.duration_since(self.now).as_secs_f32().max(0.000001);
+        let real = if args.movie.is_some() {
+            1. / args.rate() as f32
+        } else {
+            start.duration_since(self.now).as_secs_f32().max(0.000001)
+        };
         self.now = start;
         let dt = if args.script || args.tour.is_some() {
             1. / 60.
@@ -880,8 +941,10 @@ impl Game {
             );
         }
         self.effects.append(&mut scene);
-        let capture = if self.frame + 1 == args.frames {
-            args.capture.as_deref()
+        let capture = if let Some(movie) = &mut self.movie {
+            Some(movie.target())
+        } else if self.frame + 1 == args.frames {
+            args.capture.as_deref().map(tide_renderer::Readback::Image)
         } else {
             None
         };
@@ -890,7 +953,7 @@ impl Game {
         let mut equip = None;
         let mut command = None;
         self.g.settings = self.prefs.graphics;
-        let done = self.g.draw(
+        let done = self.g.draw_to(
             &mut scene,
             |ctx| {
                 if args.clean {
@@ -902,7 +965,7 @@ impl Game {
                         p,
                         &self.level,
                         first.then_some(&self.feedback),
-                        self.profiler.report,
+                        args.movie.is_none().then_some(self.profiler.report),
                         stats,
                         self.prefs.profile,
                         &allies,
@@ -936,7 +999,9 @@ impl Game {
                     {
                         match_ui::shop(ctx, v, &self.level, live, &mut menu);
                     }
-                    if let Some(r) = &mut self.replay {
+                    if args.movie.is_none()
+                        && let Some(r) = &mut self.replay
+                    {
                         r.overlay(ctx, &p.name, &self.level, &mut menu);
                     }
                 } else if self.live.is_some() {
@@ -977,6 +1042,16 @@ impl Game {
             },
             capture,
         )?;
+        if let Some(movie) = self.movie.as_mut() {
+            anyhow::ensure!(done, "Renderer skipped a frame during export");
+            movie.submit()?;
+            self.frame += 1;
+            if self.frame == args.frames {
+                self.movie.take().unwrap().finish(args.frames)?;
+                return Ok(true);
+            }
+            return Ok(false);
+        }
         if let Some(kind) = equip {
             self.range.equip(&self.level, kind)
         }
@@ -1055,6 +1130,9 @@ impl ApplicationHandler for App {
         }
     }
     fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if self.args.movie.is_some() {
+            return;
+        }
         if let Some(g) = &mut self.game {
             if self.args.trace_input
                 && let DeviceEvent::MouseMotion { delta } = &event
@@ -1068,26 +1146,32 @@ impl ApplicationHandler for App {
     }
     fn window_event(&mut self, e: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(g) = &mut self.game else { return };
-        g.g.event(&event);
-        g.input.event(&event);
-        match &event {
-            WindowEvent::KeyboardInput {
-                event,
-                is_synthetic,
-                ..
-            } if event.physical_key == winit::keyboard::PhysicalKey::Code(Key::KeyK)
-                && !event.repeat =>
-            {
-                if !*is_synthetic || !event.state.is_pressed() {
-                    g.push_to_talk(event.state.is_pressed());
+        if self.args.movie.is_none() {
+            g.g.event(&event);
+            g.input.event(&event);
+            match &event {
+                WindowEvent::KeyboardInput {
+                    event,
+                    is_synthetic,
+                    ..
+                } if event.physical_key == winit::keyboard::PhysicalKey::Code(Key::KeyK)
+                    && !event.repeat =>
+                {
+                    if !*is_synthetic || !event.state.is_pressed() {
+                        g.push_to_talk(event.state.is_pressed());
+                    }
                 }
+                WindowEvent::Focused(false) | WindowEvent::CloseRequested => g.mic.release(),
+                _ => {}
             }
-            WindowEvent::Focused(false) | WindowEvent::CloseRequested => g.mic.release(),
-            _ => {}
         }
         match event {
             WindowEvent::CloseRequested => {
-                g.save();
+                if g.movie.is_some() {
+                    self.error = Some(anyhow::anyhow!("Movie export cancelled"));
+                } else {
+                    g.save();
+                }
                 e.exit()
             }
             WindowEvent::Focused(true) => g.had_focus = true,

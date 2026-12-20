@@ -101,6 +101,14 @@ pub struct Stats {
     pub local_bytes: Option<u64>,
     pub allocated_bytes: Option<u64>,
 }
+/// Read the final native-size framebuffer, including any UI, after rendering.
+pub enum Readback<'a> {
+    Image(&'a Path),
+    Rgba {
+        pixels: &'a mut Vec<u8>,
+        size: (u32, u32),
+    },
+}
 pub struct Graphics {
     pub window: Arc<Window>,
     pub adapter: String,
@@ -372,6 +380,14 @@ impl Graphics {
         ui: impl FnMut(&egui::Context),
         capture: Option<&Path>,
     ) -> Result<bool> {
+        self.draw_to(scene, ui, capture.map(Readback::Image))
+    }
+    pub fn draw_to(
+        &mut self,
+        scene: &mut Scene<'_>,
+        ui: impl FnMut(&egui::Context),
+        capture: Option<Readback<'_>>,
+    ) -> Result<bool> {
         self.edit_shaders();
         self.update_textures(false)?;
         let cfg = &mut self.config;
@@ -589,6 +605,16 @@ impl Graphics {
         let pitch = (cfg.width * 4).div_ceil(256) * 256;
         let download = if capture.is_some() {
             ensure!(
+                matches!(
+                    cfg.format,
+                    TextureFormat::Bgra8Unorm
+                        | TextureFormat::Bgra8UnormSrgb
+                        | TextureFormat::Rgba8Unorm
+                        | TextureFormat::Rgba8UnormSrgb
+                ),
+                "Framebuffer capture requires RGBA8 or BGRA8"
+            );
+            ensure!(
                 cfg.usage.contains(TextureUsages::COPY_SRC),
                 "Screenshot unavailable on this swap chain"
             );
@@ -628,7 +654,7 @@ impl Graphics {
         }
         self.stats.calls = calls + 1 + jobs.len() as u32;
         self.stats.culled = self.lists.culled;
-        if let (Some(path), Some(b)) = (capture, download) {
+        if let (Some(target), Some(b)) = (capture, download) {
             let (tx, rx) = std::sync::mpsc::channel();
             b.slice(..).map_async(MapMode::Read, move |res| {
                 let _ = tx.send(res);
@@ -636,7 +662,21 @@ impl Graphics {
             d.poll(PollType::wait_indefinitely())?;
             rx.recv()??;
             let bytes = b.slice(..).get_mapped_range();
-            let mut data = Vec::with_capacity(cfg.width as usize * cfg.height as usize * 4);
+            let mut still = Vec::new();
+            let (data, path) = match target {
+                Readback::Image(path) => (&mut still, Some(path)),
+                Readback::Rgba { pixels, size } => {
+                    ensure!(
+                        size == (cfg.width, cfg.height),
+                        "Export resolution changed from {size:?} to {}x{}",
+                        cfg.width,
+                        cfg.height
+                    );
+                    (pixels, None)
+                }
+            };
+            data.clear();
+            data.reserve(cfg.width as usize * cfg.height as usize * 4);
             for row in bytes.chunks_exact(pitch as usize) {
                 data.extend_from_slice(&row[..cfg.width as usize * 4]);
             }
@@ -648,7 +688,9 @@ impl Graphics {
                     px.swap(0, 2)
                 }
             }
-            image::save_buffer(path, &data, cfg.width, cfg.height, image::ColorType::Rgba8)?;
+            if let Some(path) = path {
+                image::save_buffer(path, data, cfg.width, cfg.height, image::ColorType::Rgba8)?;
+            }
         }
         Ok(true)
     }

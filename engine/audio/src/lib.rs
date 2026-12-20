@@ -16,7 +16,7 @@ use std::{
     sync::mpsc::{self, Receiver, SyncSender},
 };
 
-const RATE: u32 = 48000;
+pub const RATE: u32 = 48000;
 const TAPS: usize = 96;
 const AZ: usize = 24;
 const EL: usize = 7;
@@ -421,11 +421,48 @@ enum Command {
     Reset,
 }
 pub struct Audio {
-    _output: cpal::Stream,
+    _output: Option<cpal::Stream>,
     pub radio: tide_voice::Output,
     tx: SyncSender<Command>,
 }
+/// Pull the same stereo mix used by the device callback, without opening
+/// either a speaker or a microphone. The caller supplies the sample clock.
+pub struct Offline {
+    rx: Receiver<Command>,
+    mixer: Mixer,
+}
+impl Offline {
+    pub fn fill(&mut self, samples: &mut [[f32; 2]]) {
+        pump(&mut self.mixer, &self.rx);
+        for frame in samples {
+            *frame = self.mixer.frame()
+        }
+    }
+}
+fn pump(mixer: &mut Mixer, rx: &Receiver<Command>) {
+    mixer.radio.poll();
+    for cmd in rx.try_iter().take(384) {
+        match cmd {
+            Command::Ears(ears) => mixer.listen(ears),
+            Command::Start(fx) => mixer.start(fx),
+            Command::Reset => mixer.active.retain(|v| v.play.repeat),
+        }
+    }
+}
 impl Audio {
+    pub fn offline(bank: Bank) -> (Self, Offline) {
+        let (tx, rx) = mpsc::sync_channel(384);
+        let mixer = Mixer::new(bank);
+        let radio = mixer.output.clone();
+        (
+            Self {
+                _output: None,
+                tx,
+                radio,
+            },
+            Offline { rx, mixer },
+        )
+    }
     pub fn open(bank: Bank) -> Result<Self> {
         let host = cpal::default_host();
         let device = host.default_output_device().context("No playback device")?;
@@ -450,7 +487,7 @@ impl Audio {
         }?;
         stream.play()?;
         Ok(Self {
-            _output: stream,
+            _output: Some(stream),
             radio,
             tx,
         })
@@ -479,14 +516,7 @@ fn stream<T: SizedSample + FromSample<f32>>(
     Ok(device.build_output_stream(
         config,
         move |samples: &mut [T], _| {
-            mixer.radio.poll();
-            for cmd in rx.try_iter().take(384) {
-                match cmd {
-                    Command::Ears(ears) => mixer.listen(ears),
-                    Command::Start(fx) => mixer.start(fx),
-                    Command::Reset => mixer.active.retain(|v| v.play.repeat),
-                }
-            }
+            pump(&mut mixer, &rx);
             for channels in samples.chunks_exact_mut(n) {
                 while phase >= 1. {
                     phase -= 1.;
@@ -513,6 +543,31 @@ mod tests {
     use super::*;
     fn load() -> Bank {
         Bank::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sounds")).unwrap()
+    }
+    #[test]
+    fn offline_blocks_follow_the_same_listener_events_and_samples_as_mixer() {
+        let bank = load();
+        let play = Play::new(bank.id("rift").unwrap(), Bus::Effects, 0.75).at(Vec3::X * 2., 0.17);
+        let mut reference = Mixer::new(load());
+        let ears = Listener::default();
+        reference.listen(ears);
+        reference.start(play);
+        let (output, mut offline) = Audio::offline(bank);
+        output.update(ears);
+        output.play(play);
+        let mut block = vec![[0.; 2]; RATE as usize / 30];
+        let mut loud = 0.;
+        for _ in 0..4 {
+            offline.fill(&mut block);
+            for frame in &block {
+                assert_eq!(*frame, reference.frame());
+                loud += frame[0].abs() + frame[1].abs();
+            }
+        }
+        assert!(loud > 0.01);
+        output.clear_oneshots();
+        offline.fill(&mut block);
+        assert!(block.iter().all(|frame| *frame == [0., 0.]));
     }
     fn energy(x: f32, occlusion: f32, phones: bool) -> Vec2 {
         let bank = load();
