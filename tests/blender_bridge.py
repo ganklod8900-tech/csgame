@@ -10,6 +10,21 @@ root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root/'tools/blender_addon'))
 import tide_bridge as bridge
 bridge.register()
+data={'meshes':[{'primitives':[{'attributes':{'POSITION':0,'COLOR_0':1}}]}],
+      'accessors':[{'count':4},dict(count=4,type='VEC3',componentType=5126)]}
+assert bridge.painted_vertices(data)==4
+for kind in (5121,5123):
+    data['accessors'][1].update(type='VEC4',componentType=kind,normalized=True)
+    assert bridge.painted_vertices(data)==4
+for change in (dict(count=3),dict(type='VEC2'),dict(normalized=False),dict(componentType=5125)):
+    saved=data['accessors'][1].copy()
+    data['accessors'][1].update(change)
+    try:
+        bridge.painted_vertices(data)
+        raise AssertionError('invalid vertex colours accepted')
+    except ValueError:
+        pass
+    data['accessors'][1]=saved
 with tempfile.TemporaryDirectory() as temp:
     out=Path(temp)
     def scene(asset):
@@ -51,11 +66,13 @@ with tempfile.TemporaryDirectory() as temp:
     s.tide_kind='ANIM'
     r=bridge.export_asset(bpy.context)[0]
     assert not r["warnings"] and len(r["animations"])>=11 and 'Fire' in r['animations']
+    assert r['painted_vertices']>30000 and r['skins']==2
     assert bpy.ops.tide.auto()=={'FINISHED'}
     s.tide_kind='MODEL'
     s.tide_name='test_auto'
     bpy.ops.wm.save_as_mainfile(filepath=str(out/'saved.blend'))
     assert (out/'models/test_auto.glb').is_file()
+    assert bridge.gltf_summary(out/'models/test_auto.glb')['painted_vertices']==r['painted_vertices']
     s=scene('characters/cinder')
     assert not bridge.AUTO
     r=bridge.export_asset(bpy.context)[0]

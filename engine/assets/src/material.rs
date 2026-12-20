@@ -17,6 +17,8 @@ pub struct Region {
     pub name: String,
     pub vertices: Range<usize>,
     pub source: Material,
+    /// Linear RGB multipliers painted in Blender. Shared by editor copies.
+    pub tint: Option<std::sync::Arc<[[f32; 3]]>>,
 }
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Materials(pub BTreeMap<String, Material>);
@@ -46,8 +48,14 @@ impl Materials {
     pub fn apply(&self, model: &mut Model) {
         for range in &model.regions {
             let m = self.0.get(&range.name).unwrap_or(&range.source);
-            for v in &mut model.vertices[range.vertices.clone()] {
-                v.color[..3].copy_from_slice(&m.color);
+            for (i, v) in model.vertices[range.vertices.clone()]
+                .iter_mut()
+                .enumerate()
+            {
+                let tint = range.tint.as_ref().map_or([1.; 3], |c| c[i]);
+                for (k, scale) in tint.into_iter().enumerate() {
+                    v.color[k] = m.color[k] * scale;
+                }
                 v.surface = [m.roughness, m.metallic, m.layer as f32, m.emission];
             }
         }

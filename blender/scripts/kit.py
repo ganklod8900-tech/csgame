@@ -21,7 +21,7 @@ def save(path):
 def export(path,anim=False,selection=False):
     p=Path(output('assets/'+path+'.glb'))
     tmp=p.with_suffix('.new.glb')
-    result=bpy.ops.export_scene.gltf(filepath=str(tmp),export_format='GLB',export_yup=True,export_texcoords=True,export_normals=True,export_animations=anim,export_extras=True,export_animation_mode='NLA_TRACKS',export_force_sampling=True,export_frame_range=False,export_skins=True,export_apply=False,export_vertex_color='NONE',use_selection=selection,use_renderable=True)
+    result=bpy.ops.export_scene.gltf(filepath=str(tmp),export_format='GLB',export_yup=True,export_texcoords=True,export_normals=True,export_animations=anim,export_extras=True,export_animation_mode='NLA_TRACKS',export_force_sampling=True,export_frame_range=False,export_skins=True,export_apply=False,export_vertex_color='ACTIVE',use_selection=selection,use_renderable=True)
     assert 'FINISHED' in result
     os.replace(tmp,p)
     print('BUILT',p,p.stat().st_size,flush=True)

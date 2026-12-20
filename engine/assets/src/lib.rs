@@ -123,6 +123,9 @@ impl Model {
                 let r = prim.reader(|_| Some(blob));
                 let mut normals = r.read_normals().context("mesh has no normals")?;
                 let mut uv = r.read_tex_coords(0).map(|s| s.into_f32());
+                let mut paint = r.read_colors(0).map(|c| c.into_rgba_f32());
+                let mut tint = paint.as_ref().map(|_| Vec::new());
+                let mut transparent = color[3] < 0.999;
                 let mut weights = r.read_weights(0).map(|s| s.into_f32());
                 let mut joints = r.read_joints(0).map(|s| s.into_u16());
                 let base = vertices.len() as u32;
@@ -150,17 +153,35 @@ impl Model {
                     } else {
                         ([node.index() as u16; 4], [1., 0., 0., 0.])
                     };
+                    let mut shaded = color;
+                    if let (Some(paint), Some(tint)) = (&mut paint, &mut tint) {
+                        let factor = paint.next().context("vertex colour count")?;
+                        ensure!(
+                            factor.iter().all(|c| (0.0..=1.).contains(c)),
+                            "Invalid glTF vertex colour"
+                        );
+                        tint.push([factor[0], factor[1], factor[2]]);
+                        for (channel, k) in shaded.iter_mut().zip(factor) {
+                            *channel *= k;
+                        }
+                        transparent |= shaded[3] < 0.999;
+                    }
                     vertices.push(Vertex {
                         position,
                         normal,
                         uv: tex,
-                        color,
+                        color: shaded,
                         surface,
                         joints: joint,
                         weights: weight,
                     });
                 }
+                ensure!(
+                    paint.is_none_or(|mut c| c.next().is_none()),
+                    "Excess glTF vertex colours"
+                );
                 regions.push(Region {
+                    tint: tint.map(Into::into),
                     name: m.name().unwrap_or("unassigned").to_owned(),
                     vertices: base as usize..vertices.len(),
                     source: Material {
@@ -171,7 +192,7 @@ impl Model {
                         layer,
                     },
                 });
-                let dst = if color[3] < 0.999 {
+                let dst = if transparent {
                     &mut glass
                 } else {
                     &mut indices
@@ -239,6 +260,36 @@ impl Watch {
 mod tests {
     use super::*;
     use tide_animation::Sample;
+    #[test]
+    fn restoring_materials_preserves_baked_vertex_colours() -> Result<()> {
+        let mut model = Model::load("../../assets/models/rift.glb")?;
+        let data = &model.regions;
+        let (region, index) = data
+            .iter()
+            .find_map(|r| {
+                let i = r.tint.as_ref()?.iter().position(|rgb| rgb[0] < 0.65)?;
+                Some((r.clone(), i))
+            })
+            .expect("Rift must have baked contact shading");
+        let i = region.vertices.start + index;
+        let original = model.vertices[i].color;
+        let shade = region.tint.as_ref().unwrap()[index];
+        let mut materials = Materials::default();
+        let mut fresh = region.source;
+        fresh.color = [0.8, 0.5, 0.25];
+        materials.0.insert(region.name.clone(), fresh);
+        for _ in 0..3 {
+            materials.apply(&mut model);
+            let color = model.vertices[i].color;
+            assert_eq!(
+                color,
+                [0.8 * shade[0], 0.5 * shade[1], 0.25 * shade[2], original[3]]
+            );
+        }
+        Materials::default().apply(&mut model);
+        assert_eq!(model.vertices[i].color, original);
+        Ok(())
+    }
     #[test]
     fn reload_moves_magazine() {
         let gun = Model::load("../../assets/models/rift.glb").unwrap();

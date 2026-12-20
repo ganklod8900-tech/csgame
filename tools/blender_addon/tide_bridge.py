@@ -1,6 +1,6 @@
 """Tide Bridge. Blender 4.3+ single file add-on, no pip dependencies."""
 bl_info = {
-    "name": "Tide Bridge", "author": "Breakwater", "version": (1, 0, 0),
+    "name": "Tide Bridge", "author": "Breakwater", "version": (1, 1, 0),
     "blender": (4, 3, 0), "category": "Import-Export",
     "location": "View3D > Sidebar > Tide",
     "description": "Export game-ready glTF and semantic maps for Tide",
@@ -177,6 +177,29 @@ def visibility(scene,lod):
             o.hide_render=v
 
 
+def painted_vertices(doc):
+    """Count colours in the exported primitives, including split corners."""
+    accessors=doc.get('accessors',[])
+    count=0
+    for mesh in doc['meshes']:
+        for prim in mesh['primitives']:
+            attrs=prim['attributes']
+            if 'COLOR_0' not in attrs:
+                continue
+            for name in ('POSITION','COLOR_0'):
+                index=attrs.get(name)
+                ensure(type(index) is int and 0<=index<len(accessors), f'Некорректное поле {name}')
+            pos=accessors[attrs['POSITION']]
+            col=accessors[attrs['COLOR_0']]
+            ensure(col['count']==pos['count'] and col['count']>0,'Число цветов и вершин различается')
+            kind=col['componentType']
+            normalized=col.get('normalized',False)
+            valid=(kind==5126 and not normalized) or (kind in (5121,5123) and normalized)
+            ensure(valid and col['type'] in ('VEC3','VEC4'),'Неизвестный формат COLOR_0')
+            count+=col['count']
+    return count
+
+
 def gltf_summary(path):
     with path.open('rb') as f:
         magic,version,size,length,tag=struct.unpack('<4sIII4s',f.read(20))
@@ -184,6 +207,7 @@ def gltf_summary(path):
         doc=json.loads(f.read(length))
     ensure(doc.get('meshes'),'В GLB нет сеток')
     return dict(meshes=len(doc['meshes']), skins=len(doc.get('skins',[])),
+                painted_vertices=painted_vertices(doc),
                 animations=[x.get('name','') for x in doc.get('animations',[])],
                 materials=[dict(name=m.get('name',''),pbr=m.get('pbrMetallicRoughness',{}))
                            for m in doc.get('materials',[])])
@@ -234,7 +258,7 @@ def export_asset(context):
                         export_texcoords=True,export_normals=True, export_yup=True, export_materials='EXPORT',
                         export_extras=True, export_skins=True, export_animations=not is_map,
                         export_animation_mode='NLA_TRACKS',export_force_sampling=True,
-                        export_frame_range=False,export_vertex_color='NONE')
+                        export_frame_range=False,export_vertex_color='ACTIVE')
                 ensure('FINISHED' in result,"Экспорт glTF прерван")
                 report=gltf_summary(glb)
                 if s.tide_kind=='ANIM':

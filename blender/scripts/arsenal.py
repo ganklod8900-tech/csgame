@@ -304,5 +304,10 @@ def build(idx,fp=True,hi=True):
     elif idx<5:
         animate(root,slide,mag,None,idx,False)
     name=names[idx]+('' if fp else '_world' if hi else '_lod')
-    if hi:save('weapons/'+name)
+    if hi:
+        from contact import bake
+        for obj in bpy.context.scene.objects:
+            if obj.type == 'MESH':
+                bake(obj)
+        save('weapons/'+name)
     export('models/'+name,anim=fp or idx<5)

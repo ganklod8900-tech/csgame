@@ -35,8 +35,8 @@
   },
   {
     "file": "models/aster.glb",
-    "checksum": "86b0010baadd88f1",
-    "size": 2119356,
+    "checksum": "c29918fc57073b09",
+    "size": 2398480,
     "triangles": 26676,
     "vertices": 33888,
     "sphere": [
@@ -127,8 +127,8 @@
   },
   {
     "file": "models/aster_world.glb",
-    "checksum": "f50c01ef1a72753a",
-    "size": 249152,
+    "checksum": "28afced60020ea61",
+    "size": 303716,
     "triangles": 3660,
     "vertices": 6453,
     "sphere": [
@@ -352,8 +352,8 @@
   },
   {
     "file": "models/fin.glb",
-    "checksum": "594e7afacbf51d90",
-    "size": 917492,
+    "checksum": "da421e1061353862",
+    "size": 1030732,
     "triangles": 11912,
     "vertices": 13777,
     "sphere": [
@@ -431,8 +431,8 @@
   },
   {
     "file": "models/fin_world.glb",
-    "checksum": "78d40926097a84d9",
-    "size": 60932,
+    "checksum": "ff11d0287c731536",
+    "size": 73800,
     "triangles": 1236,
     "vertices": 1472,
     "sphere": [
@@ -448,8 +448,8 @@
   },
   {
     "file": "models/flux.glb",
-    "checksum": "c231ac7d6cc08270",
-    "size": 2490052,
+    "checksum": "ed52ab106c0fd186",
+    "size": 2851844,
     "triangles": 32860,
     "vertices": 44201,
     "sphere": [
@@ -536,8 +536,8 @@
   },
   {
     "file": "models/flux_world.glb",
-    "checksum": "acf1ae161bef5bdb",
-    "size": 617064,
+    "checksum": "de55f7174454b9d9",
+    "size": 753872,
     "triangles": 9844,
     "vertices": 16713,
     "sphere": [
@@ -668,8 +668,8 @@
   },
   {
     "file": "models/kestrel.glb",
-    "checksum": "777772c4fc83d129",
-    "size": 2663052,
+    "checksum": "d96dacc22ef4678f",
+    "size": 3063776,
     "triangles": 35786,
     "vertices": 49088,
     "sphere": [
@@ -756,8 +756,8 @@
   },
   {
     "file": "models/kestrel_world.glb",
-    "checksum": "1d01137ae2f4439b",
-    "size": 790088,
+    "checksum": "96cb6a6c68257b0a",
+    "size": 965832,
     "triangles": 12770,
     "vertices": 21600,
     "sphere": [
@@ -786,8 +786,8 @@
   },
   {
     "file": "models/mist.glb",
-    "checksum": "ab49326d822df871",
-    "size": 970212,
+    "checksum": "77f1d6117809647d",
+    "size": 1095220,
     "triangles": 12784,
     "vertices": 15227,
     "sphere": [
@@ -865,8 +865,8 @@
   },
   {
     "file": "models/mist_world.glb",
-    "checksum": "2e4f0c315ca3de38",
-    "size": 113332,
+    "checksum": "1f1c4804182ab8d7",
+    "size": 137968,
     "triangles": 2108,
     "vertices": 2922,
     "sphere": [
@@ -882,8 +882,8 @@
   },
   {
     "file": "models/pulse.glb",
-    "checksum": "867ad901de468b61",
-    "size": 969984,
+    "checksum": "2eedf8222f8b4d0e",
+    "size": 1094988,
     "triangles": 12784,
     "vertices": 15227,
     "sphere": [
@@ -961,8 +961,8 @@
   },
   {
     "file": "models/pulse_world.glb",
-    "checksum": "d0aff24b0ae75602",
-    "size": 113324,
+    "checksum": "2842fc1ddd1dca66",
+    "size": 137956,
     "triangles": 2108,
     "vertices": 2922,
     "sphere": [
@@ -978,8 +978,8 @@
   },
   {
     "file": "models/quarry.glb",
-    "checksum": "91edd7e3236b04e6",
-    "size": 2566596,
+    "checksum": "8a3169ab6d4d4cfe",
+    "size": 2946952,
     "triangles": 34310,
     "vertices": 46596,
     "sphere": [
@@ -1066,8 +1066,8 @@
   },
   {
     "file": "models/quarry_world.glb",
-    "checksum": "1fb7ce7049cc924b",
-    "size": 696908,
+    "checksum": "67f95473baca4ae5",
+    "size": 852380,
     "triangles": 11294,
     "vertices": 19126,
     "sphere": [
@@ -1113,8 +1113,8 @@
   },
   {
     "file": "models/rift.glb",
-    "checksum": "4002d93b5e7a95fd",
-    "size": 2614220,
+    "checksum": "cc5c9db518f31247",
+    "size": 3004160,
     "triangles": 34750,
     "vertices": 47720,
     "sphere": [
@@ -1201,8 +1201,8 @@
   },
   {
     "file": "models/rift_world.glb",
-    "checksum": "e0d70c0eab1c7b40",
-    "size": 741232,
+    "checksum": "b92b847a2b05d472",
+    "size": 906192,
     "triangles": 11734,
     "vertices": 20232,
     "sphere": [
