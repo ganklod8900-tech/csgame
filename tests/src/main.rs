@@ -55,10 +55,21 @@ async fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&index)?);
             return Ok(());
         }
+        let bot_demo = args.get(2).is_some_and(|s| s == "--bot-demo");
         let mut prev = 0;
         let mut events = 0;
         for i in 0..r.count() {
             let sample = r.at(i)?;
+            if bot_demo {
+                ensure!(
+                    sample
+                        .frame
+                        .players
+                        .iter()
+                        .all(|p| p.bot && !p.name.is_empty()),
+                    "Only full bot matches may be packaged as a demo (sample {i})"
+                );
+            }
             ensure!(sample.frame.tick > prev, "Nonmonotonic tick");
             prev = sample.frame.tick;
             events += sample.events.len();

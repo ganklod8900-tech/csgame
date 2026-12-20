@@ -83,6 +83,14 @@ def check(temp):
             '--trace-input','--frames',6,*common,shot='tactics',expect=['recorded view mode=Map','first=false'])
         run(cli,'breakwater','--replay','replays/caldera.replay','--events','--frames',7,
             *common,shot='events',expect=['replay index ready markers=', 'match state'])
+        if (cli/'replays/riptide.replay').is_file():
+            if win:
+                assert all((cli/(key+'.cmd')).is_file() for key in ['Riptide','ExportRiptide'])
+                assert '--sequence replays/riptide.shots.json' in (cli/'ExportRiptide.cmd').read_text()
+            shots_plan=json.loads((cli/'replays/riptide.shots.json').read_text())
+            assert len(shots_plan)>4 and all(x['frames']>0 for x in shots_plan)
+            run(cli,'breakwater','--replay','replays/riptide.replay','--pov','4','--seek','11.875',
+                '--trace-input','--frames',5,*common,shot='link',expect=['slot=3 first=true','match state'])
     run(cli,'tide-editor','--nav','--frames',5,'--size','1224x690',shot='studio')
     run(srv,'breakwater-server','--config','assets/config/server.json','--bind','127.0.0.1:0',
         '--wait',0,'--tickrate',128,'--ticks',320,'--record','trial.replay','--metrics','trial.json',expect=['ticks: 320'])

@@ -1,0 +1,25 @@
+{
+  "name": "Caldera • Riptide",
+  "bind": "127.0.0.1:0",
+  "rules": {
+    "mode": "Relay",
+    "hz": 128,
+    "buy": 2.5,
+    "live": 37.0,
+    "fuse": 22.0,
+    "plant": 3.0,
+    "disarm": 5,
+    "intermission": 3.0,
+    "half": 3,
+    "limit": 40,
+    "respawn": 2.5,
+    "speed": 1.0,
+    "friendly_fire": false
+  },
+  "bots": true,
+  "difficulty": "Operator",
+  "record": null,
+  "reports": "user/reports.jsonl",
+  "stop_after": null,
+  "wait_for_players": 0
+}

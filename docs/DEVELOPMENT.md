@@ -126,7 +126,7 @@ target/release/breakwater --replay bots.replay
 Для локальной сборки Windows из PowerShell после `cargo build --release --workspace --locked`
 
 ~~~sh
-python tools/package.py win64 --demo bots.replay
+python tools/package.py win64 --showcase
 python tools/package.py win64 --server
 python tests/distribution.py
 python tools/package.py source
@@ -134,7 +134,23 @@ python tools/package.py source
 
 На Linux укажите linux вместо win64. Для кросс-сборки установите MinGW-w64, добавьте цель через `rustup target add x86_64-pc-windows-gnu` и задайте CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER. Соберите workspace с `--target x86_64-pc-windows-gnu`. Упаковщик на Linux выбирает эту папку при указании win64. Нативный field-test нужен для проверки демонстрационной записи. Сконфигурировав Wine, запустите `python tests/distribution.py --wine`. Проверка открывает распакованные файлы из временных каталогов и сверяет размеры кадров, счёт полигона и запись выделенного сервера. Проверка Wine не покрывает нативный DX12.
 
-В dist создаются ZIP и суммы SHA-256. Опция --demo требует заранее проверенную запись. Без неё для проверки архивов передайте --no-demo. Для архива исходников упаковщик использует `git ls-files`. Добавьте новые файлы в индекс до упаковки. Методика измерений и оборудование описаны в [benchmarks](../benchmarks/README.md). Открытые задачи и ограничения собраны в [дорожной карте](../ROADMAP.md).
+В dist создаются ZIP и суммы SHA-256. Опция --showcase добавляет записи Caldera и Riptide из каталога replays вместе со списком фрагментов. Для своей записи задайте `--demo bots.replay` вместо `--showcase`. Оба варианта вызывают field-test с проверкой --bot-demo, которая требует десять мест с ботами в каждом кадре. Без неё для проверки архивов передайте --no-demo. Для архива исходников упаковщик использует `git ls-files`. Добавьте новые файлы в индекс до упаковки. Методика измерений и оборудование описаны в [benchmarks](../benchmarks/README.md). Открытые задачи и ограничения собраны в [дорожной карте](../ROADMAP.md).
+
+## Матчи в комплекте
+
+В replays хранятся две исходные записи для просмотра и проверок. В версии 7 сохраняются состояния сервера и события, поэтому изменения в выборе маршрутов ботами не переписывают старый матч. Для повторного прогона с теми же настройками используется `replays/riptide.server.json`. При изменениях поведения ботов ход нового матча может отличаться.
+
+~~~sh
+target/release/breakwater-server --config replays/riptide.server.json --once --record trial.replay
+target/release/field-test replay=trial.replay --bot-demo
+target/release/field-test replay=replays/riptide.replay --highlights
+cargo test --workspace riptide_uses_valid
+python tests/movie.py replays/caldera.replay
+~~~
+
+Тест списка Riptide открывает 696 выбранных кадров на общей шкале времени, проверяет активные слоты игроков, проход свободной камеры относительно коллизий и присутствие обоих действий с пультом. Запись видео требует FFmpeg с libx264, фильтром битового потока h264_metadata и AAC. Для отдельного теста также нужен ffprobe. Тест декодирует 38 кадров с шириной 854 пикселя, чтобы проверить удаление выравнивания строк при чтении GPU, перемотку между фрагментами, длительность стерео и метаданные цветопередачи. Тестовые файлы хранятся во временном каталоге. Кадры и звук формирует клиент, скорость расчёта не определяет частоту видео.
+
+[Запись Riptide в клиенте](images/riptide.png)
 
 ## Проверка голоса
 

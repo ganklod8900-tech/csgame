@@ -137,3 +137,51 @@ fn cuts_seek_backward_without_losing_a_frame_and_validate_all_ranges_first() {
         assert!(Sequence::parse(bad.as_bytes()).is_err());
     }
 }
+
+#[test]
+fn riptide_uses_valid_cameras_and_contains_both_console_actions() -> Result<()> {
+    use bw_shared::{Level, replay::Timeline};
+    let root = Path::new("../../");
+    let level = Level::load(&root.join("assets"))?;
+    let mut timeline = Timeline::open(&root.join("replays/riptide.replay"), &level)?;
+    let list = Sequence::load(&root.join("replays/riptide.shots.json"))?;
+    let count = list.frames;
+    let args = crate::Args {
+        sequence: Some(list),
+        fps: Some(24),
+        ..Default::default()
+    };
+    let mut play = Queue::new(&args, timeline.duration())?;
+    let mut actions = [false; 2];
+    let mut shot = None;
+    let mut shots = 0;
+    for _ in 0..count {
+        let (cut, t, _, pose) = play.next()?;
+        if cut.is_some() {
+            shot = cut;
+            shots += 1;
+        }
+        let point = shot.unwrap();
+        let frame = timeline.frame(t, cut.is_some(), |_| {})?;
+        if let Some(pov) = point.pov {
+            let actor = &frame.players[pov - 1];
+            assert!(actor.bot && !actor.name.is_empty(), "POV {pov} at {t}");
+            if point.camera == Lens::Player && frame.status.actor == Some(actor.id) {
+                actions[usize::from(frame.status.device.is_some())] = true;
+            }
+        }
+        if let Some(pose) = pose.or(point.pose.map(|p| p.0)) {
+            for solid in &level.world.map.solids {
+                let near = pose.eye.clamp(solid.min(), solid.max());
+                assert!(
+                    near.distance(pose.eye) > 0.15,
+                    "camera intersects a solid at {t}"
+                );
+            }
+        }
+    }
+    assert!(play.next().is_err());
+    assert_eq!(actions, [true, true]);
+    assert!(shots > 4 && count > 240);
+    Ok(())
+}

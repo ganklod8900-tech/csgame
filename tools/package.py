@@ -14,7 +14,13 @@ parser.add_argument('--bin-dir',type=Path)
 parser.add_argument('--client-only',action='store_true')
 parser.add_argument('--server',action='store_true')
 parser.add_argument('--demo',type=Path,help='Verified bot-only replay to include')
+parser.add_argument('--showcase', action='store_true',
+                    help='Include the two bundled bot matches and the Riptide shot list')
 args=parser.parse_args()
+if args.showcase and (args.demo or args.server or args.platform=='source'):
+    parser.error('--showcase is for the full release, without --demo or --server')
+if args.showcase:
+    args.demo=Path("replays/caldera.replay")
 win=args.platform=='win64'
 source=args.platform=='source'
 folder='Breakwater-'+args.platform+('-server' if args.server else '')
@@ -40,8 +46,14 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
         triple='x86_64-pc-windows-gnu' if win and os.name!='nt' else 'x86_64-pc-windows-msvc' if win else 'x86_64-unknown-linux-gnu'
         z.writestr(folder+'/docs/CRATE-NOTICES.txt',collect(triple,names))
         if args.demo and not args.server:
-            subprocess.run([Path('target/release')/('field-test.exe' if os.name=='nt' else 'field-test'),'replay='+str(args.demo)],check=True)
-            add(args.demo,'replays/caldera.replay')
+            check=Path('target/release')/('field-test.exe' if os.name=='nt' else 'field-test')
+            def bot_match(file,name):
+                subprocess.run([check,'replay='+str(file),'--bot-demo'],check=True)
+                add(file,'replays/'+name+'.replay')
+            bot_match(args.demo,'caldera')
+            if args.showcase:
+                bot_match(Path("replays/riptide.replay"),'riptide')
+                add('replays/riptide.shots.json')
         for name in names:
             exe=name+('.exe' if win else '')
             add(binaries/exe,exe)
@@ -67,6 +79,14 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
                     batch('Replay','breakwater.exe --replay replays/caldera.replay')
                     batch('Events','breakwater.exe --replay replays/caldera.replay --events')
                     batch('Tactics','breakwater.exe --replay replays/caldera.replay --camera map')
+                if args.showcase:
+                    batch('Riptide','breakwater.exe --replay replays/riptide.replay --events')
+                    batch('ExportRiptide',
+                          'if exist "clips\\Riptide.mp4" (echo Rename the previous clips\\Riptide.mp4 before exporting again. & pause & exit /b 1)\r\n'
+                          'if not defined BREAKWATER_FFMPEG where ffmpeg.exe >nul 2>nul || (echo Install FFmpeg including libx264 and AAC. & pause & exit /b 1)\r\n'
+                          'start "" /wait breakwater.exe --replay replays/riptide.replay --sequence replays/riptide.shots.json --size 1280x720 --preset High --fps 24 --movie clips/Riptide.mp4\r\n'
+                          'if not exist "clips\\Riptide.mp4" (echo Could not export Riptide. Check FFmpeg and free space. & pause & exit /b 1)\r\n'
+                          'echo Saved clips\\Riptide.mp4')
                 batch('Bots','breakwater.exe --bots')
                 batch('Vulkan','set WGPU_BACKEND=vulkan\r\nbreakwater.exe')
                 batch('DirectX12','set WGPU_BACKEND=dx12\r\nbreakwater.exe')

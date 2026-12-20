@@ -1,0 +1,13 @@
+[
+  {"seek": 0.5, "frames": 66, "camera": "free", "pose": [-54,3.9,-1,128,-15,42], "to_pose": [-54,5,5,104,-20,43], "clean": true},
+  {"seek": 3.25, "frames": 54, "camera": "follow", "pov": 2, "clean": true},
+  {"seek": 5.5, "frames": 60, "camera": "player", "pov": 1},
+  {"seek": 8.0, "frames": 60, "camera": "map"},
+  {"seek": 10.5, "frames": 30, "camera": "free", "pose": [-15.5,4.5,5,-39,-16,52], "to_pose": [-18,3.9,4,-32,-16,48], "clean": true},
+  {"seek": 11.75, "frames": 42, "camera": "player", "pov": 4},
+  {"seek": 33.5, "frames": 72, "camera": "player", "pov": 5},
+  {"seek": 37.25, "frames": 84, "camera": "player", "pov": 1},
+  {"seek": 66.5, "frames": 72, "camera": "player", "pov": 5},
+  {"seek": 98.75, "frames": 60, "camera": "map"},
+  {"seek": 101.25, "frames": 96, "camera": "player", "pov": 1}
+]
