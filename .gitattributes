@@ -1,1 +1,13 @@
+# Byte-for-byte catalog checks are part of packaging on Windows and Linux.
+*.json text eol=lf
+*.wgsl text eol=lf
+*.blend binary
+*.glb binary
+*.motion binary
+*.nav binary
+*.replay binary
 *.tbm binary
+*.bin binary
+*.ttf binary
+*.png binary
+*.wav binary

@@ -4,7 +4,6 @@ from tempfile import TemporaryDirectory
 from subprocess import run, PIPE, STDOUT
 from hashlib import sha256
 import json
-import os
 import sys
 
 root=Path(__file__).resolve().parents[1]

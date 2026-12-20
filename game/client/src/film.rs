@@ -23,6 +23,7 @@ pub struct Film {
     size: (u32, u32),
     frames: u32,
     fps: u32,
+    master: bool,
 }
 
 // Every intermediate path belongs to this invocation. Do not follow named
@@ -74,6 +75,13 @@ impl Film {
         fs::create_dir(&folder)?;
         let work = Work(folder);
         let audio = BufWriter::new(File::create_new(work.0.join("sound.raw"))?);
+        let master = output
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("mov"));
+        // Adjacent edit masters may have different GOP lengths, even a
+        // single frame. Keep decode and presentation timestamps identical
+        // at every cut so stream-copy concatenation retains a constant rate.
+        let ordering: &[&str] = if master { &["-bf", "0"] } else { &[] };
         let child = encoder()
             .args([
                 "-f",
@@ -108,6 +116,7 @@ impl Film {
                 "-color_range",
                 "tv",
             ])
+            .args(ordering)
             .arg(work.0.join("picture.mp4"))
             .stdin(Stdio::piped())
             .spawn()
@@ -125,6 +134,7 @@ impl Film {
             size,
             frames: 0,
             fps,
+            master,
         })
     }
     pub fn target(&mut self) -> Readback<'_> {
@@ -181,10 +191,7 @@ impl Film {
         );
         // An edit master has sample-exact sound without AAC encoder
         // priming. Repeated cuts can then be combined without padding.
-        let master = self
-            .output
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("mov"));
+        let master = self.master;
         let completed = self.work.0.join(if master { "mix.mov" } else { "mix.mp4" });
         let audio: &[&str] = if master {
             &["-c:a", "pcm_f32le"]

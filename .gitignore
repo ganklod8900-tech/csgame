@@ -1,5 +1,7 @@
 /target
 /dist
+/clips
+/.tide-film-*
 /.run
 *.blend[0-9]
 __pycache__

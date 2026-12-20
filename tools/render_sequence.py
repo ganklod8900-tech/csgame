@@ -24,11 +24,15 @@ def verify(path, frames, rate, size, master):
     codec = "pcm_f32le" if master else "aac"
     if (video["codec_name"] != "h264" or video["pix_fmt"] != "yuv420p"
             or video["color_space"] != "bt709" or video["color_transfer"] != "bt709"
+            or video["color_primaries"] != "bt709" or video["has_b_frames"] != 0
             or int(video["nb_frames"]) != frames or Fraction(video["avg_frame_rate"]) != rate
             or f"{video['width']}x{video['height']}" != size
             or audio["codec_name"] != codec or audio["channels"] != 2
             or int(audio["sample_rate"]) != 48000):
-        raise ValueError(f"Wrong media parameters in {path}")
+        keys = ("codec_name","avg_frame_rate","has_b_frames","nb_frames","pix_fmt",
+                "color_space","color_transfer","color_primaries","channels","sample_rate")
+        info = [{k: s[k] for k in keys if k in s} for s in streams]
+        raise ValueError(f"Wrong media parameters in {path}: {info}")
     for stream in streams:
         duration = Fraction(stream["time_base"]) * int(stream["duration_ts"])
         if int(stream["start_pts"]) != 0 or duration != Fraction(frames, rate):
@@ -83,7 +87,7 @@ def movie(args):
     if sum(c["frames"] for c in shots) >= 2**32:
         raise ValueError("Too many frames")
     # A clean working directory keeps local gameplay preferences out of the render.
-    base = hashlib.sha256(f"slip1 {rate} {args.size} {args.preset}".encode())
+    base = hashlib.sha256(f"tide-mov2 {rate} {args.size} {args.preset}".encode())
     fingerprint(base, "client", binary)
     fingerprint(base, "replay", record)
     for path in sorted(assets.rglob("*")):
