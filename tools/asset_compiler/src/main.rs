@@ -154,6 +154,17 @@ fn main() -> Result<()> {
             .find(|e| e.file == format!("models/{stem}.glb"))
             .with_context(|| format!("Missing model {stem}"))
     };
+    for name in ["link", "link_world"] {
+        let link = item(name)?;
+        for action in ["Pair", "Reset"] {
+            ensure!(
+                link.clips
+                    .iter()
+                    .any(|(label, duration)| label == action && (*duration - 3.).abs() < 0.001),
+                "{name} requires a 90-frame {action} action"
+            );
+        }
+    }
     for (i, name) in Catalog::FILES.iter().enumerate() {
         ensure!(level.catalog.0[i].model == *name, "weapon model mismatch");
         let gun = item(name)?;

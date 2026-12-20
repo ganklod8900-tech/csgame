@@ -1,7 +1,7 @@
 """First-person forearm and ten articulated phalanges per hand."""
 from kit import *
 
-def bind(root,g,side,elbow,wrist,center,groups,weapon):
+def bind(root,g,side,elbow,wrist,center,groups,weapon,console=False):
     tag='.L' if side<0 else '.R'
     mount=empty('Grip'+tag,center,root)
     rig=obj('GloveRig'+tag,bpy.data.armatures.new('Sleeve'+tag),mount)
@@ -49,6 +49,9 @@ def bind(root,g,side,elbow,wrist,center,groups,weapon):
                     pb=rig.pose.bones[bone+str(i)+tag]
                     basis=pb.bone.matrix_local.to_3x3()
                     axis='Y' if side<0 else 'Z'
+                    if console:
+                        angle=-side*pull*6.0 if i==4 else 0
+                        axis='Z'
                     motion=Matrix.Rotation(deg(angle*power),3,axis)
                     pb.rotation_mode='QUATERNION'
                     pb.rotation_quaternion=(basis.inverted()@motion@basis).to_quaternion()
@@ -58,6 +61,12 @@ def bind(root,g,side,elbow,wrist,center,groups,weapon):
         track.name=name
         track.strips.new(name,1,action)
         track.mute=True
+    if console:
+        for name in ['Pair','Reset']:
+            cue=.433 if (name=='Pair') == (side>0) else .9
+            gesture(name,[(0,0,0),(cue-.133,0,0),(cue,1,0),(cue+.267,1,0),
+                          (cue+.4,0,0),(2.3,0,0),(2.43,1,0),(2.66,1,0),(2.8,0,0),(3,0,0)])
+        return mount
     if side>0:
         gesture('Fire',[(0,0,0),(.04,1,0),(.14,.42,0),(.2,0,0)] if weapon else [(0,0,0),(.14,0,.42),(.3,0,.93),(.54,0,0)])
     else:

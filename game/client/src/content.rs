@@ -16,6 +16,7 @@ pub struct Assets {
     pub target: usize,
     pub drum: usize,
     pub relay: usize,
+    pub link: [usize; 2],
     pub operators: [[usize; 2]; 2],
     pub weapons: [[usize; 3]; 8],
     watch: Vec<Watch>,
@@ -36,6 +37,7 @@ impl Assets {
         let target = add("models/target");
         let drum = add("models/drum");
         let relay = add("models/relay");
+        let link = [add("models/link"), add("models/link_world")];
         let operators = ["sounder", "cinder"]
             .map(|name| ["", "_lod"].map(|suffix| add(&format!("models/{name}{suffix}"))));
         let weapons = std::array::from_fn(|i| {
@@ -53,6 +55,7 @@ impl Assets {
             target,
             drum,
             relay,
+            link,
             operators,
             weapons,
             watch: files.into_iter().map(Watch::new).collect(),
@@ -137,6 +140,7 @@ pub struct Hands {
     pub sway: glam::Vec2,
     pub height: f32,
     pub clock: f32,
+    recover: f32,
 }
 impl Hands {
     pub fn camera(&mut self, player: &Player, fov: f32, dt: f32) -> Camera {
@@ -155,6 +159,18 @@ impl Hands {
             look: kit.aim(player.look),
             fov_y,
         }
+    }
+    pub fn use_link(
+        &mut self,
+        scene: &mut Scene<'static>,
+        assets: &Assets,
+        link: crate::link::Link,
+    ) {
+        self.inspect = 0.;
+        self.sway = glam::Vec2::ZERO;
+        self.recover = 0.17;
+        self.machine = Machine::default();
+        link.first(scene, assets);
     }
     pub fn weapon(
         &mut self,
@@ -186,7 +202,14 @@ impl Hands {
         if kit.since_fire < 0.23 || kit.draw > 0. || kit.reload > 0. {
             self.inspect = 0.
         }
-        let clip = if outgoing.is_some() {
+        self.recover = if kit.draw > 0. || kit.reload > 0. || kit.since_fire < 0.19 || kit.zoom {
+            0.
+        } else {
+            (self.recover - dt).max(0.)
+        };
+        let clip = if self.recover > 0. {
+            Sample::once("Equip", 0.37 * (1. - self.recover / 0.17))
+        } else if outgoing.is_some() {
             Sample::once("Holster", ((0.31 - kit.draw) * 3.7).clamp(0., 0.37))
         } else if kit.draw > 0. {
             let span = if self.previous.is_some() { 0.21 } else { 0.31 };
@@ -417,6 +440,7 @@ pub struct Actors {
     actions: [Machine; 10],
     phase: [f32; 10],
     mounts: [Option<Arc<Pose>>; 10],
+    console: Option<Arc<Pose>>,
 }
 impl Actors {
     #[allow(clippy::too_many_arguments)]
@@ -476,7 +500,8 @@ impl Actors {
             } else {
                 Sample::repeat("Idle", sec)
             };
-            let action = if !p.alive() {
+            let link = crate::link::Link::active(f.status, p.id).filter(|_| p.alive());
+            let action = if !p.alive() || link.is_some() {
                 Sample::default()
             } else if p.kit.reload > 0. {
                 Sample::once("Reload", 1.55 * reload)
@@ -514,6 +539,21 @@ impl Actors {
             }
             if lod == 0 && p.alive() && p.body.grounded {
                 step_contacts(Arc::make_mut(posed), rig, base, &level.world);
+            }
+            if let Some(link) = link {
+                let id = assets.link[1];
+                let (transform, panel) = link.place(
+                    g.rig(id),
+                    &mut self.console,
+                    rig,
+                    Arc::make_mut(posed),
+                    base,
+                );
+                scene
+                    .draws
+                    .push(Draw::new(body, base).posed(posed).tint(hue));
+                scene.draws.push(Draw::new(id, transform).posed(panel));
+                continue;
             }
             let wid = assets.weapons[kind.index()][1 + lod];
             let gun = g.rig(wid);

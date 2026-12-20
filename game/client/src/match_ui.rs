@@ -240,15 +240,41 @@ pub fn overlay(
     };
 
     if status.actor == Some(me.id) {
-        let bar = Rect::from_center_size(screen.center() + vec2(0., 70.) * u, vec2(208., 10.) * u);
-        block(&p, bar, glass(200));
+        let reset = status.phase == Phase::Armed;
+        let label = if reset {
+            "ОБЕЗВРЕЖИВАНИЕ"
+        } else {
+            "УСТАНОВКА"
+        };
+        let accent = if reset { ORANGE } else { MINT };
+        let percent = status.progress.clamp(0., 1.);
+        let plate =
+            Rect::from_center_size(screen.center() - vec2(0., 65.) * u, vec2(242., 38.) * u);
+        block(&p, plate, glass(224));
+        let at = plate.left_center();
+        text(
+            &p,
+            at + vec2(12., -1.) * u,
+            Align2::LEFT_CENTER,
+            label,
+            title(15. * u),
+            PAPER,
+        );
+        text(
+            &p,
+            plate.right_center() - vec2(11., 1.) * u,
+            Align2::RIGHT_CENTER,
+            format!("{:02}%", (percent * 100.) as u32),
+            mono(15. * u),
+            accent,
+        );
+        let start = plate.left_bottom() - vec2(0., 3.) * u;
         block(
             &p,
-            Rect::from_min_size(bar.min, vec2(bar.width() * status.progress, bar.height())),
-            MINT,
-        )
-    }
-    if live.is_some() && frame.can_interact(l, v.id) && v.rules.mode == Mode::Relay {
+            Rect::from_min_size(start, vec2(plate.width() * percent, 3. * u)),
+            accent,
+        );
+    } else if live.is_some() && frame.can_interact(l, v.id) && v.rules.mode == Mode::Relay {
         let r = Rect::from_center_size(screen.center() + vec2(0., 102.) * u, vec2(260., 32.) * u);
         block(&p, r, glass(211));
         text(

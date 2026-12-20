@@ -785,6 +785,58 @@
     "skin_bindings": 0
   },
   {
+    "file": "models/link.glb",
+    "checksum": "392e179e9032d9ba",
+    "size": 2448576,
+    "triangles": 30947,
+    "vertices": 38722,
+    "sphere": [
+      -0.0003233254,
+      -0.06817366,
+      0.15488021,
+      0.47027266
+    ],
+    "clips": [
+      [
+        "Pair",
+        3.0
+      ],
+      [
+        "Reset",
+        3.0
+      ]
+    ],
+    "original_keys": 4094,
+    "baked_keys": 3958,
+    "skin_bindings": 24
+  },
+  {
+    "file": "models/link_world.glb",
+    "checksum": "e57ff769bd76844e",
+    "size": 436764,
+    "triangles": 5868,
+    "vertices": 8326,
+    "sphere": [
+      0.0,
+      0.015500002,
+      -0.0037500001,
+      0.18220885
+    ],
+    "clips": [
+      [
+        "Pair",
+        3.0
+      ],
+      [
+        "Reset",
+        3.0
+      ]
+    ],
+    "original_keys": 3094,
+    "baked_keys": 3094,
+    "skin_bindings": 0
+  },
+  {
     "file": "models/mist.glb",
     "checksum": "77f1d6117809647d",
     "size": 1095220,

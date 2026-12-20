@@ -145,6 +145,7 @@ pub fn hud(
     me: &Player,
     l: &Level,
     feedback: Option<&Feedback>,
+    linking: bool,
     report: Option<Report>,
     stats: Stats,
     profile: bool,
@@ -159,7 +160,7 @@ pub fn hud(
     let k = me.kit;
     let gun = k.gun();
     let spec = &l.catalog[gun.kind];
-    if let Some(feedback) = feedback {
+    if !linking && let Some(feedback) = feedback {
         cross(&p, c, u, feedback, k.zoom && gun.kind == Kind::Marksman);
     }
     if feedback.is_some() && me.hurt > 0. {

@@ -942,7 +942,16 @@ impl Game {
                 content::targets(&mut scene, &self.assets, &self.level, &self.range.targets)
             }
         }
-        if p.alive() && first {
+        let link = self
+            .view
+            .as_ref()
+            .and_then(|v| breakwater::link::Link::active(v.frame.status, p.id));
+        if p.alive()
+            && first
+            && let Some(console) = link
+        {
+            self.hands.use_link(&mut scene, &self.assets, console);
+        } else if p.alive() && first {
             self.hands.weapon(
                 &self.g,
                 &mut scene,
@@ -981,6 +990,7 @@ impl Game {
                         p,
                         &self.level,
                         first.then_some(&self.feedback),
+                        link.is_some(),
                         args.movie.is_none().then_some(self.profiler.report),
                         stats,
                         self.prefs.profile,

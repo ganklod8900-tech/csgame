@@ -214,14 +214,16 @@ def grip_center(k,idx):
         return Vector((-.042,.29,-.061 if idx!=4 else -.102))
     return Vector((.029,-.015,-.105 if idx<5 else -.044))
 
-def hand(parent,k,idx):
+def hand(parent,k,idx,handle=None):
     """Segmented padded gloves with separate articulated support grip."""
     g=Mesh('Arm.L' if k<0 else 'Arm.R')
     s=g.sphere
-    weapon=idx<5
-    center=grip_center(k,idx)
+    weapon=idx<5 and handle is None
+    center=grip_center(k,idx) if handle is None else Vector(handle)
     wrist=center+Vector((.016*k,-.056,-.031))
     elbow=Vector((-.38,-.115,-.29)) if k<0 else Vector((.23,-.38,-.27))
+    if handle is not None:
+        elbow=Vector((.31*k,-.316,-.18))
     import sleeve
     cup=k<0 and idx!=1
     sleeve.arm(g,k,elbow,wrist)
@@ -248,12 +250,16 @@ def hand(parent,k,idx):
     p=center+Vector((k*.018,-.022,.017))
     a=p+Vector((.001*k,.028,.039))
     q=a+Vector((-k*.008,.046,.015 if cup else .009))
+    if handle is not None:
+        p=center+Vector((.011*k,-.028,.014))
+        a=p+Vector((-.032*k,-.019,.019))
+        q=a+Vector((-.027*k,.009,.008))
     for u,v in [(p,a),(a,q)]:
         if u==a:mid=len(g.verts)
         sleeve.digit(g,u,v,.018 if u==p else .016,True,u==a,k,cup)
     groups.append((p,a,q,range(begin,mid),range(mid,len(g.verts))))
     from glove import bind
-    return bind(parent,g,k,elbow,wrist,center,groups,weapon)
+    return bind(parent,g,k,elbow,wrist,center,groups,weapon,handle is not None)
 def animate(root,slide,mag,left,idx,fp=True):
     zero=(0,0,0);rest=(0,zero,zero)
     def end(t):return (t,zero,zero)

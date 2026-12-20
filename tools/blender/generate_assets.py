@@ -43,6 +43,13 @@ if wants('textures') or 'sky' in args:
 if wants('props'):
     import props
     props.build()
+if wants('link') or wants('props'):
+    import link
+    link.build(True)
+    link.build(False)
+if 'link-preview' in args:
+    from preview import preview
+    preview('props/link','link-panel',(.151,-.72,.123),(.005,0,-.005),47,film=(1152,648),samples=24,frame=54)
 if wants('operators'):
     import operators
     operators.build()

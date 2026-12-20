@@ -29,6 +29,12 @@ def preview(path,tag,eye,look,lens=32,orth=0,film=(1024,576),samples=4,is_map=Fa
     scene=bpy.context.scene
     scene.frame_set(frame)
     if kit:outfit(scene,*kit)
+    if path in ['props/link','props/link_world']:
+        for part in scene.objects:
+            if part.animation_data:
+                for track in part.animation_data.nla_tracks:
+                    track.mute=track.name!='Pair'
+        scene.frame_set(frame)
     if path=='maps/caldera':
         with bpy.data.libraries.load(output('blender/props/caldera_drive.blend'),link=False) as (src,dst):
             dst.objects=list(src.objects)
