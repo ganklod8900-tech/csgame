@@ -25,6 +25,10 @@ pub struct NavMesh {
     heights: Vec<i16>,
     edges: Vec<u8>,
     signature: u32,
+    // Runtime index. A cell on top of a prop can be walkable yet be
+    // unreachable from either spawn. Do not serialize derived labels.
+    #[serde(skip)]
+    regions: Vec<usize>,
 }
 fn signature(w: &World) -> u32 {
     serde_json::to_vec(&w.map.solids)
@@ -42,6 +46,7 @@ impl NavMesh {
             heights: vec![],
             edges: vec![],
             signature: signature(w),
+            regions: Vec::new(),
         };
         nav.heights = (0..width * depth)
             .into_par_iter()
@@ -97,13 +102,14 @@ impl NavMesh {
                 mask
             })
             .collect();
+        nav.label_regions();
         nav
     }
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
         tide_core::atomic_write(path.as_ref(), &serde_json::to_vec(self)?)
     }
     pub fn load(path: impl AsRef<Path>, w: &World) -> Result<Self> {
-        let n: Self = serde_json::from_slice(&std::fs::read(path)?)?;
+        let mut n: Self = serde_json::from_slice(&std::fs::read(path)?)?;
         ensure!(
             n.signature == signature(w)
                 && n.width > 2
@@ -112,7 +118,37 @@ impl NavMesh {
                 && n.heights.len() == n.edges.len(),
             "Navigation data stale"
         );
+        n.label_regions();
         Ok(n)
+    }
+
+    // Flood only reciprocal links. A point returned by project_from can
+    // always be reached and left again, even on a map with one-way edges.
+    fn label_regions(&mut self) {
+        let mut labels = vec![usize::MAX; self.edges.len()];
+        let mut pending = Vec::new();
+        for (root, mask) in self.edges.iter().enumerate() {
+            if *mask == 0 || labels[root] != usize::MAX {
+                continue;
+            }
+            labels[root] = root;
+            pending.push(root);
+            while let Some(i) = pending.pop() {
+                for dir in 0..8 {
+                    if self.edges[i] & (1 << dir) == 0 {
+                        continue;
+                    }
+                    let Some(j) = self.adjacent(i, dir) else {
+                        continue;
+                    };
+                    if labels[j] == usize::MAX && self.edges[j] & (1 << (dir ^ 2)) != 0 {
+                        labels[j] = root;
+                        pending.push(j);
+                    }
+                }
+            }
+        }
+        self.regions = labels;
     }
     fn adjacent(&self, index: usize, d: usize) -> Option<usize> {
         let x = (index % self.width) as i32 + DIRS[d].0;
@@ -137,7 +173,26 @@ impl NavMesh {
             .filter(|(_, mask)| **mask != 0)
             .map(|(i, _)| self.vertex(i))
     }
+    /// Snap a finite destination to a nearby walkable cell without a route search.
+    pub fn project(&self, p: Vec3) -> Option<Vec3> {
+        self.closest(p).map(|id| self.vertex(id))
+    }
+    /// As project, restricted to the two-way region containing the start.
+    pub fn project_from(&self, start: Vec3, target: Vec3) -> Option<Vec3> {
+        let id = self.closest(start)?;
+        let region = *self.regions.get(id)?;
+        self.nearest(target, Some(region)).map(|i| self.vertex(i))
+    }
     fn closest(&self, p: Vec3) -> Option<usize> {
+        self.nearest(p, None)
+    }
+    fn nearest(&self, p: Vec3, region: Option<usize>) -> Option<usize> {
+        if !p.is_finite()
+            || p.x.abs() > self.width as f32 * SPACING
+            || p.z.abs() > self.depth as f32 * SPACING
+        {
+            return None;
+        }
         let col = (p.x / SPACING + self.width as f32 * 0.5).floor() as i32;
         let row = (p.z / SPACING + self.depth as f32 * 0.5).floor() as i32;
         let mut best = f32::INFINITY;
@@ -146,7 +201,7 @@ impl NavMesh {
             for y in (row - radius).max(0)..=(row + radius).min(self.depth as i32 - 1) {
                 for x in (col - radius).max(0)..=(col + radius).min(self.width as i32 - 1) {
                     let i = y as usize * self.width + x as usize;
-                    if self.edges[i] == 0 {
+                    if self.edges[i] == 0 || region.is_some_and(|r| self.regions[i] != r) {
                         continue;
                     }
                     let dist = self.vertex(i).distance_squared(p);
@@ -228,6 +283,36 @@ pub struct Search {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn projection_respects_disconnected_surfaces_and_rebuilds_the_index() {
+        let world = World::new(tide_physics::Map::load("../../assets/maps/caldera.json").unwrap());
+        let nav = NavMesh::load("../../assets/maps/caldera.nav", &world).unwrap();
+        let anchor = world.map.spawns[0].center;
+        let origin = nav.closest(anchor).unwrap();
+        let region = nav.regions[origin];
+        let mut islands = 0;
+        for (i, zone) in nav.regions.iter().enumerate() {
+            if *zone == region || *zone == usize::MAX {
+                continue;
+            }
+            islands += 1;
+            let requested = nav.vertex(i);
+            if let Some(point) = nav.project_from(anchor, requested) {
+                assert_ne!(point, requested);
+                assert_eq!(nav.regions[nav.closest(point).unwrap()], region);
+            }
+        }
+        assert!(islands > 0);
+        for invalid in [Vec3::NAN, Vec3::splat(f32::MAX), Vec3::INFINITY] {
+            assert!(nav.project(invalid).is_none());
+            assert!(nav.project_from(anchor, invalid).is_none());
+        }
+        let bytes = serde_json::to_vec(&nav).unwrap();
+        assert_eq!(
+            bytes,
+            std::fs::read("../../assets/maps/caldera.nav").unwrap()
+        );
+    }
     #[test]
     fn all_approaches() {
         let w = World::new(tide_physics::Map::load("../../assets/maps/caldera.json").unwrap());

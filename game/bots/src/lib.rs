@@ -1,6 +1,7 @@
 //! Tactical agents. Perception is sampled through the same visibility test as
 //! replication. A squad may share only the last observed point, never a live
 //! opponent reference. Every action goes through a regular input command.
+mod guard;
 use bw_modes::{Mode, Phase};
 use bw_shared::{
     Command, Level,
@@ -58,6 +59,7 @@ pub struct Squad {
     seen: [Option<Sighting>; 2],
     pub difficulty: Difficulty,
     work: Search,
+    guards: guard::Detail,
 }
 impl Squad {
     pub fn new(difficulty: Difficulty) -> Self {
@@ -66,6 +68,7 @@ impl Squad {
             seen: [None; 2],
             difficulty,
             work: Default::default(),
+            guards: Default::default(),
         }
     }
     pub fn update(&mut self, l: &Level, nav: &NavMesh, a: &mut Arena) -> [Command; 10] {
@@ -78,8 +81,10 @@ impl Squad {
         );
         let status = a.frame.status;
         if self.agents[0].round != status.round {
-            self.seen = [None; 2]
+            self.seen = [None; 2];
+            self.guards = Default::default();
         }
+        self.guards.update(&a.frame, l, nav);
         for (i, brain) in self.agents.iter_mut().enumerate() {
             let p = &a.frame.players[i];
             if brain.round != status.round {
@@ -223,7 +228,13 @@ impl Squad {
             {
                 goal = shared.pos
             }
-            if let Some(cover) = brain.cover {
+            let post = self.guards.post(i);
+            if let Some(guard) = post {
+                goal = guard.point;
+            }
+            if let Some(cover) = brain.cover
+                && post.is_none_or(|hold| flat(hold.actor - cover.pos).length_squared() > 6.25)
+            {
                 goal = cover.pos
             }
             if brain.repath <= 0. || brain.goal.distance_squared(goal) > 2.25 {
@@ -238,7 +249,12 @@ impl Squad {
                 brain.waypoint += 1
             }
             let next = brain.way.get(brain.waypoint).copied().unwrap_or(goal);
-            let travel = flat(next - me);
+            let mut travel = flat(next - me);
+            if let Some(guard) = post
+                && flat(guard.point - me).length_squared() < 0.25
+            {
+                travel = Vec3::ZERO;
+            }
             let mut wish = travel.normalize_or_zero();
             if travel.length() < 0.38 && brain.waypoint >= brain.way.len() {
                 wish = Vec3::ZERO
@@ -299,7 +315,12 @@ impl Squad {
                 let gun = p.kit.gun();
                 cmd.trigger.reload = gun.ammo < l.catalog[gun.kind].clip / 2;
                 if wish == Vec3::ZERO {
-                    aim.yaw += 1.26 * (clock * 0.84 + i as f32).sin();
+                    if let Some(hold) = post {
+                        aim = Look::aim(hold.watch);
+                        aim.yaw += 0.46 * (1.16 * clock + i as f32).sin();
+                    } else {
+                        aim.yaw += 1.26 * (clock * 0.84 + i as f32).sin();
+                    }
                     if let Some(s) = self.seen[team].filter(|s| clock - s.time < 3.) {
                         aim = Look::aim(flat(s.pos - me))
                     }
@@ -315,6 +336,9 @@ impl Squad {
                 if brain.stuck > 1.1 {
                     brain.stuck = 0.
                 }
+            }
+            if let Some(hold) = post {
+                wish = hold.steer(me, wish);
             }
             let angle = (aim.yaw - p.look.yaw + PI).rem_euclid(PI * 2.) - PI;
             cmd.look.yaw += angle.clamp(-rate * step, rate * step);
