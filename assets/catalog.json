@@ -179,8 +179,8 @@
   },
   {
     "file": "models/cinder.glb",
-    "checksum": "9bd33d23bbc5cb86",
-    "size": 2444264,
+    "checksum": "2c18a2977e4d46fa",
+    "size": 2751200,
     "triangles": 30364,
     "vertices": 37832,
     "sphere": [
@@ -257,8 +257,8 @@
   },
   {
     "file": "models/cinder_lod.glb",
-    "checksum": "0b4299592d31b6e5",
-    "size": 611320,
+    "checksum": "2071346e5cd8c1c5",
+    "size": 660276,
     "triangles": 4944,
     "vertices": 5795,
     "sphere": [
@@ -1231,8 +1231,8 @@
   },
   {
     "file": "models/sounder.glb",
-    "checksum": "899b72e638f179b9",
-    "size": 2547408,
+    "checksum": "993cab7f1536b479",
+    "size": 2869192,
     "triangles": 31496,
     "vertices": 39709,
     "sphere": [
@@ -1309,8 +1309,8 @@
   },
   {
     "file": "models/sounder_lod.glb",
-    "checksum": "e3daccf9e2ded496",
-    "size": 626664,
+    "checksum": "79c9c39e860fad9d",
+    "size": 677796,
     "triangles": 5116,
     "vertices": 6067,
     "sphere": [

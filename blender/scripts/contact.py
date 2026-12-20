@@ -21,7 +21,25 @@ def hemisphere(count):
     return directions
 
 
-def bake(obj, radius=0.042, rays=24, strength=0.68):
+def local_trees(mesh, vertices, by_bone):
+    """Prevent a moving sleeve from permanently darkening a vest underneath."""
+    if not by_bone:
+        return [0] * len(mesh.polygons), {0: BVHTree.FromPolygons(
+            vertices, [p.vertices[:] for p in mesh.polygons])}
+    bones = [max(v.groups, key=lambda g: g.weight).group for v in mesh.vertices]
+    faces = {}
+    owners = []
+    for poly in mesh.polygons:
+        owner = bones[poly.vertices[0]]
+        if any(bones[i] != owner for i in poly.vertices):
+            raise ValueError("Ambiguous moving section in " + mesh.name)
+        owners.append(owner)
+        faces.setdefault(owner, []).append(poly.vertices[:])
+    return owners, {owner: BVHTree.FromPolygons(vertices, group)
+                    for owner, group in faces.items()}
+
+
+def bake(obj, radius=0.042, rays=24, strength=0.68, by_bone=False, protected=()):
     """Write a linear glTF tint per split corner. Units are local metres."""
     if obj.type != "MESH":
         return
@@ -29,8 +47,8 @@ def bake(obj, radius=0.042, rays=24, strength=0.68):
     if not mesh.polygons:
         return
     vertices = [v.co.copy() for v in mesh.vertices]
-    bvh = BVHTree.FromPolygons(vertices, [p.vertices[:] for p in mesh.polygons])
-    if not bvh:
+    owners, trees = local_trees(mesh, vertices, by_bone)
+    if not all(trees.values()):
         raise RuntimeError("Could not build occlusion tree for " + obj.name)
     hemisphere_samples = hemisphere(rays)
     tint = np.ones((len(mesh.loops), 4), dtype=np.float32)
@@ -44,11 +62,13 @@ def bake(obj, radius=0.042, rays=24, strength=0.68):
         if not material:
             continue
         name = material.name.split('#')[0].lower()
-        if material.diffuse_color[3] < .999 or name in {'led', 'light', 'screen', 'lens'}:
+        if (material.diffuse_color[3] < .999 or name in protected
+                or name in {'led', 'light', 'screen', 'lens'}):
             skip.add(i)
     for face in mesh.polygons:
         if face.material_index in skip or face.area < 1e-10:
             continue
+        bvh = trees[owners[face.index]]
         for j in face.loop_indices:
             corner = mesh.loops[j]
             index = corner.vertex_index
@@ -86,5 +106,7 @@ def bake(obj, radius=0.042, rays=24, strength=0.68):
     mesh.color_attributes.active_color = attr
     obj["tide_contact_radius"] = radius
     obj["tide_contact_samples"] = rays
+    if by_bone:
+        obj["tide_contact_parts"] = len(trees)
     print(f"CONTACT  {obj.name}  corners={len(tint)}  split={len(memo)}  "
           f"min={tint[:, 0].min():.3f}  mean={tint[:, 0].mean():.3f}", flush=True)

@@ -76,6 +76,6 @@ with tempfile.TemporaryDirectory() as temp:
     s=scene('characters/cinder')
     assert not bridge.AUTO
     r=bridge.export_asset(bpy.context)[0]
-    assert r['skins'] and 'Death' in r['animations']
+    assert r['skins'] and 'Death' in r['animations'] and r['painted_vertices']>30000
     print('BRIDGE PASS',r['skins'],r['animations'])
 bridge.unregister()

@@ -5,8 +5,14 @@ from kit import *
 from arsenal import colors
 import fieldkit as tailoring
 import locomotion
+import contact
 from math import sqrt
 teams=['sounder','cinder']
+identification={'visor','visor_glint','paintstripe','accent','eye','idcloth','logo','stencil'}
+
+def shade(suit):
+    contact.bake(suit,radius=.082,rays=24,strength=.52,by_bone=True,protected=identification)
+
 def costume(team):
     colors()
     tailoring.palette(team)
@@ -147,7 +153,7 @@ def build():
         for hi in [True,False]:
             reset();costume(team)
             rig=make_armature()
-            make_suit(rig,team,hi)
+            shade(make_suit(rig,team,hi))
             animate(rig)
             key=name if hi else name+'_lod'
             save('characters/'+key)

@@ -16,6 +16,11 @@ def verify(path):
     rig = bpy.data.objects['Operator']
     mesh, = [obj for obj in s.objects if obj.type == 'MESH']
     assert len(mesh.data.uv_layers) >= 1 and mesh.find_armature() == rig
+    assert mesh['tide_contact_parts'] == 17 and mesh['tide_contact_samples'] == 24
+    colors = mesh.data.color_attributes.active_color
+    assert colors.name == 'Tide.Contact' and colors.domain == 'CORNER'
+    assert len(colors.data) == len(mesh.data.loops)
+    assert .47 < min(entry.color[0] for entry in colors.data) < .65
     assert all(v.groups and abs(sum(w.weight for w in v.groups)-1)<0.0001 for v in mesh.data.vertices)
     assert len(rig.data.bones) == 19 and s.render.fps == 30
     ad = rig.animation_data
