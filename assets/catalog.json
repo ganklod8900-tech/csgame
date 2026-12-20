@@ -1,10 +1,10 @@
 [
   {
     "file": "maps/caldera.glb",
-    "checksum": "57ba4bba2ba7f391",
-    "size": 13083220,
-    "triangles": 191234,
-    "vertices": 371715,
+    "checksum": "bfaad682fe49bc9f",
+    "size": 14160332,
+    "triangles": 207738,
+    "vertices": 402072,
     "sphere": [
       0.0,
       10.598025,

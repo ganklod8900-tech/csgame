@@ -2,6 +2,7 @@
 from kit import *
 import dockyard
 import harbour
+import plant
 
 def colors():
     mat('chalk','dfd8c4',.85,0,1);mat('pearl','f2e9d1',.68,0,1)
@@ -340,3 +341,4 @@ def decorate(g,world,lamp,motors):
             t((x-1.5,y,z),(x+1.1,y,z),.62,'chalk',12)
     b((0,0,-2.5),(390,390,.1),'water')
     harbour.coast(g)
+    plant.build(g)
