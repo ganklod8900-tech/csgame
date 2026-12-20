@@ -66,6 +66,7 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
                 if args.demo:
                     batch('Replay','breakwater.exe --replay replays/caldera.replay')
                     batch('Events','breakwater.exe --replay replays/caldera.replay --events')
+                    batch('Tactics','breakwater.exe --replay replays/caldera.replay --camera map')
                 batch('Bots','breakwater.exe --bots')
                 batch('Vulkan','set WGPU_BACKEND=vulkan\r\nbreakwater.exe')
                 batch('DirectX12','set WGPU_BACKEND=dx12\r\nbreakwater.exe')

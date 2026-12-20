@@ -174,6 +174,7 @@ pub fn overlay(
     }
     let line = match status.phase {
         _ if v.waiting_for > 0 => format!("ОЖИДАНИЕ ИГРОКОВ   /   НЕ ХВАТАЕТ {}", v.waiting_for),
+        Phase::Buy if live.is_none() => format!("ПОДГОТОВКА   /   РАУНД {:02}", status.round),
         Phase::Buy if v.rules.mode != Mode::Relay => "СТАРТ   /   B  ВЫБОР ОРУЖИЯ".to_owned(),
         Phase::Buy => format!("ПОДГОТОВКА  ·  B  МАГАЗИН  /  {} ¤", me.credits),
         Phase::Armed => format!(
@@ -247,7 +248,7 @@ pub fn overlay(
             MINT,
         )
     }
-    if frame.can_interact(l, v.id) && v.rules.mode == Mode::Relay {
+    if live.is_some() && frame.can_interact(l, v.id) && v.rules.mode == Mode::Relay {
         let r = Rect::from_center_size(screen.center() + vec2(0., 102.) * u, vec2(260., 32.) * u);
         block(&p, r, glass(211));
         text(
@@ -263,7 +264,7 @@ pub fn overlay(
             PAPER,
         );
     }
-    if !me.alive() {
+    if live.is_some() && !me.alive() {
         text(
             &p,
             screen.center() + vec2(0., 140.) * u,

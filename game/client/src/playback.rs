@@ -1,9 +1,12 @@
 //! Independent playback clock. The recording rate never caps rendering FPS.
+mod camera;
 mod review;
+mod tactical;
 use super::Page;
 use anyhow::Result;
 use bw_session::View;
 use bw_shared::{Level, replay::Timeline, wire::Notice};
+pub use camera::{Director, Lens};
 use egui::*;
 use review::Review;
 use std::{path::Path, time::Instant};
@@ -16,6 +19,8 @@ fn stamp(s: f32) -> String {
 }
 
 pub struct Playback {
+    pub director: Director,
+    trails: tactical::Trails,
     review: Review,
     timeline: Timeline,
     time: f32,
@@ -30,6 +35,8 @@ impl Playback {
         let timeline = Timeline::open(path, level)?;
         let review = Review::new(timeline.index(path)?);
         Ok(Self {
+            director: Director::new(Lens::Player),
+            trails: Default::default(),
             review,
             timeline,
             time: 0.,
@@ -39,6 +46,23 @@ impl Playback {
             step: 0.,
             initial: true,
         })
+    }
+    pub fn start(mut self, mode: Lens, seconds: Option<f32>) -> Self {
+        self.director = Director::new(mode);
+        if let Some(t) = seconds {
+            self.time = t.min(self.timeline.duration());
+            self.paused = true;
+        }
+        self
+    }
+    pub fn time(&self) -> f32 {
+        self.time
+    }
+    pub fn map(&self) -> bool {
+        self.director.mode() == Lens::Map
+    }
+    pub fn map_layer(&self, ctx: &Context, view: &View, level: &Level, camera: tide_core::Camera) {
+        tactical::draw(ctx, view, level, camera, &self.trails);
     }
     pub fn read(
         &mut self,
@@ -50,12 +74,13 @@ impl Playback {
         let playing = page == Page::Play;
         let end = self.timeline.duration();
         let previous = (self.paused, self.id, self.speed);
-        let mut seek = false;
+        let mut seek = self.initial && self.time > 0.;
         let mut change = false;
         if let Some(jump) = self.review.update() {
             self.time = jump.time.clamp(0., end);
             if let Some(id) = jump.camera {
-                self.id = id
+                self.id = id;
+                self.director.focus();
             }
             seek = true;
             self.paused = !playing;
@@ -109,9 +134,38 @@ impl Playback {
         if self.time >= end {
             self.paused = true;
         }
-        let frame = self
-            .timeline
-            .frame(self.time, seek, |e| notes.push(Notice::Event(e)))?;
+        let frame = self.timeline.sampled_frame(
+            self.time,
+            seek,
+            tactical::COUNT,
+            |frame, t, reset| self.trails.sample(frame, t, reset),
+            |e| notes.push(Notice::Event(e)),
+        )?;
+        if playing {
+            for (slot, key) in [
+                Key::Digit1,
+                Key::Digit2,
+                Key::Digit3,
+                Key::Digit4,
+                Key::Digit5,
+                Key::Digit6,
+                Key::Digit7,
+                Key::Digit8,
+                Key::Digit9,
+                Key::Digit0,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if input.take(key) && !frame.players[slot].name.is_empty() {
+                    self.id = slot;
+                    self.director.focus();
+                }
+            }
+        }
+        if change {
+            self.director.focus();
+        }
         if change || frame.players[self.id].name.is_empty() {
             for _ in 0..10 {
                 self.id = (self.id + 1) % 10;
@@ -140,7 +194,7 @@ impl Playback {
                 waiting_for: 0,
                 instant: Instant::now(),
             },
-            seek || change,
+            seek || change || previous.1 != self.id,
         ))
     }
     pub fn overlay(&mut self, ctx: &Context, name: &str, level: &Level, page: &mut Page) {
@@ -157,12 +211,36 @@ impl Playback {
             Order::Background,
             Id::new("replay-controller"),
         ));
-        let width = (screen.width() - 454.).clamp(325., 480.);
+        let width = if self.map() {
+            (screen.width() - 20.).min(520.)
+        } else {
+            (screen.width() - 454.).clamp(325., 480.)
+        };
         let r = Rect::from_center_size(
-            pos2(screen.center().x, screen.bottom() - 48.),
+            pos2(
+                screen.center().x,
+                screen.bottom() - if self.map() { 42. } else { 48. },
+            ),
             vec2(width, 63.),
         );
         block(&paint, r, glass(223));
+        let mode = self.director.mode();
+        let hint = match mode {
+            Lens::Player => "C   КАМЕРА      M   КАРТА",
+            Lens::Follow => "C   СЛЕДОВАНИЕ     МЫШЬ   ОБЗОР     M   КАРТА",
+            Lens::Free => "C   ПОЛЁТ    WASD   ХОД    Q / E   ВЫСОТА    M   КАРТА",
+            Lens::Map => "M   НАЗАД      1 — 0   ВИД ИГРОКА      СЛЕД   3 С",
+        };
+        let tip = Rect::from_min_size(r.left_top() - vec2(0., 23.), vec2(width, 21.));
+        block(&paint, tip, glass(201));
+        text(
+            &paint,
+            tip.center(),
+            Align2::CENTER_CENTER,
+            hint,
+            mono(if width < 384. { 9.5 } else { 11. }),
+            DIM,
+        );
         let duration = self.timeline.duration();
         let fraction = self.time / duration.max(0.001);
         let status = if self.time >= duration {
@@ -213,10 +291,14 @@ impl Playback {
             MINT,
         );
         text(
-            &paint,
+            &paint.with_clip_rect(Rect::from_min_max(r.min, r.max - vec2(156., 0.))),
             r.left_bottom() + vec2(14., -14.),
             Align2::LEFT_CENTER,
-            format!("V   /   {name}"),
+            if self.map() {
+                "ОБЗОР КАРТЫ".into()
+            } else {
+                format!("V   /   {name}")
+            },
             FontId::proportional(13.),
             PAPER,
         );

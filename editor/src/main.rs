@@ -587,7 +587,7 @@ impl Studio {
                 &self.level,
                 &view,
                 if test.paused { 0. } else { dt },
-                self.follow.unwrap_or(100),
+                self.follow,
             );
         } else {
             self.assets.world(&mut s, &self.level, &Objects::default());

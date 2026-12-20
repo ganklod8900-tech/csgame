@@ -190,10 +190,18 @@ impl Timeline {
     pub fn duration(&self) -> f32 {
         (self.reader.count() - 1) as f32 / 16.
     }
-    pub fn frame(
+    pub fn frame(&mut self, seconds: f32, jump: bool, event: impl FnMut(Event)) -> Result<Frame> {
+        self.sampled_frame(seconds, jump, 0, |_, _, _| {}, event)
+    }
+    /// Visit each crossed recording sample once, regardless of display rate.
+    /// On a jump, rebuild at most `history` entries including the destination.
+    /// This bounded lookback deliberately emits no audio or gameplay events.
+    pub fn sampled_frame(
         &mut self,
         seconds: f32,
         jump: bool,
+        history: usize,
+        mut sample: impl FnMut(&Frame, f32, bool),
         mut event: impl FnMut(Event),
     ) -> Result<Frame> {
         ensure!(seconds.is_finite(), "Invalid replay position");
@@ -202,13 +210,22 @@ impl Timeline {
         let id = position as usize;
         let seek = jump || id < self.index || id > self.index + 64;
         if self.fresh && !seek {
+            sample(&self.left.frame, 0., true);
             self.left.events.iter().copied().for_each(&mut event);
         }
         self.fresh = false;
-        if seek && self.index != id {
-            self.left = self.reader.at(id)?;
-            self.right = None;
-            self.index = id;
+        if seek {
+            let first = id.saturating_sub(history.saturating_sub(1));
+            for i in first..id {
+                let past = self.reader.at(i)?;
+                sample(&past.frame, i as f32 / 16., i == first);
+            }
+            if self.index != id {
+                self.left = self.reader.at(id)?;
+                self.right = None;
+                self.index = id;
+            }
+            sample(&self.left.frame, id as f32 / 16., id == first);
         }
         while self.index < id {
             self.left = match self.right.take() {
@@ -216,6 +233,7 @@ impl Timeline {
                 None => self.reader.at(self.index + 1)?,
             };
             self.index += 1;
+            sample(&self.left.frame, self.index as f32 / 16., false);
             self.left.events.iter().copied().for_each(&mut event);
         }
         if self.index + 1 < self.reader.count() && self.right.is_none() {
@@ -322,6 +340,41 @@ mod tests {
         assert_eq!(events.len(), 6);
         let f = replay.frame(2. / 16., true, |_| panic!("repeated sound after a seek"))?;
         assert_eq!(f.players[0].body.feet.x, 2.);
+        let mut visited = vec![];
+        replay.sampled_frame(
+            6.4 / 16.,
+            true,
+            3,
+            |frame, t, reset| {
+                visited.push((frame.tick, t, reset));
+            },
+            |_| panic!("a historical event was emitted"),
+        )?;
+        assert_eq!(
+            visited,
+            [
+                (20, 4. / 16., true),
+                (24, 5. / 16., false),
+                (28, 6. / 16., false)
+            ]
+        );
+        visited.clear();
+        replay.sampled_frame(
+            6.8 / 16.,
+            false,
+            3,
+            |_, _, _| panic!("repeated sample"),
+            |_| panic!("repeated event"),
+        )?;
+        replay.sampled_frame(
+            7. / 16.,
+            false,
+            3,
+            |f, t, r| visited.push((f.tick, t, r)),
+            |e| events.push(e),
+        )?;
+        assert_eq!(visited, [(32, 7. / 16., false)]);
+        assert_eq!(events.len(), 7);
         drop(replay);
         std::fs::remove_file(file)?;
         Ok(())

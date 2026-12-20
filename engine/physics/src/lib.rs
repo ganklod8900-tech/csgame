@@ -186,6 +186,29 @@ impl World {
     pub fn ray(&self, p: Vec3, dir: Vec3, range: f32) -> Option<Hit> {
         self.trace(p, dir, range, None)
     }
+    /// Clip the path of a sphere against the static world, without sliding.
+    /// The returned centre stays on the original segment even in a corner.
+    pub fn clip_sphere(&self, from: Vec3, to: Vec3, radius: f32) -> Vec3 {
+        use rapier3d::parry::{query::ShapeCastOptions, shape::Ball};
+        let offset = to - from;
+        if offset.length_squared() < 1e-12 {
+            return from;
+        }
+        let options = ShapeCastOptions {
+            max_time_of_impact: 1.,
+            compute_impact_geometry_on_penetration: false,
+            ..Default::default()
+        };
+        let hit = self.query().cast_shape(
+            &Isometry::translation(from.x, from.y, from.z),
+            &vec(offset),
+            &Ball::new(radius),
+            options,
+        );
+        hit.map_or(to, |(_, hit)| {
+            from + offset * hit.time_of_impact.clamp(0., 1.)
+        })
+    }
     pub fn trace(&self, p: Vec3, dir: Vec3, range: f32, ignore: Option<usize>) -> Option<Hit> {
         let filter = |_: ColliderHandle, c: &Collider| Some(c.user_data as usize) != ignore;
         let q = self
@@ -412,6 +435,21 @@ mod tests {
             assert!(!w.blocked(s.center, 0.32, 1.78));
             assert!(w.ray(s.center + Vec3::Y, -Vec3::Y, 1.04).is_some())
         }
+    }
+    #[test]
+    fn sphere_path_preserves_clearance_at_walls_and_floor() {
+        let w = scene();
+        let p = Vec3::new(0., 1., 28.);
+        assert_eq!(w.clip_sphere(p, p, 0.14), p);
+        assert_eq!(w.clip_sphere(p, p - Vec3::Z, 0.14), p - Vec3::Z);
+        let z = w.clip_sphere(p, p - 60. * Vec3::Z, 0.14);
+        assert!((z.z - 7.04).abs() < 0.002, "{z:?}");
+        let floor = w.clip_sphere(p, p - 3. * Vec3::Y + Vec3::X, 0.17);
+        // Parry may conservatively stop a few millimetres above this
+        // 61-by-67 metre apron. Penetration and lateral drift are not OK.
+        assert!((0.16999..=0.174).contains(&floor.y), "{floor:?}");
+        assert!((floor.x * 3. + floor.y - 1.).abs() < 1e-5);
+        assert!(w.clip_sphere(p.with_y(0.01), p.with_y(-1.), 0.14).y > 0.);
     }
     #[test]
     fn long_sweep_and_trace() {

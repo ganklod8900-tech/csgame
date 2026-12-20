@@ -77,7 +77,10 @@ def check(temp):
     if not opt.no_demo:
         if win:
             assert '--events' in (cli/'Events.cmd').read_text()
+            assert '--camera map' in (cli/'Tactics.cmd').read_text()
         run(cli,'breakwater','--replay','replays/caldera.replay','--frames',12,*common,shot='replay',expect=['match state'])
+        run(cli,'breakwater','--replay','replays/caldera.replay','--camera','map','--seek','8',
+            '--trace-input','--frames',6,*common,shot='tactics',expect=['recorded view mode=Map','first=false'])
         run(cli,'breakwater','--replay','replays/caldera.replay','--events','--frames',7,
             *common,shot='events',expect=['replay index ready markers=', 'match state'])
     run(cli,'tide-editor','--nav','--frames',5,'--size','1224x690',shot='studio')

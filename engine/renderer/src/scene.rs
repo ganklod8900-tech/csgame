@@ -68,6 +68,8 @@ pub struct Scene<'a> {
     pub lights: Vec<PointLight>,
     pub smoke: Vec<Vec4>,
     pub sun: Vec3,
+    /// Aerial perspective strength. Independent of gameplay smoke.
+    pub haze: f32,
 }
 impl<'a> Scene<'a> {
     pub fn new(camera: Camera, time: f32) -> Self {
@@ -78,6 +80,7 @@ impl<'a> Scene<'a> {
             lights: Vec::with_capacity(32),
             smoke: vec![],
             sun: Vec3::new(-0.54, 0.84, 0.39).normalize(),
+            haze: 1.,
         }
     }
 }
@@ -176,7 +179,12 @@ impl Frame {
                 quality.exposure,
                 if srgb { 1. } else { 0. },
             ),
-            params: Vec4::new(width as f32, height as f32, count as f32, 0.),
+            params: Vec4::new(
+                width as f32,
+                height as f32,
+                count as f32,
+                scene.haze.clamp(0., 1.),
+            ),
             fog,
         }
     }

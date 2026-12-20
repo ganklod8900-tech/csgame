@@ -14,6 +14,7 @@
 | Полигон с девятью мишенями | Range.cmd | ./breakwater --range |
 | Матч с ботами | Bots.cmd | ./breakwater --bots |
 | События записанного матча | Events.cmd | ./breakwater --replay replays/caldera.replay --events |
+| Тактическая карта повтора | Tactics.cmd | ./breakwater --replay replays/caldera.replay --camera map |
 | Редактор | Studio.cmd | ./tide-editor |
 | Сервер на этом компьютере | LocalServer.cmd | ./breakwater-server --bind 127.0.0.1:29370 |
 

@@ -15,7 +15,7 @@ use bw_session::{Live, MatchKind, View};
 use bw_shared::wire::Notice;
 mod playback;
 use content::Actors;
-use playback::Playback;
+use playback::{Lens, Playback};
 mod ui;
 use anyhow::{Context, Result};
 use bw_movement::Motion;
@@ -104,6 +104,8 @@ struct Args {
     team: usize,
     rules: Rules,
     replay: Option<PathBuf>,
+    lens: Option<Lens>,
+    seek: Option<f32>,
     score: bool,
     shop: bool,
     settings: bool,
@@ -174,6 +176,8 @@ impl Args {
                     }
                 }
                 "--replay" => out.replay = Some(val()?.into()),
+                "--camera" => out.lens = Some(val()?.parse()?),
+                "--seek" => out.seek = Some(val()?.parse()?),
                 "--mode" => out.rules.mode = val()?.parse()?,
                 "--buy" => out.rules.buy = val()?.parse()?,
                 "--tickrate" => out.rules.hz = val()?.parse()?,
@@ -204,6 +208,19 @@ impl Args {
         anyhow::ensure!(
             !out.events || out.replay.is_some(),
             "--events requires --replay"
+        );
+        anyhow::ensure!(
+            (out.lens.is_none() && out.seek.is_none()) || out.replay.is_some(),
+            "--camera and --seek require --replay"
+        );
+        anyhow::ensure!(
+            out.seek.is_none_or(|t| t.is_finite() && t >= 0.),
+            "--seek requires a finite, non-negative number of seconds"
+        );
+        anyhow::ensure!(
+            out.replay.is_none()
+                || !(out.bots || out.address.is_some() || out.range || out.script || out.shop),
+            "Choose one session: --replay, --connect, --bots or --range"
         );
         if out.tour.is_some() {
             anyhow::ensure!(
@@ -351,7 +368,9 @@ impl Game {
         let replay = args
             .replay
             .as_deref()
-            .map(|p| Playback::new(p, &level))
+            .map(|p| {
+                Playback::new(p, &level).map(|r| r.start(args.lens.unwrap_or_default(), args.seek))
+            })
             .transpose()?;
         let look = range.player.look;
         Ok(Self {
@@ -662,7 +681,12 @@ impl Game {
                 }
             }
         } else if let Some(r) = self.replay.as_mut() {
+            if playing {
+                r.director
+                    .update(&mut self.input, self.prefs.sensitivity, real);
+            }
             let (view, jumped) = r.read(&mut self.input, real, self.page, &mut self.notes)?;
+            self.input.end_frame();
             if jumped {
                 self.actors = Default::default();
                 self.hands = Default::default();
@@ -762,6 +786,25 @@ impl Game {
             Some(first) => tour::sample(first.wrapping_add(self.frame)),
             None => self.hands.camera(p, self.prefs.fov, dt),
         };
+        let (camera, first) = if let Some(replay) = self.replay.as_mut() {
+            let shot = replay
+                .director
+                .shot(&self.level.world, camera, self.g.aspect());
+            if args.trace_input {
+                let cam = shot.camera;
+                tracing::info!(
+                    mode=?replay.director.mode(), t=replay.time(), slot=id,
+                    first=shot.first, x=cam.eye.x, y=cam.eye.y, z=cam.eye.z,
+                    yaw=cam.look.yaw, pitch=cam.look.pitch, fov=cam.fov_y.to_degrees(),
+                    "recorded view"
+                );
+            }
+            (shot.camera, shot.first)
+        } else {
+            (camera, args.tour.is_none())
+        };
+        let own = if first { spectator as u8 } else { u8::MAX };
+        let overview = self.replay.as_ref().is_some_and(Playback::map);
         if let Some(sound) = &mut self.sound {
             sound.ears(camera, self.prefs.audio);
             let status = self
@@ -790,13 +833,19 @@ impl Game {
             }
             if let Notice::Event(event) = note {
                 self.feedback.event(id as u8, &event);
-                self.effects.event(camera, spectator as u8, event);
+                self.effects.event(camera, own, event);
                 if let Some(sound) = &mut self.sound {
-                    sound.event(&self.level, spectator as u8, event);
+                    sound.event(&self.level, own, event);
                 }
             }
         }
-        let mut scene = Scene::new(camera, self.elapsed);
+        let mut scene = Scene::new(
+            camera,
+            self.replay.as_ref().map_or(self.elapsed, |r| r.time()),
+        );
+        if overview {
+            scene.haze = 0.;
+        }
         if let Some(view) = &self.view {
             self.assets
                 .world(&mut scene, &self.level, &view.frame.objects);
@@ -807,7 +856,7 @@ impl Game {
                 &self.level,
                 view,
                 dt,
-                spectator,
+                first.then_some(spectator),
             );
         } else {
             self.assets
@@ -816,7 +865,7 @@ impl Game {
                 content::targets(&mut scene, &self.assets, &self.level, &self.range.targets)
             }
         }
-        if p.alive() && args.tour.is_none() {
+        if p.alive() && first {
             self.hands.weapon(
                 &self.g,
                 &mut scene,
@@ -847,28 +896,36 @@ impl Game {
                 if args.clean {
                     return;
                 }
-                ui::hud(
-                    ctx,
-                    p,
-                    &self.level,
-                    &self.feedback,
-                    self.profiler.report,
-                    stats,
-                    self.prefs.profile,
-                    &allies,
-                );
-                if let Some(v) = &self.view {
-                    match_ui::overlay(
+                if !overview {
+                    ui::hud(
                         ctx,
-                        v,
+                        p,
                         &self.level,
-                        &mut self.log,
-                        self.elapsed,
-                        self.input.down(Key::Tab) || args.score,
+                        first.then_some(&self.feedback),
+                        self.profiler.report,
+                        stats,
                         self.prefs.profile,
-                        self.live.as_ref(),
-                        &mut menu,
+                        &allies,
                     );
+                }
+                if let Some(v) = &self.view {
+                    let board = self.input.down(Key::Tab) || args.score;
+                    if overview && let Some(r) = &self.replay {
+                        r.map_layer(ctx, v, &self.level, camera);
+                    }
+                    if !overview || board || menu == Page::Score {
+                        match_ui::overlay(
+                            ctx,
+                            v,
+                            &self.level,
+                            &mut self.log,
+                            self.elapsed,
+                            board,
+                            self.prefs.profile,
+                            self.live.as_ref(),
+                            &mut menu,
+                        );
+                    }
                     if menu == Page::Play
                         && let Some(live) = &self.live
                     {

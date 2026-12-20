@@ -205,7 +205,7 @@ fn brdf(base:vec3<f32>, n:vec3<f32>, v:vec3<f32>, l:vec3<f32>, metal:f32, rough:
     if first {color+=base*0.13+vec3(0.03,0.046,0.058)*pow(1.0-ndv,3.0);}
     let distance=length(frame.eye_time.xyz-i.w);
     let haze=1.-exp(-max(distance-11.,0.)*mix(.0032,.0077,smoothstep(38.,113.,distance)));
-    color=mix(color,vec3(.75,.86,1.04),haze);
+    color=mix(color,vec3(.75,.86,1.04),haze*frame.params.w);
     if i.flags.y==1u{color=base;}
     return Targets(vec4(color,i.base.a),vec4(n*.5+vec3(.5),rough));
 }

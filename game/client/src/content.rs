@@ -428,12 +428,12 @@ impl Actors {
         level: &Level,
         view: &bw_session::View,
         dt: f32,
-        spectator: usize,
+        spectator: Option<usize>,
     ) {
         let catalog = &level.catalog;
         let f = &view.frame;
         for (i, p) in f.players.iter().enumerate() {
-            if i == spectator || !view.visible[i] || p.dead_time > 4. {
+            if Some(i) == spectator || !view.visible[i] || p.name.is_empty() || p.dead_time > 4. {
                 continue;
             }
             let dist = scene.camera.eye.distance(p.body.eye());
