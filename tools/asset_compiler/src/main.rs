@@ -154,6 +154,20 @@ fn main() -> Result<()> {
             .find(|e| e.file == format!("models/{stem}.glb"))
             .with_context(|| format!("Missing model {stem}"))
     };
+    bw_shared::practice::load_world(&root)?;
+    ensure!(
+        entries.iter().any(|e| e.file == "maps/slipway.glb"),
+        "Missing Slipway"
+    );
+    for name in ["slipway_mark", "slipway_guard"] {
+        ensure!(
+            item(name)?
+                .clips
+                .iter()
+                .any(|(label, duration)| label == "Stand" && (*duration - 0.2).abs() < 0.001),
+            "{name} requires a six-frame Stand clip"
+        );
+    }
     for name in ["link", "link_world"] {
         let link = item(name)?;
         for action in ["Pair", "Reset"] {

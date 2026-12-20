@@ -20,6 +20,7 @@ use tide_renderer::{Draw, Graphics, PointLight, Scene};
 pub enum Tab {
     #[default]
     Start,
+    Drills,
     Match,
     Servers,
     Collection,
@@ -28,6 +29,7 @@ pub enum Tab {
 }
 pub enum Choice {
     Range(Kind),
+    Practice,
     Join(MatchKind),
     Record(PathBuf),
     Quit,
@@ -35,6 +37,7 @@ pub enum Choice {
 type Found = Vec<(SocketAddr, ServerInfo, u32)>;
 pub struct Front {
     pub tab: Tab,
+    pub drills: crate::training::Selection,
     pub message: String,
     found: Found,
     pending: Option<mpsc::Receiver<anyhow::Result<Found>>>,
@@ -49,6 +52,7 @@ impl Default for Front {
     fn default() -> Self {
         Self {
             tab: Tab::Start,
+            drills: Default::default(),
             message: String::new(),
             found: Vec::new(),
             pending: None,
@@ -64,7 +68,7 @@ impl Default for Front {
 fn slider_label(ui: &mut Ui, name: &str) {
     ui.label(RichText::new(name).size(12.).color(DIM));
 }
-fn action(ui: &mut Ui, name: &str, tag: &str, primary: bool) -> bool {
+pub(crate) fn action(ui: &mut Ui, name: &str, tag: &str, primary: bool) -> bool {
     let (rect, response) = ui.allocate_exact_size(
         vec2(ui.available_width(), if primary { 54. } else { 43. }),
         Sense::click(),
@@ -287,6 +291,7 @@ impl Front {
             let heading=match self.tab {
                 Tab::Start=>"BREAKWATER",
                 Tab::Match=>"Локальный матч",
+                Tab::Drills=>"Упражнения    /    08",
                 Tab::Options=>"Настройки",
                 Tab::Servers=>"Серверы",
                 Tab::Collection=>"Арсенал",
@@ -302,7 +307,7 @@ impl Front {
             }
             let left_width=if matches!(self.tab,Tab::Servers|Tab::Options){w.max(498.)}else{w};
             let rect=Rect::from_min_max(pos2(x,top+if start{15.}else{0.}),pos2(x+left_width,bottom-27.));
-            if !start && matches!(self.tab,Tab::Servers|Tab::Options|Tab::Match|Tab::Records){
+            if !start && matches!(self.tab,Tab::Servers|Tab::Options|Tab::Match|Tab::Records|Tab::Drills){
                 block(&p,rect.expand(13.),glass(220));
             }
             ui.scope_builder(UiBuilder::new().max_rect(rect),|ui|{
@@ -311,7 +316,15 @@ impl Front {
                         Tab::Start=>{
                             if action(ui,"Матч с ботами","5 × 5    ›",true){self.tab=Tab::Match}
                             if action(ui,"Сетевая игра","LAN   /   IP",false){self.tab=Tab::Servers;}
-                            if action(ui,"Полигон","SOLO",false){next=Some(Choice::Range(Kind::Rifle))}
+                            ui.horizontal(|ui|{
+                                let half=(ui.available_width()-ui.spacing().item_spacing.x)*0.5;
+                                ui.allocate_ui_with_layout(vec2(half,43.),Layout::top_down(Align::Min),|ui|{
+                                    if action(ui,"Полигон","07",false){next=Some(Choice::Range(Kind::Rifle))}
+                                });
+                                ui.allocate_ui_with_layout(vec2(half,43.),Layout::top_down(Align::Min),|ui|{
+                                    if action(ui,"Упражнения","08",false){self.tab=Tab::Drills;}
+                                });
+                            });
                             if action(ui,"Арсенал","08",false){self.tab=Tab::Collection;}
                             if action(ui,"Повторы","REPLAY",false){self.records();}
                             ui.add_space(6.);
@@ -319,6 +332,9 @@ impl Front {
                                 if ui.button("Настройки").clicked(){self.tab=Tab::Options;}
                                 if ui.button("Выход").clicked(){next=Some(Choice::Quit);}
                             });
+                        }
+                        Tab::Drills=>{
+                            if self.drills.panel(ui,level){next=Some(Choice::Practice);}
                         }
                         Tab::Match=>{
                             ui.horizontal(|ui|{

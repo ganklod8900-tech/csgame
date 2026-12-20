@@ -1,5 +1,6 @@
 //! Game state independent of rendering, audio, transport and wall clock.
 pub mod arena;
+pub mod practice;
 pub mod replay;
 mod spawns;
 mod validation;
@@ -398,6 +399,8 @@ pub struct Range {
     pub shots: u32,
     pub hits: u32,
     pub kills: u32,
+    active: Vec<Target>,
+    injuries: Vec<(u8, Zone, u16)>,
 }
 impl Range {
     pub fn new(l: &Level) -> Self {
@@ -409,6 +412,8 @@ impl Range {
             shots: 0,
             hits: 0,
             kills: 0,
+            active: Vec::with_capacity(l.world.map.targets.len()),
+            injuries: Vec::with_capacity(16),
         }
     }
     pub fn equip(&mut self, l: &Level, kind: Kind) {
@@ -419,23 +424,29 @@ impl Range {
         self.player.kit.since_fire = 10.;
     }
     pub fn step(&mut self, l: &Level, input: Command, dt: f32) {
-        let active: Vec<_> = self
-            .targets
-            .iter_mut()
-            .enumerate()
-            .filter_map(|(i, (hp, timer))| {
-                if *hp == 0 {
-                    *timer -= dt;
-                    if *timer <= 0. { *hp = 100 } else { return None }
-                }
-                Some(Target {
-                    id: i as u8,
-                    feet: l.world.map.targets[i],
-                    crouch: false,
-                })
-            })
-            .collect();
-        let mut injuries = vec![];
+        self.active.clear();
+        self.active.extend(
+            self.targets
+                .iter_mut()
+                .enumerate()
+                .filter_map(|(i, (hp, timer))| {
+                    if *hp == 0 {
+                        *timer -= dt;
+                        if *timer <= 0. { *hp = 100 } else { return None }
+                    }
+                    Some(Target {
+                        id: i as u8,
+                        feet: l.world.map.targets[i],
+                        crouch: false,
+                    })
+                }),
+        );
+        self.simulate(l, input, dt);
+    }
+    fn simulate(&mut self, l: &Level, input: Command, dt: f32) {
+        let active = self.active.as_slice();
+        let injuries = &mut self.injuries;
+        injuries.clear();
         let before = self.player.kit;
         let shot = self.player.simulate(l, input, dt, input.seq);
         if let Some(fire) = shot {
@@ -445,7 +456,7 @@ impl Range {
                 0,
                 fire,
                 self.player.body.eye(),
-                &active,
+                active,
                 &mut self.events,
                 |id, z, d| injuries.push((id, z, d)),
             );
@@ -465,14 +476,14 @@ impl Range {
             })
         }
         self.objects.step(&l.world, dt, &mut self.events, |g| {
-            for t in &active {
+            for t in active {
                 let pos = t.feet + Vec3::Y;
                 if g.pos.distance(pos) < 5. && l.world.clear(g.pos, pos) {
                     injuries.push((t.id, Zone::Body, 100))
                 }
             }
         });
-        for (id, zone, amount) in injuries {
+        for &(id, zone, amount) in injuries.iter() {
             let (hp, timer) = &mut self.targets[id as usize];
             if *hp == 0 {
                 continue;

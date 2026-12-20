@@ -171,13 +171,15 @@ pub fn hud(
             StrokeKind::Inside,
         );
     }
-    radar(
-        &p,
-        Rect::from_min_size(pos2(24., 24.) * u, vec2(160., 160.) * u),
-        l,
-        me,
-        allies,
-    );
+    if !l.world.map.sites.is_empty() {
+        radar(
+            &p,
+            Rect::from_min_size(pos2(24., 24.) * u, vec2(160., 160.) * u),
+            l,
+            me,
+            allies,
+        );
+    }
     let at = pos2(24. * u, height - 82. * u);
     block(&p, Rect::from_min_size(at, vec2(188., 58.) * u), glass(215));
     block(&p, Rect::from_min_size(at, vec2(4., 58.) * u), MINT);
@@ -404,6 +406,12 @@ pub fn quality(ui: &mut Ui, p: &mut Prefs) {
         ui.weak("В командной игре голос передаётся через сервер без шифрования.");
     });
 }
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum MenuKind {
+    Game,
+    Replay,
+    Trial,
+}
 pub fn menu(
     ctx: &Context,
     page: &mut Page,
@@ -411,7 +419,7 @@ pub fn menu(
     quit: &mut bool,
     level: &Level,
     equip: &mut Option<Kind>,
-    playback: bool,
+    kind: MenuKind,
 ) {
     if *page == Page::Play {
         return;
@@ -444,7 +452,7 @@ pub fn menu(
                         if ui.button("Продолжить     ESC").clicked() {
                             *page = Page::Play
                         }
-                        if !playback && ui.button("Арсенал     B").clicked() {
+                        if kind == MenuKind::Game && ui.button("Арсенал     B").clicked() {
                             *page = Page::Arsenal
                         }
                         if ui.button("Настройки     F2").clicked() {
@@ -457,7 +465,11 @@ pub fn menu(
                             *quit = true
                         }
                         ui.separator();
-                        if playback {
+                        if kind == MenuKind::Trial {
+                            ui.label("Позиция и оружие закреплены до конца серии.");
+                            ui.label("ЛКМ  ·  Огонь       ПКМ  ·  Прицел");
+                            ui.label("R  ·  Перезарядка");
+                        } else if kind == MenuKind::Replay {
                             ui.label("Пробел  ·  Пуск и пауза");
                             ui.label("Влево и вправо  ·  Шаг 5 секунд");
                             ui.label("Вверх и вниз  ·  Скорость повтора");
@@ -556,7 +568,13 @@ mod tests {
                     },
                     |ui| {
                         menu(
-                            ui, &mut page, &mut prefs, &mut false, &level, &mut None, false,
+                            ui,
+                            &mut page,
+                            &mut prefs,
+                            &mut false,
+                            &level,
+                            &mut None,
+                            MenuKind::Game,
                         )
                     },
                 );

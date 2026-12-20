@@ -34,6 +34,23 @@
     "skin_bindings": 0
   },
   {
+    "file": "maps/slipway.glb",
+    "checksum": "96d4a339a620269e",
+    "size": 2730828,
+    "triangles": 38623,
+    "vertices": 77205,
+    "sphere": [
+      0.0,
+      10.598025,
+      0.0,
+      296.63107
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
     "file": "models/aster.glb",
     "checksum": "c29918fc57073b09",
     "size": 2398480,
@@ -1279,6 +1296,50 @@
     ],
     "original_keys": 276,
     "baked_keys": 276,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/slipway_guard.glb",
+    "checksum": "24e39327f402409e",
+    "size": 108292,
+    "triangles": 1624,
+    "vertices": 2703,
+    "sphere": [
+      0.0,
+      0.85074997,
+      0.0040000007,
+      1.0025735
+    ],
+    "clips": [
+      [
+        "Stand",
+        0.2
+      ]
+    ],
+    "original_keys": 7,
+    "baked_keys": 7,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/slipway_mark.glb",
+    "checksum": "f0de2d2a45e7e505",
+    "size": 123988,
+    "triangles": 2016,
+    "vertices": 3105,
+    "sphere": [
+      0.0,
+      0.85074997,
+      0.0040000007,
+      1.0025735
+    ],
+    "clips": [
+      [
+        "Stand",
+        0.2
+      ]
+    ],
+    "original_keys": 7,
+    "baked_keys": 7,
     "skin_bindings": 0
   },
   {

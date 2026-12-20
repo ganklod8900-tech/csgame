@@ -106,6 +106,11 @@ impl Map {
             "Invalid spawn"
         );
         ensure!(
+            self.targets.len() <= u8::MAX as usize + 1
+                && self.targets.iter().all(|p| p.is_finite()),
+            "Invalid range targets"
+        );
+        ensure!(
             self.sites
                 .iter()
                 .all(|s| s.center.is_finite() && s.radius > 0.),

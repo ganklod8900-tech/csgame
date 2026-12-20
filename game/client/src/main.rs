@@ -7,6 +7,7 @@ mod performance;
 mod radio;
 mod reload;
 mod tour;
+mod training;
 use front::{Choice, Front, Tab};
 mod match_ui;
 mod scoreboard;
@@ -78,6 +79,7 @@ enum Page {
     Console,
     Score,
     Review,
+    Results,
     Pause,
     Settings,
     Arsenal,
@@ -99,6 +101,7 @@ struct Args {
     shadow_cache: Option<bool>,
     benchmark: Option<PathBuf>,
     range: bool,
+    drill: Option<bw_shared::practice::Course>,
     tab: Tab,
     address: Option<std::net::SocketAddr>,
     bots: bool,
@@ -170,6 +173,11 @@ impl Args {
                     out.range = true;
                 }
                 "--range" => out.range = true,
+                "--drills" => out.tab = Tab::Drills,
+                "--drill" => {
+                    out.drill = Some(bw_shared::practice::Course::parse(&val()?)?);
+                    out.range = true;
+                }
                 "--inventory" => out.tab = Tab::Collection,
                 "--servers" => out.tab = Tab::Servers,
                 "--custom" => out.tab = Tab::Match,
@@ -209,6 +217,17 @@ impl Args {
                 }
                 _ => anyhow::bail!("Unrecognized argument {arg}"),
             }
+        }
+        if out.drill.is_some() {
+            anyhow::ensure!(
+                !out.bots
+                    && out.address.is_none()
+                    && out.replay.is_none()
+                    && out.tour.is_none()
+                    && !out.script
+                    && !out.shop,
+                "--drill requires a standalone practice session"
+            );
         }
         if out.weapon.is_some() || out.aim {
             anyhow::ensure!(
@@ -321,6 +340,7 @@ struct Game {
     replay: Option<Playback>,
     notes: Vec<Notice>,
     range: Range,
+    drill: Option<training::Session>,
     hands: Hands,
     feedback: Feedback,
     input: Input,
@@ -364,7 +384,7 @@ impl Game {
         );
         let mut g = Graphics::new(window, &root, prefs.graphics)?;
         ui::configure(&g.gui, &root)?;
-        let level = Level::load(&root)?;
+        let mut level = Level::load(&root)?;
         let (sound, sink) = if args.movie.is_some() {
             prefs.profile = false;
             let (sound, sink) = sound::Sound::offline(&root, prefs.audio)?;
@@ -377,7 +397,7 @@ impl Game {
                 None,
             )
         };
-        let assets = Assets::load(&mut g, &root, &level.catalog)?;
+        let mut assets = Assets::load(&mut g, &root, &level.catalog)?;
         if args.capture.is_some() || args.benchmark.is_some() || args.movie.is_some() {
             g.prewarm()?;
         }
@@ -396,6 +416,18 @@ impl Game {
         let mut front = Front::default();
         front.tab = args.tab;
         front.faction = args.team;
+        let drill = if let Some(course) = args.drill {
+            front.drills.course = course;
+            front.drills.gun = range.player.kit.kind();
+            assets.load_slipway(&mut g, &root)?;
+            Some(training::Session::enter(
+                &mut level,
+                &mut range,
+                &front.drills,
+            )?)
+        } else {
+            None
+        };
         let page = if args.events {
             Page::Review
         } else if args.settings {
@@ -463,6 +495,7 @@ impl Game {
             changes: reload::Changes::new(&root),
             console: Default::default(),
             range,
+            drill,
             input,
             look,
             hands: Default::default(),
@@ -483,6 +516,9 @@ impl Game {
         self.mic.release();
         tracing::info!(?page, "screen");
         if page == Page::Home {
+            if let Some(d) = self.drill.take() {
+                self.level.world = d.normal;
+            }
             self.live = None;
             self.view = None;
             self.replay = None;
@@ -522,6 +558,17 @@ impl Game {
                 return Ok(());
             }
             Choice::Range(k) => self.range.equip(&self.level, k),
+            Choice::Practice => {
+                self.assets.load_slipway(&mut self.g, &asset_dir())?;
+                self.drill = Some(training::Session::enter(
+                    &mut self.level,
+                    &mut self.range,
+                    &self.front.drills,
+                )?);
+                self.look = self.range.player.look;
+                self.clock = Clock::new(128);
+                self.now = Instant::now();
+            }
             Choice::Record(file) => self.replay = Some(Playback::new(&file, &self.level)?),
             Choice::Join(kind) => {
                 self.live = Some(Live::launch_with_audio(
@@ -533,6 +580,31 @@ impl Game {
         }
         self.front.back();
         self.open(Page::Play);
+        Ok(())
+    }
+    fn result_action(&mut self, action: training::ResultAction) -> Result<()> {
+        match action {
+            training::ResultAction::Retry => {
+                let Some(d) = self.drill.as_mut() else {
+                    return Ok(());
+                };
+                d.retry(&self.level, &mut self.range)?;
+                self.look = self.range.player.look;
+                self.effects.reset();
+                self.clock = Clock::new(128);
+                self.hands = Hands::default();
+                self.feedback = Feedback::default();
+                self.notes.clear();
+                if let Some(s) = self.sound.as_mut() {
+                    s.reset()
+                }
+                self.open(Page::Play);
+            }
+            training::ResultAction::Back => {
+                self.open(Page::Home);
+                self.front.tab = Tab::Drills;
+            }
+        }
         Ok(())
     }
     fn read_command(&mut self) -> Command {
@@ -602,7 +674,9 @@ impl Game {
             if self.input.take(Key::F5) {
                 self.changes.force();
             }
-            if let Some(change) = self.changes.check(dt, self.assets.effects) {
+            if self.drill.is_none()
+                && let Some(change) = self.changes.check(dt, self.assets.effects)
+            {
                 match change {
                     Ok((level, effects)) => {
                         let item = self.range.player.kit.kind();
@@ -690,7 +764,17 @@ impl Game {
             }
             return Ok(self.quit);
         }
-        if self.input.take(Key::F1) && self.page != Page::Chat {
+        if self.page == Page::Results {
+            if self.input.take(Key::Enter) {
+                self.result_action(training::ResultAction::Retry)?;
+                return Ok(false);
+            }
+            if self.input.take(Key::Escape) {
+                self.result_action(training::ResultAction::Back)?;
+                return Ok(false);
+            }
+        }
+        if self.input.take(Key::F1) && !matches!(self.page, Page::Chat | Page::Results) {
             self.open(if self.page == Page::Console {
                 Page::Play
             } else {
@@ -705,8 +789,8 @@ impl Game {
                 Page::Play
             });
         }
-        if !text_input {
-            if self.input.take(Key::KeyB) && self.replay.is_none() {
+        if !text_input && self.page != Page::Results {
+            if self.input.take(Key::KeyB) && self.replay.is_none() && self.drill.is_none() {
                 self.open(if self.page == Page::Arsenal {
                     Page::Play
                 } else {
@@ -824,9 +908,24 @@ impl Game {
                         cmd.motion.axis.y = 1.;
                     }
                 }
-                self.range.step(&self.level, cmd, self.clock.dt as f32);
+                let finished = if let Some(d) = &mut self.drill {
+                    d.advance(
+                        &self.level,
+                        &mut self.range,
+                        cmd,
+                        &mut self.front.drills,
+                        args.trace_input,
+                    )
+                } else {
+                    self.range.step(&self.level, cmd, self.clock.dt as f32);
+                    false
+                };
                 self.notes
                     .extend(self.range.events.drain(..).map(Notice::Event));
+                if finished {
+                    self.open(Page::Results);
+                    break;
+                }
             }
         }
         let dt = self.replay.as_ref().map_or(dt, |r| r.step);
@@ -935,6 +1034,8 @@ impl Game {
                 dt,
                 first.then_some(spectator),
             );
+        } else if let Some(d) = &self.drill {
+            self.assets.training(&mut scene, &self.level, &d.trial);
         } else {
             self.assets
                 .world(&mut scene, &self.level, &self.range.objects);
@@ -976,6 +1077,7 @@ impl Game {
         let stats = self.g.stats;
         let mut menu = self.page;
         let mut equip = None;
+        let mut result_action = None;
         let mut command = None;
         self.g.settings = self.prefs.graphics;
         let done = self.g.draw_to(
@@ -1040,6 +1142,12 @@ impl Game {
                             }
                         });
                     });
+                } else if let Some(d) = &self.drill {
+                    if menu == Page::Results {
+                        result_action = d.result(ctx, &self.level);
+                    } else {
+                        d.overlay(ctx);
+                    }
                 } else {
                     ui::range(ctx, &self.range, &self.level);
                 }
@@ -1062,7 +1170,13 @@ impl Game {
                         &mut self.quit,
                         &self.level,
                         &mut equip,
-                        self.replay.is_some(),
+                        if self.replay.is_some() {
+                            ui::MenuKind::Replay
+                        } else if self.drill.is_some() {
+                            ui::MenuKind::Trial
+                        } else {
+                            ui::MenuKind::Game
+                        },
                     );
                 }
             },
@@ -1084,6 +1198,9 @@ impl Game {
         if self.page != menu {
             self.open(menu);
             self.save();
+        }
+        if let Some(action) = result_action {
+            self.result_action(action)?;
         }
         if let Some(cmd) = command {
             self.command(&cmd);

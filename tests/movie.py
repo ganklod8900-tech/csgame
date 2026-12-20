@@ -79,7 +79,7 @@ with TemporaryDirectory(prefix="tide-movie-") as folder:
         (["--pose", "1,2,3,4,5,50"], "--camera free"),
         (["--to-pose", "1,2,3,4,5,50"], "--pose"),
         (["--camera", "free", "--pose", "1,NaN,3,4,5,50"], "volume"),
-        (["--events"], "menus"), (["--movie", "demo.mov"], ".mp4"),
+        (["--events"], "menus"), (["--movie", "demo.mkv"], ".mp4"),
     ]:
         log = invoke(*movie, *incorrect, failure=message)
         assert "GPU selected" not in log

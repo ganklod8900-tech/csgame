@@ -12,6 +12,7 @@ use tide_renderer::{Draw, Graphics, PointLight, Scene};
 pub struct Assets {
     pub map: usize,
     machinery: usize,
+    slipway: Option<[usize; 3]>,
     pub effects: crate::fx::Models,
     pub target: usize,
     pub drum: usize,
@@ -51,6 +52,7 @@ impl Assets {
         Ok(Self {
             map,
             machinery,
+            slipway: None,
             effects,
             target,
             drum,
@@ -63,6 +65,46 @@ impl Assets {
             stream,
             check: 0.,
         })
+    }
+    /// Keep the optional practice map out of the competitive working set.
+    pub fn load_slipway(&mut self, g: &mut Graphics, root: &Path) -> Result<()> {
+        if self.slipway.is_some() {
+            return Ok(());
+        }
+        let paths = [
+            "maps/slipway.glb",
+            "models/slipway_mark.glb",
+            "models/slipway_guard.glb",
+        ]
+        .map(|name| root.join(name));
+        let models = tide_assets::load_many(&paths)?;
+        let mut ids = [0; 3];
+        for ((slot, path), model) in ids.iter_mut().zip(paths).zip(models) {
+            *slot = g.add(model);
+            assert_eq!(*slot, self.watch.len());
+            self.watch.push(Watch::new(path));
+        }
+        self.slipway = Some(ids);
+        Ok(())
+    }
+    pub fn training(&self, scene: &mut Scene<'_>, l: &Level, t: &bw_shared::practice::Trial) {
+        let [map, mark, guard] = self.slipway.expect("loaded on entry");
+        scene.draws.push(Draw::new(map, Mat4::IDENTITY));
+        for p in &l.world.map.lights {
+            scene.lights.push(PointLight {
+                center: p.center,
+                color: p.color,
+                radius: p.radius,
+            })
+        }
+        for i in 0..bw_shared::practice::LANES {
+            let pose = t.pose(l, i);
+            let id = if pose.shield { guard } else { mark };
+            scene.draws.push(
+                Draw::new(id, Mat4::from_translation(pose.feet))
+                    .animation(Sample::once("Stand", pose.stand)),
+            );
+        }
     }
     pub fn refresh(&mut self, g: &mut Graphics, dt: f32) {
         self.check -= dt;

@@ -69,11 +69,14 @@ def check(temp):
     cli, srv = unpack(temp, ''), unpack(temp, '-server')
     assert not (srv/'assets/models').exists() and not (srv/'assets/sounds').exists()
     if win:
-        for key in ['Play','Bots','Studio','Range','Vulkan','DirectX12','LocalServer']:
+        for key in ['Play','Bots','Studio','Range','Slipway','Vulkan','DirectX12','LocalServer']:
             assert (cli / (key+'.cmd')).is_file()
+    assert not (srv/'assets/maps/slipway.json').exists()
     run(cli,'asset-compiler','--check',expect=['Content ID'])
     common = ['--size','1024x576','--preset','Low']
     run(cli,'breakwater','--test-play','--frames',53,*common,shot='reload',expect=['shots=1 kills=1','frames=53'])
+    run(cli,'breakwater','--drill','signal','--weapon','aster','--frames',3,*common,
+        shot='practice',expect=['started Slipway','frames=3'])
     if not opt.no_demo:
         if win:
             assert '--events' in (cli/'Events.cmd').read_text()

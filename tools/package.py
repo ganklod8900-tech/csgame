@@ -67,12 +67,15 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             if Path(f).is_file():add(f)
         if not args.server:
             add('tools/blender_addon/tide_bridge.py','tools/tide_bridge.py')
+            add('tools/render_sequence.py')
+            add('docs/images/riptide.png')
         if win:
             def batch(key,command):
                 z.writestr(folder+'/'+key+'.cmd','@echo off\r\ncd /d "%~dp0"\r\n'+command+'\r\nif errorlevel 1 pause\r\n')
             if not args.server:
                 batch('Play','breakwater.exe')
                 batch('Range','breakwater.exe --range')
+                batch('Slipway','breakwater.exe --drills')
                 if not args.client_only:
                     batch('Studio','tide-editor.exe')
                 if args.demo:

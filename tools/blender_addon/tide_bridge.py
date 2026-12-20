@@ -86,6 +86,11 @@ def import_navigation(scene,path):
     return len(faces)
 
 
+def map_export(scene):
+    return scene.tide_kind=='MAP' or (scene.tide_kind=='AUTO' and
+        (scene.get('tide_practice',False) or any(role(o)=='sites' for o in scene.objects)))
+
+
 def gameplay(scene):
     """Read game data from current transforms, independent of editor visibility."""
     data = dict(name=scene.get('tide_label',scene.name),
@@ -128,10 +133,17 @@ def gameplay(scene):
         elif tag in MARKERS:
             data[tag].append(p)
     ensure(len(data['props'])<=32,"Допускается до 32 разрушаемых объектов")
-    ensure(len(data['sites'])==2,"Карта должна содержать две зоны реле")
     ensure(data['solids'],"Нужна геометрия коллизий")
-    for side in (0,1):
-        ensure(sum(p['side']==side for p in data['spawns'])>=5,'Нужно минимум пять стартов каждой команды')
+    ensure(len(data['targets'])<=256,"Слишком много мишеней")
+    if scene.get('tide_practice',False):
+        ensure(len(data['spawns'])==1 and data['spawns'][0]['side']==0,
+               "Для Slipway нужен один старт первого отряда")
+        ensure(len(data['targets'])==5 and not data['sites'] and not data['props'],
+               "Для Slipway задайте пять мишеней без зон реле и разрушаемых объектов")
+    else:
+        ensure(len(data['sites'])==2,"Карта должна содержать две зоны реле")
+        for side in (0,1):
+            ensure(sum(p['side']==side for p in data['spawns'])>=5,'Нужно минимум пять стартов каждой команды')
     return data
 
 
@@ -236,7 +248,7 @@ def export_asset(context):
     context.view_layer.update()
     count,warnings=inspect(s,s.tide_budget)
     name=stem(s)
-    is_map=s.tide_kind=='MAP' or s.tide_kind=='AUTO' and any(role(o)=='sites' for o in s.objects)
+    is_map=map_export(s)
     folder=root_dir(s)/('maps' if is_map else 'animations' if s.tide_kind=='ANIM' else 'models')
     data=gameplay(s) if is_map else None
     folder.mkdir(exist_ok=True, parents=True)
@@ -283,7 +295,7 @@ class TIDE_OT_Validate(bpy.types.Operator):
     def execute(self,context):
         try:
             count,warnings=inspect(context.scene,context.scene.tide_budget)
-            if any(role(o)=='sites' for o in context.scene.objects):
+            if map_export(context.scene):
                 gameplay(context.scene)
             for w in warnings:
                 self.report({'WARNING'},w)
@@ -447,6 +459,8 @@ class TIDE_PT_Bridge(bpy.types.Panel):
         layout=self.layout
         layout.prop(s,'tide_root')
         layout.prop(s,'tide_kind')
+        if s.tide_kind in ('AUTO','MAP'):
+            layout.prop(s,'tide_practice')
         layout.prop(s,'tide_name')
         layout.prop(s,'tide_selection')
         layout.prop(s,'tide_budget')
@@ -489,7 +503,7 @@ class TIDE_PT_Bridge(bpy.types.Panel):
 
 
 CLASSES=(TIDE_OT_Validate,TIDE_OT_Export,TIDE_OT_Mark,TIDE_OT_Create,TIDE_OT_Nav,TIDE_OT_Auto,TIDE_PT_Bridge)
-PROPS=('root','kind','name','selection','budget','role','surface','side','lod')
+PROPS=('root','practice','kind','name','selection','budget','role','surface','side','lod')
 
 
 def register():
@@ -499,6 +513,7 @@ def register():
     s.tide_root=StringProperty(name='assets',subtype='DIR_PATH')
     s.tide_kind=EnumProperty(name='Экспорт',items=[(k,v,'') for k,v in [('AUTO','Авто'),('MAP','Карта'),('MODEL','Модель'),('ANIM','Анимации')]])
     s.tide_name=StringProperty(name='Имя файла',description='По умолчанию совпадает с именем .blend')
+    s.tide_practice=BoolProperty(name='Учебный причал Slipway')
     s.tide_selection=BoolProperty(name='Только выделенные модели')
     s.tide_budget=IntProperty(name='Бюджет',min=1,max=5000000,default=250000)
     s.tide_role=EnumProperty(name='Роль',items=[(k,v,'') for k,v in ROLES.items() if k!='navigation'])

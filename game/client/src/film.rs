@@ -30,7 +30,7 @@ pub struct Film {
 struct Work(PathBuf);
 impl Drop for Work {
     fn drop(&mut self) {
-        for name in ["picture.mp4", "sound.raw", "mix.mp4"] {
+        for name in ["picture.mp4", "sound.raw", "mix.mp4", "mix.mov"] {
             let _ = fs::remove_file(self.0.join(name));
         }
         let _ = fs::remove_dir(&self.0);
@@ -45,8 +45,8 @@ fn encoder() -> Command {
 pub fn validate(path: &Path, size: (u32, u32), fps: u32, frames: u32) -> Result<()> {
     ensure!(
         path.extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("mp4")),
-        "--movie requires an .mp4 file"
+            .is_some_and(|e| e.eq_ignore_ascii_case("mp4") || e.eq_ignore_ascii_case("mov")),
+        "--movie requires an .mp4 or .mov file"
     );
     ensure!(
         !path.try_exists()?,
@@ -179,27 +179,32 @@ impl Film {
             status.success(),
             "FFmpeg video process exited with {status}"
         );
-        let completed = self.work.0.join("mix.mp4");
+        // An edit master has sample-exact sound without AAC encoder
+        // priming. Repeated cuts can then be combined without padding.
+        let master = self
+            .output
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("mov"));
+        let completed = self.work.0.join(if master { "mix.mov" } else { "mix.mp4" });
+        let audio: &[&str] = if master {
+            &["-c:a", "pcm_f32le"]
+        } else {
+            &["-c:a", "aac", "-b:a", "192k"]
+        };
         let mux = encoder()
             .arg("-i")
             .arg(self.work.0.join("picture.mp4"))
             .args(["-f", "f32le", "-ar", &RATE.to_string(), "-ac", "2", "-i"])
             .arg(self.work.0.join("sound.raw"))
+            .args(["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"])
+            .args(audio)
             .args([
-                "-map",
-                "0:v:0",
-                "-map",
-                "1:a:0",
-                "-c:v",
-                "copy",
-                "-c:a",
-                "aac",
-                "-b:a",
-                "192k",
                 // FFmpeg 7 may discard primaries and transfer on the raw
                 // input path. Stamp the matching VUI on the final bitstream.
                 "-bsf:v",
                 "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1",
+                "-movie_timescale",
+                "48000",
                 "-movflags",
                 "+faststart",
             ])
@@ -241,6 +246,8 @@ fn validates_timing_and_protects_existing_files() {
         assert!(validate(&path, (1280, 720), fps, 100).is_ok());
         assert_eq!(RATE % fps, 0);
     }
+    assert!(validate(&path.with_extension("mov"), (1280, 720), 30, 100).is_ok());
+    assert!(validate(&path.with_extension("mkv"), (1280, 720), 30, 100).is_err());
     assert!(validate(&path, (1281, 720), 30, 100).is_err());
     assert!(validate(&path, (1280, 720), 29, 100).is_err());
     assert!(validate(&path, (1280, 720), 30, 0).is_err());
