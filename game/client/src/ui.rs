@@ -579,7 +579,6 @@ pub fn menu(
                     Page::Settings => {
                         // Only the contents scroll. Keep the tabs and Apply in place
                         // when switching between short panels and the long key list.
-                        ui.set_max_height(ctx.content_rect().height());
                         let header = ui.cursor().top();
                         settings_tabs(ui, prefs);
                         let tabs_height = ui.cursor().top() - header;
@@ -647,6 +646,7 @@ mod tests {
         for (w, h) in [
             (640f32, 360f32),
             (800., 450.),
+            (1024., 576.),
             (1024., 768.),
             (1920., 1080.),
         ] {
@@ -686,8 +686,9 @@ mod tests {
                     "Т-образный",
                     "Кнопки",
                     "Основная",
+                    "BREAKWATER",
                 ];
-                let mut labels = [None; 7];
+                let mut labels = [None; 8];
                 for shape in out.shapes {
                     if let Shape::Text(t) = shape.shape {
                         let bounds = Rect::from_min_size(t.pos, t.galley.size());
@@ -727,6 +728,12 @@ mod tests {
                 draw(vec![]);
             }
             let original = draw(vec![]);
+            let title = original[7].expect("Visible header");
+            let tabs = original[3].expect("Visible tabs");
+            assert!(
+                tabs.y - title.y >= 32.,
+                "Title {title:?} overlaps tabs {tabs:?} in {w}x{h}"
+            );
             for (tab, content) in [(3, 4), (5, 6)] {
                 let pos =
                     draw(vec![])[tab].unwrap_or_else(|| panic!("Tab {tab} hidden in {w}x{h}"));
