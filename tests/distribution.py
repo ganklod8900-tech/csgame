@@ -71,9 +71,13 @@ def check(temp):
     if win:
         for bundle in [cli, srv]:
             assert (bundle / 'MatchSetup.html').read_bytes() == (root / 'tools/windows/MatchSetup.html').read_bytes()
-        for key in ['Play','Bots','Studio','Range','Slipway','Vulkan','DirectX12','LocalServer','SafeMode','CheckGame']:
+        for key in ['Play','Bots','Studio','Range','Slipway','Vulkan','DirectX12','LocalServer','SafeMode','CheckGame','RunBenchmark']:
             assert (cli / (key+'.cmd')).is_file()
         assert '--safe-mode' in (cli / 'SafeMode.cmd').read_text(encoding='ascii')
+        for key in ['CheckGame.cmd', 'RunBenchmark.cmd', 'FrameLab.html']:
+            assert not (srv / key).exists()
+            assert (cli / key).read_text(encoding='utf-8') == (root / 'tools/windows' / key).read_text(encoding='utf-8')
+        assert '--tour 0 --clean --frames 1452 --warmup 12' in (cli / 'RunBenchmark.cmd').read_text(encoding='ascii')
         for cmd in cli.glob('*.cmd'):
             content = cmd.read_bytes()
             assert b'\r\n' in content and b'\n' not in content.replace(b'\r\n', b''), cmd

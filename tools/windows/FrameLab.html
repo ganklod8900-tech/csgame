@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Breakwater — Frame Lab</title>
+<style>
+:root{color-scheme:dark;--a:#64f1cb;--b:#ffa76d;--fg:#edf4fa;--sub:#9db0bc;--line:#29404c;--panel:#11222e;--bg:#09151e}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 "Segoe UI",Arial,sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:auto;padding:24px clamp(16px,4vw,46px) 56px}
+header,.tools,.tag,.metric,.row,.choice,.seek,.pair,.heading{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,.tools,.row,.heading{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:32px}
+.tag,.kicker,.letter{font-size:12px;letter-spacing:.16em;font-weight:750;text-transform:uppercase}
+.tag svg{width:34px;height:30px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(26px,4vw,44px);letter-spacing:-.045em;line-height:1.12;margin-bottom:9px}
+h2{font-size:19px;letter-spacing:-.025em}
+p{overflow-wrap:anywhere}
+label,.sub,.detail,small,footer{color:var(--sub)}
+.detail,.sub,footer,.soft{font-size:13px}
+a,.a,.kicker,.tag svg{color:var(--a)}
+.b{color:var(--b)}
+select,button,.file{border-radius:7px;border:1px solid #385767;background:#182f3d;padding:9px 13px;color:var(--fg);font:600 14px/1.4 "Segoe UI",Arial,sans-serif;cursor:pointer}
+button:hover,.file:hover,select:hover{border-color:var(--a)}
+button:focus-visible,summary:focus-visible,.file:focus-within,select:focus-visible,input:focus-visible{outline:3px solid white;outline-offset:4px}
+select{margin-left:5px}
+.files,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px}
+.files{margin:25px 0 12px}
+.slot,.card,section,details{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:18px}
+.slot{display:grid;align-content:start;gap:10px}
+.slot:focus-within{background:#152936}
+.slot .soft{padding:5px 9px}
+.file{display:inline-flex;position:relative;gap:10px;align-items:center}
+.file input{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0}
+.letter{display:inline-block;padding:3px 9px;color:var(--bg);background:var(--a);border-radius:4px}
+#slotB .letter{background:var(--b)}
+#blank{padding:25px;display:grid;gap:18px;margin-top:18px}
+#blank ol{margin:0;padding-left:24px;display:grid;gap:10px}
+code,.number,.status,#readout{font-family:Consolas,"Courier New",monospace}
+code{color:var(--a);overflow-wrap:anywhere}
+#comparison{padding:6px 0 16px}
+#plot{margin:16px 0}
+#graph{width:100%;height:auto;display:block;cursor:crosshair;min-height:150px;touch-action:pan-y}
+#readout{font-size:13px;min-height:24px;overflow-wrap:anywhere}
+#cursor{flex:1;min-width:110px;accent-color:var(--a)}
+#span{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+#span input{width:85px;border:1px solid #385767;border-radius:6px;background:var(--bg);color:white;padding:8px;font:inherit}
+.metric{align-items:baseline;gap:9px;margin:10px 0 0}
+.number{font-size:32px;font-weight:600;letter-spacing:-.06em}
+.mono{font-variant-numeric:tabular-nums}
+.card{min-width:0}
+table{border-collapse:collapse;width:100%;margin:12px 0 14px}
+th,td{text-align:left;border-bottom:1px solid var(--line);padding:6px 0}
+th{font-weight:400;color:var(--sub)}
+td{text-align:right;padding-left:12px}
+.card .detail{margin-top:7px}
+section,details{margin-top:16px}
+summary{font-weight:600;cursor:pointer}
+details p{margin-top:12px;color:#b8ccd7}
+.bad{color:#ffc099}
+#rangeError{flex-basis:100%}
+.status{color:var(--a);font-size:13px}
+footer{margin-top:18px}
+[hidden]{display:none!important}
+@media(max-width:550px){.tag,.heading{gap:8px}.card,section,.slot{padding:13px}#graph{min-height:112px}header{margin-bottom:20px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="tag"><svg viewBox="0 0 36 32" aria-hidden="true"><path fill="currentColor" d="M0 25 13 2h8L8 25zm13 0L26 2h8L21 25zm-10 3h27l-2 4H1z"/></svg>Breakwater <span class="sub">/</span> Frame Lab</div>
+  <span class="status">LOCAL · WIN64</span>
+</header>
+<div class="tools">
+  <div><h1>Время кадра</h1><p class="sub">Измерения движка Tide · обработка на вашем компьютере</p></div>
+  <label>Цель <select id="rate" aria-label="Целевая частота кадров"><option>60</option><option>120</option><option selected>144</option><option>165</option><option>240</option><option>360</option></select> FPS</label>
+</div>
+<div class="files">
+  <div class="slot" id="slotA">
+    <div class="row"><div class="choice"><span class="letter">A</span><label class="file">Выбрать отчёт A<input id="a" type="file" accept=".json,application/json"></label></div><button hidden id="clearA" class="soft">Убрать A</button></div>
+    <p id="nameA" role="status" class="detail">Основной прогон · timing.json</p>
+  </div>
+  <div class="slot" id="slotB">
+    <div class="row"><div class="choice"><span class="letter">B</span><label class="file">Выбрать отчёт B<input id="b" type="file" accept=".json,application/json"></label></div><button hidden id="clearB" class="soft">Убрать B</button></div>
+    <p id="nameB" role="status" class="detail">Второй прогон для сравнения</p>
+  </div>
+</div>
+<noscript>Включите JavaScript для локального чтения файлов.</noscript>
+<section id="blank">
+  <h2>Запишите свой прогон</h2>
+  <ol>
+    <li>Положите <code>RunBenchmark.cmd</code> рядом с <code>breakwater.exe</code>. Запустите командный файл, выберите размер окна, пресет и графический API.</li>
+    <li>Дождитесь закрытия игры. В папке <code>user\bench</code> откройте папку этого прогона и выберите в поле A файл <code>timing.json</code>.</li>
+    <li>Повторите прогон с другими настройками. Выберите новый отчёт в поле B. Проверьте фактическое разрешение, модель GPU и API в обеих карточках.</li>
+  </ol>
+  <p class="detail">Подходит и <code>report.json</code> из CheckGame.cmd. Его короткий тест служит для диагностики запуска.</p>
+</section>
+<div id="results" hidden>
+  <p id="comparison" aria-live="polite"></p>
+  <section id="plot">
+    <div class="heading"><h2>Кадры, мс</h2><span id="limit" class="sub"></span></div>
+    <svg id="graph" viewBox="0 0 1000 236" role="img" aria-label="Время кадра по порядку записи. Для точных значений используйте ползунок под графиком."></svg>
+    <div class="seek"><label for="cursor">Кадр</label><input id="cursor" type="range" min="1" max="1" value="1" step="1"><button id="peak" class="soft">Самый долгий</button></div>
+    <p id="readout"></p>
+    <form id="span">
+      <label>С <input type="number" id="start" min="1" value="1" required></label>
+      <label>по <input type="number" id="end" min="1" value="1" required></label>
+      <button type="submit">Показать участок</button><button type="button" id="all">Все кадры</button>
+      <span class="detail" id="spanNote"></span><p id="rangeError" class="bad" role="alert" hidden></p>
+    </form>
+  </section>
+  <div id="cards" class="grid"></div>
+</div>
+<details>
+ <summary>Как читать показатели</summary>
+ <p>FPS равен 1000, делённым на среднее время кадра в мс. 1% Low и 0,1% Low используют среднюю длительность самых медленных 1% и 0,1% кадров с округлением количества вверх. Для этих показателей требуется минимум 100 и 1000 отсчётов соответственно. P99 показывает время, за которое уложились 99% кадров.</p>
+ <p>Цель меняет только линию на графике и подсчёт пропусков. При 144 FPS бюджет кадра составляет примерно 6,94 мс. Пунктирная линия на графике показывает бюджет, превышения считаются по исходным значениям. Выделенный участок включает обе границы. Отсчёт начинается с 1 после прогрева.</p>
+ <p>Маршрут Caldera 07 проходит восемь планов по 180 кадров. Скрипт даёт 12 кадров прогрева и записывает 1440. Для сравнения используйте один компьютер, одинаковые настройки ОС и драйвера. Отчёт не содержит точной модели процессора. Она записывается отдельно в system.txt.</p>
+ <p>CPU и GPU работают параллельно. Показания GPU приходят с задержкой и могут быть доступны лишь для части кадров. Память и число вызовов отрисовки относятся ко всему прогону, без привязки к выбранному участку. Прочерк означает отсутствие измерения. Профайлер хранит до 2400 последних кадров.</p>
+</details>
+<footer>Файлы читаются локально. Никакие отчёты не отправляются в сеть.</footer>
+</main>
+<script id="metrics">
+// The same estimator as engine/profiler. Work on the original unsmoothed
+// samples. The renderer has already excluded the warm-up frames.
+const Timings = (() => {
+  const positive = n => Number.isFinite(n) && n > 0 && n <= 86400000;
+  const cost = n => Number.isFinite(n) && n >= 0 && n <= 86400000;
+  const mean = a => a.length ? a.reduce((sum,x)=>sum+x,0) / a.length : null;
+  function check(value,message) { if (!value) throw Error(message); }
+  function stats(samples) {
+    const ms=samples.map(s=>s.frame).sort((a,b)=>b-a);
+    const n=ms.length;
+    check(n>0 && ms.every(positive),'Некорректная длительность кадра.');
+    const tail = size => n<size ? null : 1000/mean(ms.slice(0,Math.ceil(n/size)));
+    const gpu=samples.map(s=>s.gpu).filter(x=>x!=null);
+    const frame=mean(ms);
+    return { frames:n, mean_ms:frame, fps:1000/frame,
+      cpu_ms:mean(samples.map(s=>s.cpu)), gpu_ms:mean(gpu), gpuSamples:gpu.length,
+      low_1:tail(100), low_01:tail(1000), peak:ms[0],
+      p99:ms[n-Math.ceil(n*.99)], median:(ms[Math.floor(n/2)] + ms[Math.floor((n-1)/2)])/2 };
+  }
+  function parse(data) {
+    check(data && typeof data==='object' && Array.isArray(data.samples_ms) &&
+          data.report && typeof data.report==='object','Нужен JSON из режима --benchmark.');
+    const samples=data.samples_ms;
+    check(samples.length>=1 && samples.length<=2400 && data.report.frames===samples.length,
+      'Число кадров не совпадает с отчётом движка.');
+    check(samples.every(s=>s && positive(s.frame) && cost(s.cpu) &&
+        (s.gpu==null || cost(s.gpu))),'В массиве измерений есть ошибочные значения.');
+    check(Array.isArray(data.size) && data.size.length===2 &&
+        data.size.every(n=>Number.isSafeInteger(n) && n>0 && n<=65536),
+        'Проверьте размер окна в отчёте.');
+    check(typeof data.adapter==='string' && data.settings && typeof data.settings.preset==='string',
+        'Нет информации о графическом устройстве или пресете.');
+    check(data.tour_start==null || (Number.isSafeInteger(data.tour_start) && data.tour_start>=0),
+        'Некорректное смещение камеры.');
+    check(Number.isInteger(data.warmup_frames) && data.warmup_frames>=0,'Не указан прогрев.');
+    check(typeof data.os==='string' && data.os.length<=120 && data.adapter.length<=600 &&
+      data.adapter.trim() && data.settings.preset.length<=100 &&
+      ['vsync','cache_shadows','gpu_culling'].every(k=>typeof data.settings[k]==='boolean') &&
+      typeof data.clean==='boolean' && typeof data.fixed_step==='boolean',
+      'Не удалось прочитать настройки прогона.');
+    check([data.report.ram_mib,data.vram_bytes,data.wgpu_bytes,data.draw_calls,
+           data.processors,data.texture_errors].every(n=>n==null || (Number.isSafeInteger(n) && n>=0)),
+      'Некорректные показания счётчиков.');
+    const summary=stats(samples);
+    for(const key of ['mean_ms','fps','cpu_ms','gpu_ms','low_1','low_01']){
+      const value=data.report[key],actual=summary[key];
+      check(actual===null ? value===null : Number.isFinite(value) && value>=0 && Number.isFinite(actual) &&
+        Math.abs(actual-value) <= Math.max(1e-6,Math.abs(actual)*.0001),
+        'Итоги движка не совпадают с отсчётами для '+key+'.');
+    }
+    const meta=data.settings;
+    const flags=[meta.preset,meta.gpu_culling?'GPU culling':'без GPU culling',
+      meta.cache_shadows?'кэш теней':'без кэша теней',meta.vsync?'VSync':'без VSync'];
+    for (const [key,label] of [['aa','AA'],['ao','AO'],['bloom','Bloom'],['reflections','SSR']]) {
+      if (meta[key]===true) flags.push(label);
+    }
+    return { raw:data, samples, summary, flags, size:data.size.join('×'),
+      kind:data.tour_start!=null?'Маршрут Caldera':data.fixed_step?'Фиксированный шаг':'Свободная камера' };
+  }
+  function budget(samples,rate) {
+    check([60,120,144,165,240,360].includes(rate),'Выберите частоту из списка.');
+    const limit=1000/rate;
+    let misses=0, streak=0, longest=0;
+    for(const {frame} of samples) {
+      if (frame>limit) {
+        misses++; streak++; longest=Math.max(longest,streak);
+      } else streak=0;
+    }
+    return { misses,longest,within:(samples.length-misses)*100/samples.length,limit };
+  }
+  function compare(a,b) {
+    if(a.size!==b.size) return {reason:'Разное разрешение. Сравните прогоны с одинаковым размером окна.'};
+    if(a.raw.adapter!==b.raw.adapter || a.raw.os!==b.raw.os ||
+       a.raw.processors!==b.raw.processors) return {reason:'Различаются сведения об оборудовании, системе или графическом API.'};
+    if(a.raw.tour_start!==b.raw.tour_start || a.raw.clean!==b.raw.clean ||
+       a.raw.fixed_step!==b.raw.fixed_step || a.raw.warmup_frames!==b.raw.warmup_frames ||
+       a.summary.frames!==b.summary.frames) return {reason:'Параметры прогона различаются. Проверьте маршрут, прогрев и число кадров.'};
+    if(a.raw.texture_errors || b.raw.texture_errors) return {reason:'Сравнение отключено из-за ошибок загрузки текстур.'};
+    if(a.raw.tour_start==null) return {reason:'Для относительного сравнения запишите два прогона маршрута Caldera.'};
+    if(a.summary.frames===2400) return {reason:'Профайлер хранит 2400 последних кадров. Смещение полного окна неизвестно.'};
+    return {delta:100*(b.summary.mean_ms/a.summary.mean_ms-1)};
+  }
+  function segment(samples,start,end) {
+    check(Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&end<=samples.length&&start<end,
+      'Выберите непустой диапазон кадров.');
+    return stats(samples.slice(start,end));
+  }
+  return {parse,stats,segment,budget,compare};
+})();
+</script>
+<script id="view">
+'use strict';
+(() => {
+  const el=id=>document.getElementById(id);
+  const report={A:null,B:null}, version={A:0,B:0}, code=['A','B'];
+  const color={A:'#64f1cb',B:'#ffa76d'};
+  const label={A:'Основной прогон · timing.json',B:'Второй прогон для сравнения'};
+  const fmt=(v,n=2)=>Number.isFinite(v)?v.toFixed(n).replace('.',','):'—';
+  const unit=(v,s,n=2)=>v==null?'—':fmt(v,n)+' '+s;
+  const mib=bytes=>bytes==null?null:bytes/1048576;
+  const active=()=>code.filter(k=>report[k]);
+  const count=()=>Math.max(0,...active().map(k=>report[k].samples.length));
+  let start=0,end=0,index=0,marker=null;
+  function child(parent,tag,title,cls) {
+    const node=document.createElement(tag);
+    if(cls) node.className=cls;
+    if(title!=null) node.textContent=title;
+    parent.append(node);
+    return node;
+  }
+  function draw(tag,attrs,title) {
+    const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,String(v));
+    if(title!=null) node.textContent=title;
+    el('graph').append(node);
+    return node;
+  }
+  const x=i=>end-start===1?522:60+(i-start)*924/(end-start-1);
+  function setIndex(i) {
+    if(!marker || !count()) return;
+    index=Math.max(start,Math.min(end-1,Math.round(i)));
+    el('cursor').value=String(index+1);
+    marker.setAttribute('x1',x(index));
+    marker.setAttribute('x2',x(index));
+    const line=['№ '+(index+1)];
+    for(const k of active()) {
+      const s=report[k].samples[index];
+      line.push(k+'  '+(s?unit(s.frame,'мс')+'   CPU '+fmt(s.cpu)+'   GPU '+fmt(s.gpu):'—'));
+    }
+    el('readout').textContent=line.join('   ·   ');
+    el('cursor').setAttribute('aria-valuetext',line.join(', '));
+  }
+  function card(k,samples,rate) {
+    const a=report[k], d=a.raw;
+    const box=child(el('cards'),'article',null,'card');
+    child(box,'h2',k+'   /   '+a.size+'   ·   '+d.settings.preset,k.toLowerCase());
+    child(box,'p',d.adapter,'detail');
+    child(box,'p',[d.os,d.processors==null?'':d.processors+' лог. CPU',a.kind,
+        d.tour_start!=null?'старт '+d.tour_start:'','прогрев '+d.warmup_frames].filter(Boolean).join(' · '),'detail');
+    child(box,'p',a.flags.slice(1).join(' · '),'detail');
+    if(d.texture_errors) child(box,'p','Ошибки загрузки текстур · '+d.texture_errors,'bad');
+    if(!samples.length) {
+      child(box,'p','У этого отчёта нет кадров в указанном диапазоне.','bad');
+      return;
+    }
+    const s=Timings.stats(samples), b=Timings.budget(samples,rate);
+    const headline=child(box,'div',null,'metric');
+    child(headline,'strong',fmt(s.fps,1)+' FPS','number '+k.toLowerCase());
+    child(headline,'span',s.frames+' из '+a.samples.length+' кадров','sub');
+    const t=child(box,'table');
+    function row(name,value) {
+      const r=child(t,'tr');
+      child(r,'th',name).scope='row';
+      child(r,'td',value);
+    }
+    row('1% Low',unit(s.low_1,'FPS',1));
+    row('0,1% Low',unit(s.low_01,'FPS',1));
+    row('Среднее время кадра',unit(s.mean_ms,'мс'));
+    row('Медиана',unit(s.median,'мс'));
+    row('P99',unit(s.p99,'мс'));
+    row('Самый долгий кадр',unit(s.peak,'мс'));
+    row('CPU в среднем',unit(s.cpu_ms,'мс'));
+    row('GPU в среднем · '+s.gpuSamples+' из '+s.frames,unit(s.gpu_ms,'мс'));
+    row('Уложились в бюджет',unit(b.within,'%',1));
+    row('Выше бюджета',b.misses+' из '+s.frames);
+    row('Максимум подряд',String(b.longest));
+    child(box,'p','Весь прогон · RAM '+unit(d.report.ram_mib,'МиБ',0)+
+      ' · VRAM '+unit(mib(d.vram_bytes),'МиБ',0)+' · wgpu '+unit(mib(d.wgpu_bytes),'МиБ',0),'detail');
+    child(box,'p','Вызовы отрисовки в конце прогона · '+(d.draw_calls??'—'),'detail');
+    if(d.tour_start==null || a.samples.length<100) {
+      child(box,'p','Диагностический прогон. Для сравнения используйте RunBenchmark.cmd.','bad');
+    }
+  }
+  function graph(parts,limit) {
+    const g=el('graph');
+    g.replaceChildren();
+    let peak=0;
+    for(const k of active()) for(const s of parts[k]) peak=Math.max(peak,s.frame);
+    const max=Math.max(limit,peak)*1.08;
+    const y=v=>207-190*v/max;
+    for(let i=0;i<=4;i++){
+      const v=max*i/4;
+      draw('line',{x1:60,y1:y(v),x2:984,y2:y(v),stroke:'#2b4250'});
+      draw('text',{x:50,y:y(v)+5,fill:'#a0b8c6','text-anchor':'end','font-size':14},fmt(v,max<5?2:1));
+    }
+    draw('line',{x1:60,y1:y(limit),x2:984,y2:y(limit),stroke:'#dfeef1','stroke-width':1.3,'stroke-dasharray':'6 6'});
+    for(const k of active()) {
+      const points=parts[k].map((s,i)=>x(start+i).toFixed(2)+','+y(s.frame).toFixed(2));
+      if(points.length===1) draw('circle',{cx:x(start),cy:y(parts[k][0].frame),r:4,fill:color[k]});
+      if(points.length>1) draw('polyline',{points:points.join(' '),fill:'none',stroke:color[k],'stroke-width':1.7,
+        'stroke-linejoin':'round',opacity:0.88});
+    }
+    draw('text',{x:60,y:230,fill:'#a0b8c6','font-size':14},'№ '+(start+1));
+    if(end>start+1) draw('text',{x:984,y:230,fill:'#a0b8c6','font-size':14,'text-anchor':'end'},'№ '+end);
+    marker=draw('line',{y1:14,y2:207,stroke:'#fff','stroke-width':1.2,'pointer-events':'none'});
+    setIndex(index);
+  }
+  function refresh(reset=false) {
+    const n=count();
+    if(reset) {
+      start=0; end=n; index=0;
+      el('start').value='1'; el('end').value=String(n||1);
+      el('start').max=el('end').max=String(n||1);
+      el('rangeError').hidden=true;
+    }
+    el('blank').hidden=n>0;
+    el('results').hidden=!n;
+    el('cards').replaceChildren();
+    el('comparison').textContent='';
+    if(!n){el('graph').replaceChildren();marker=null;el('readout').textContent='';return;}
+    const rate=Number(el('rate').value),limit=1000/rate;
+    el('cursor').min=String(start+1);el('cursor').max=String(end);
+    el('limit').textContent=rate+' FPS   /   бюджет '+unit(limit,'мс');
+    el('spanNote').textContent='Кадры '+(start+1)+'–'+end+' из '+n;
+    const parts={};
+    for(const k of active()) {
+      parts[k]=report[k].samples.slice(start,end);
+      card(k,parts[k],rate);
+    }
+    graph(parts,limit);
+    if(report.A && report.B) {
+      const c=Timings.compare(report.A,report.B);
+      if(c.reason) {
+        el('comparison').textContent=c.reason+' График совмещён по номеру кадра.';
+      } else {
+        const a=Timings.segment(report.A.samples,start,end);
+        const b=Timings.segment(report.B.samples,start,end);
+        const change=100*(b.mean_ms/a.mean_ms-1);
+        el('comparison').textContent='Среднее время кадра B к A   '+(change>0?'+':'')+fmt(change)+
+          ' % · отрицательное значение означает более быструю отрисовку. Сверьте модель CPU в system.txt.';
+      }
+    }
+  }
+  async function open(k,file) {
+    const id=++version[k], name=el('name'+k);
+    report[k]=null;
+    name.className='detail';
+    name.textContent=file?'Чтение…':label[k];
+    el('clear'+k).hidden=!file;
+    refresh(true);
+    if(!file) return;
+    try {
+      if(file.size>4*1024*1024) throw Error('Отчёт превышает 4 МиБ.');
+      const raw=await file.text();
+      if(id!==version[k])return;
+      let data;
+      try {data=JSON.parse(raw.replace(/^\uFEFF/,''));}
+      catch {throw Error('Не удалось прочитать JSON. Выберите timing.json или report.json.');}
+      const current=Timings.parse(data);
+      report[k]=current;
+      name.textContent=file.name+' · '+current.size+' · '+current.summary.frames+' кадров';
+      refresh(true);
+    } catch(error) {
+      if(id!==version[k])return;
+      report[k]=null;
+      name.className='bad';
+      name.textContent=error.message||'Ошибка чтения файла.';
+      refresh(true);
+    }
+  }
+  for(const k of code) {
+    const input=el(k.toLowerCase());
+    input.addEventListener('change',()=>{
+      const file=input.files[0];
+      input.value='';
+      if(file) return open(k,file);
+    });
+    el('clear'+k).addEventListener('click',()=>open(k,null));
+  }
+  el('rate').addEventListener('change',()=>refresh());
+  el('cursor').addEventListener('input',()=>setIndex(Number(el('cursor').value)-1));
+  function seek(e) {
+    const matrix=el('graph').getScreenCTM();
+    if(!matrix) return;
+    const pos=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+    setIndex(start+(pos.x-60)*(end-start-1)/924);
+  }
+  el('graph').addEventListener('pointerdown',seek);
+  el('graph').addEventListener('pointermove',e=>{if(e.pointerType==='mouse')seek(e);});
+  el('peak').addEventListener('click',()=>{
+    let best=0,selected=start;
+    for(const k of active()) for(let i=start;i<Math.min(end,report[k].samples.length);i++) {
+      const ms=report[k].samples[i].frame;
+      if(ms>best){selected=i;best=ms;}
+    }
+    setIndex(selected);
+  });
+  el('span').addEventListener('submit',e=>{
+    e.preventDefault();
+    const a=Number(el('start').value), b=Number(el('end').value);
+    if(!Number.isInteger(a) || !Number.isInteger(b) || a<1 || b>count() || b<a) {
+      el('rangeError').textContent='Укажите диапазон от 1 до '+count()+'. Начало должно предшествовать концу или совпадать с ним.';
+      el('rangeError').hidden=false;
+      return;
+    }
+    el('rangeError').hidden=true;
+    start=a-1; end=b; index=start;
+    refresh();
+  });
+  el('all').addEventListener('click',()=>refresh(true));
+})();
+</script>
+</body>
+</html>

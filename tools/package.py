@@ -85,8 +85,10 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             if not args.server:
                 batch('Play','breakwater.exe')
                 batch('SafeMode','breakwater.exe --safe-mode')
-                check_script = Path('tools/windows/CheckGame.cmd').read_text(encoding='ascii')
-                z.writestr(folder+'/CheckGame.cmd', check_script.replace('\n', '\r\n'))
+                add('tools/windows/FrameLab.html', 'FrameLab.html')
+                for name in ('CheckGame.cmd', 'RunBenchmark.cmd'):
+                    script = (Path('tools/windows') / name).read_text(encoding='ascii')
+                    z.writestr(folder+'/'+name, script.replace('\n', '\r\n'))
                 batch('Range','breakwater.exe --range')
                 batch('Slipway','breakwater.exe --drills')
                 if not args.client_only:
