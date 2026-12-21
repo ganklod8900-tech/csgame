@@ -373,6 +373,9 @@ pub enum SettingsTab {
 }
 
 pub fn quality(ui: &mut Ui, p: &mut Prefs) {
+    if let Some(message) = p.temporary {
+        ui.colored_label(ORANGE, message);
+    }
     ui.horizontal_wrapped(|ui| {
         for (tab, label) in [
             (SettingsTab::Video, "Графика"),

@@ -6,6 +6,7 @@ use controls::Action;
 mod film;
 mod front;
 mod performance;
+mod profile;
 mod radio;
 mod reload;
 mod sights;
@@ -49,6 +50,8 @@ struct Prefs {
     controls: controls::Controls,
     #[serde(skip)]
     settings_tab: ui::SettingsTab,
+    #[serde(skip)]
+    temporary: Option<&'static str>,
     sensitivity: f32,
     fov: f32,
     audio: tide_audio::Levels,
@@ -67,6 +70,7 @@ impl Default for Prefs {
             reticle: Default::default(),
             controls: Default::default(),
             settings_tab: Default::default(),
+            temporary: None,
             sensitivity: 1.85,
             fov: 71.,
             audio: Default::default(),
@@ -129,6 +133,7 @@ struct Args {
     score: bool,
     shop: bool,
     settings: bool,
+    safe_mode: bool,
     events: bool,
     preset: Option<tide_renderer::Preset>,
 }
@@ -159,6 +164,7 @@ impl Args {
                 }
                 "--test-play" => out.script = true,
                 "--settings" => out.settings = true,
+                "--safe-mode" => out.safe_mode = true,
                 "--events" => out.events = true,
                 "--tour" => {
                     out.tour = Some(val()?.parse()?);
@@ -369,11 +375,10 @@ struct Game {
 impl Game {
     fn new(ev: &ActiveEventLoop, args: &Args) -> Result<Self> {
         let root = asset_dir();
-        let mut prefs = std::fs::read("user/preferences.json")
-            .ok()
-            .and_then(|d| serde_json::from_slice::<Prefs>(&d).ok())
-            .unwrap_or_default();
-        prefs.controls.validate();
+        let mut prefs = Prefs::load(std::path::Path::new(profile::FILE), args.safe_mode);
+        if args.safe_mode {
+            tracing::info!("safe mode started: fullscreen off, microphone off, settings read-only");
+        }
         prefs.profile |= args.profile;
         if let Some(p) = args.preset {
             prefs.graphics = Settings::preset(p)
@@ -562,9 +567,7 @@ impl Game {
         self.input.capture(&self.g.window, page == Page::Play);
     }
     fn save(&self) {
-        if let Err(e) =
-            tide_core::atomic_save(std::path::Path::new("user/preferences.json"), &self.prefs)
-        {
+        if let Err(e) = self.prefs.store(std::path::Path::new(profile::FILE)) {
             tracing::warn!("preferences: {e:#}")
         }
     }
@@ -807,6 +810,9 @@ impl Game {
         }
         let text_input = matches!(self.page, Page::Chat | Page::Console);
         if self.input.take(Key::Escape) {
+            if self.page == Page::Settings {
+                self.save();
+            }
             self.open(if self.page == Page::Play {
                 Page::Pause
             } else {
@@ -1379,6 +1385,14 @@ fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .init();
+    let result = run();
+    if let Err(error) = &result {
+        profile::report(error);
+    }
+    result
+}
+
+fn run() -> Result<()> {
     let args = Args::parse()?;
     let events = EventLoop::new()?;
     events.set_control_flow(ControlFlow::Poll);

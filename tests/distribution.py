@@ -69,14 +69,33 @@ def check(temp):
     cli, srv = unpack(temp, ''), unpack(temp, '-server')
     assert not (srv/'assets/models').exists() and not (srv/'assets/sounds').exists()
     if win:
-        for key in ['Play','Bots','Studio','Range','Slipway','Vulkan','DirectX12','LocalServer']:
+        for key in ['Play','Bots','Studio','Range','Slipway','Vulkan','DirectX12','LocalServer','SafeMode','CheckGame']:
             assert (cli / (key+'.cmd')).is_file()
+        assert '--safe-mode' in (cli / 'SafeMode.cmd').read_text(encoding='ascii')
+        for cmd in cli.glob('*.cmd'):
+            content = cmd.read_bytes()
+            assert b'\r\n' in content and b'\n' not in content.replace(b'\r\n', b''), cmd
     assert not (srv/'assets/maps/slipway.json').exists()
+    assert not (cli/'user').exists(), "User settings must not ship in the archive"
     run(cli,'asset-compiler','--check',expect=['Content ID'])
     common = ['--size','1024x576','--preset','Low']
     run(cli,'breakwater','--test-play','--frames',53,*common,shot='reload',expect=['shots=1 kills=1','frames=53'])
     run(cli,'breakwater','--drill','signal','--weapon','aster','--frames',3,*common,
         shot='practice',expect=['started Slipway','frames=3'])
+    # Safe mode must skip even a valid, working profile and leave it intact.
+    user = cli / 'user'
+    user.mkdir(exist_ok=True)
+    prefs = user / 'preferences.json'
+    original = b'{"fullscreen":true,"microphone":true,"graphics":{"preset":"Ultra"}}'
+    prefs.write_bytes(original)
+    run(cli, 'breakwater', '--safe-mode', '--range', '--settings', '--frames', 4,
+        '--size', '800x450', '--benchmark', 'recovery.json', shot='recovery',
+        expect=['safe mode started', 'frames=4'])
+    assert prefs.read_bytes() == original
+    profile = json.loads((cli/'recovery.json').read_bytes())
+    assert profile['size'] == [800, 450]
+    assert profile['settings']['preset'] == 'Low' and not profile['settings']['gpu_culling']
+    prefs.unlink()
     if not opt.no_demo:
         if win:
             assert '--events' in (cli/'Events.cmd').read_text()

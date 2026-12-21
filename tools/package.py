@@ -69,11 +69,23 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             add('tools/blender_addon/tide_bridge.py','tools/tide_bridge.py')
             add('tools/render_sequence.py')
             add('docs/images/riptide.png')
+            add('docs/images/drills.png')
         if win:
             def batch(key,command):
-                z.writestr(folder+'/'+key+'.cmd','@echo off\r\ncd /d "%~dp0"\r\n'+command+'\r\nif errorlevel 1 pause\r\n')
+                lines = ['@echo off', 'setlocal EnableExtensions DisableDelayedExpansion',
+                         'pushd "%~dp0" || exit /b 1', command, 'set "RESULT=%ERRORLEVEL%"',
+                         'if not "%RESULT%"=="0" (',
+                         '  echo Breakwater exited with code %RESULT%.']
+                if not args.server and 'breakwater.exe' in command:
+                    lines += ['  echo For startup issues try SafeMode.cmd or CheckGame.cmd.',
+                              '  echo If available, see user/last-error.txt for details.']
+                lines += ['  pause', ')', 'popd', 'exit /b %RESULT%', '']
+                z.writestr(folder+'/'+key+'.cmd', '\r\n'.join(lines))
             if not args.server:
                 batch('Play','breakwater.exe')
+                batch('SafeMode','breakwater.exe --safe-mode')
+                check_script = Path('tools/windows/CheckGame.cmd').read_text(encoding='ascii')
+                z.writestr(folder+'/CheckGame.cmd', check_script.replace('\n', '\r\n'))
                 batch('Range','breakwater.exe --range')
                 batch('Slipway','breakwater.exe --drills')
                 if not args.client_only:

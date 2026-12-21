@@ -427,12 +427,17 @@ impl Front {
                     }
                 });
             });
-            if self.message.is_empty() {
-                text(&p,pos2(x,bottom),Align2::LEFT_CENTER,if start{format!("{}    /    TIDE  ENGINE    v{}",prefs.name,env!("CARGO_PKG_VERSION"))}else{"ESC  /  Назад".to_string()},mono(12.),DIM);
-            }else{
+            let warning = if self.message.is_empty() {
+                prefs.temporary
+            } else {
+                Some(self.message.as_str())
+            };
+            if let Some(message) = warning {
                 let rc=Rect::from_min_size(pos2(x-6.,bottom-14.),vec2((r.width()*0.74).min(850.),30.));
                 block(&p,rc,glass(245));
-                text(&p,pos2(x,bottom),Align2::LEFT_CENTER,wire::clean(&self.message,84),FontId::proportional(13.),ORANGE);
+                text(&p,pos2(x,bottom),Align2::LEFT_CENTER,wire::clean(message,84),FontId::proportional(13.),ORANGE);
+            } else {
+                text(&p,pos2(x,bottom),Align2::LEFT_CENTER,if start{format!("{}    /    TIDE  ENGINE    v{}",prefs.name,env!("CARGO_PKG_VERSION"))}else{"ESC  /  Назад".to_string()},mono(12.),DIM);
             }
         });
         next
