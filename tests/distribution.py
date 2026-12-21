@@ -72,8 +72,10 @@ def check(temp):
     if win:
         for bundle in [cli, srv]:
             assert (bundle / 'MatchSetup.html').read_bytes() == (root / 'tools/windows/MatchSetup.html').read_bytes()
-        for key in ['Play','Bots','Studio','Range','Slipway','Vulkan','DirectX12','LocalServer','SafeMode','CheckGame','RunBenchmark']:
+        for key in ['Play','Bots','Studio','Range','Armory','Slipway','Vulkan','DirectX12','LocalServer','SafeMode','CheckGame','RunBenchmark']:
             assert (cli / (key+'.cmd')).is_file()
+        assert 'breakwater.exe --inventory' in (cli / 'Armory.cmd').read_text(encoding='ascii')
+        assert (cli / 'docs/images/armory.png').stat().st_size > 15000
         assert '--safe-mode' in (cli / 'SafeMode.cmd').read_text(encoding='ascii')
         for key in ['CheckGame.cmd', 'RunBenchmark.cmd', 'FrameLab.html', 'ReplayDesk.html']:
             assert not (srv / key).exists()

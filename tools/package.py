@@ -70,6 +70,7 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             add('tools/render_sequence.py')
             add('docs/images/riptide.png')
             add('docs/images/drills.png')
+            add('docs/images/armory.png')
             add('docs/images/round.svg')
             add('docs/DEVELOPMENT.md')
             add('benchmarks/README.md')
@@ -94,6 +95,7 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
                     script = (Path('tools/windows') / name).read_text(encoding='ascii')
                     z.writestr(folder+'/'+name, script.replace('\n', '\r\n'))
                 batch('Range','breakwater.exe --range')
+                batch('Armory','breakwater.exe --inventory')
                 batch('Slipway','breakwater.exe --drills')
                 if not args.client_only:
                     batch('Studio','tide-editor.exe')

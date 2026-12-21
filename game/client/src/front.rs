@@ -1,4 +1,5 @@
 //! Live front end. Discovery is opt-in and runs off the render thread.
+mod armory;
 use crate::{Prefs, content::Assets, ui::*};
 use bw_bots::Difficulty;
 use bw_modes::{Mode, Rules};
@@ -43,8 +44,7 @@ pub struct Front {
     pending: Option<mpsc::Receiver<anyhow::Result<Found>>>,
     quick: bool,
     files: Vec<PathBuf>,
-    selected: Kind,
-    rotation: f32,
+    armory: armory::Armory,
     pub faction: usize,
     pose: Option<Arc<Pose>>,
 }
@@ -58,8 +58,7 @@ impl Default for Front {
             pending: None,
             quick: false,
             files: Vec::new(),
-            selected: Kind::Rifle,
-            rotation: 0.,
+            armory: Default::default(),
             faction: 0,
             pose: None,
         }
@@ -166,9 +165,26 @@ impl Front {
             let _ = tx.send(probe(&addresses, Duration::from_millis(480)));
         });
     }
-    pub fn scene(&mut self, g: &Graphics, a: &Assets, level: &Level, t: f32) -> Scene<'static> {
+    pub fn scene(
+        &mut self,
+        g: &Graphics,
+        a: &Assets,
+        level: &Level,
+        t: f32,
+        dt: f32,
+    ) -> Scene<'static> {
         let show = self.tab == Tab::Collection;
-        let d = if show { 1.65 } else { 1.92 };
+        let equipped = show && self.armory.operator;
+        if show {
+            self.armory.advance(dt, level);
+        }
+        let d = if equipped {
+            2.15
+        } else if show {
+            1.65
+        } else {
+            1.92
+        };
         let cam = Camera {
             eye: Vec3::new(-0.64, 1.274, 27.93),
             look: Look {
@@ -180,9 +196,20 @@ impl Front {
         let mut scene = Scene::new(cam, t);
         a.world(&mut scene, level, &Objects::default());
         let orbit = cam.look.rotation();
-        let offset = (d * (cam.fov_y * 0.5).tan()) * g.aspect() * if show { 0.435 } else { 0.532 };
+        let offset = (d * (cam.fov_y * 0.5).tan())
+            * g.aspect()
+            * if equipped {
+                0.526
+            } else if show {
+                0.435
+            } else {
+                0.532
+            };
         let spot = cam.eye + orbit * Vec3::new(offset, 0., -d);
-        if show {
+        if equipped {
+            self.armory
+                .outfit(&mut scene, g, a, self.faction, spot, &mut self.pose);
+        } else if show {
             let (scale, center) = [
                 (1.14, 0.15),
                 (3.1, 0.082),
@@ -192,18 +219,19 @@ impl Front {
                 (2.7, 0.096),
                 (3.6, 0.03),
                 (3.6, 0.03),
-            ][self.selected.index()];
+            ][self.armory.selection.index()];
             let rot = orbit
                 * Quat::from_rotation_z(0.18)
-                * Quat::from_rotation_y(1.38 + self.rotation + t.sin() * 0.14);
+                * Quat::from_rotation_y(1.38 + self.armory.rotation + t.sin() * 0.14);
             let model = Mat4::from_scale_rotation_translation(
                 Vec3::splat(scale * (g.aspect() * 0.51).min(0.90)),
                 rot,
                 spot,
             ) * Mat4::from_translation(Vec3::Z * center);
-            scene
-                .draws
-                .push(Draw::new(a.weapons[self.selected.index()][1], model));
+            scene.draws.push(Draw::new(
+                a.weapons[self.armory.selection.index()][1],
+                model,
+            ));
         } else {
             let root = Mat4::from_rotation_translation(
                 Quat::from_rotation_y(2.43 + 0.042 * (t * 0.38).sin()),
@@ -278,12 +306,7 @@ impl Front {
                 text(&p,rc.right_top(),Align2::RIGHT_TOP,if self.faction==0{"SOUNDER    /    01"}else{"CINDER    /    02"},title(26.),if act.hovered(){PAPER}else if self.faction==0{MINT}else{ORANGE});
                 text(&p,rc.right_bottom(),Align2::RIGHT_BOTTOM,"Сменить отряд   ↔",FontId::proportional(12.),PAPER);
             }else{
-                let interact=ui.interact(Rect::from_min_max(pos2(x+w+12.,r.top()),r.max),Id::new("turn"),Sense::drag()).on_hover_cursor(CursorIcon::Grab);
-                if interact.dragged(){self.rotation+=interact.drag_delta().x*0.013;}
-                let spec=&level.catalog[self.selected];
-                text(&p,pos2(right,bottom-35.),Align2::RIGHT_BOTTOM,spec.name.to_uppercase(),title(43.),MINT);
-                text(&p,pos2(right,bottom-15.),Align2::RIGHT_BOTTOM,format!("Урон  {}    /    Магазин  {}    /    Цена  {} ¤",spec.damage,spec.clip,spec.price),FontId::proportional(15.),PAPER);
-                text(&p,pos2(right,bottom+5.),Align2::RIGHT_BOTTOM,"Потяните мышью, чтобы повернуть модель",FontId::proportional(12.),DIM);
+                self.armory.panel(ui,Rect::from_min_max(pos2(x+w+22.,y),pos2(right,bottom)),&mut self.faction,&level.catalog[self.armory.selection]);
             }
             let start=self.tab==Tab::Start;
             let a=if start{(r.height()*0.134).min(w*0.25)}else{46.};
@@ -422,11 +445,11 @@ impl Front {
                         }
                         Tab::Collection=>{
                             for spec in &level.catalog.0 {
-                                if action(ui,&spec.name,&format!("{:02}",spec.kind.index()+1),self.selected==spec.kind){
-                                    self.selected=spec.kind;self.rotation=0.;
+                                if action(ui,&spec.name,&format!("{:02}",spec.kind.index()+1),self.armory.selection==spec.kind){
+                                    self.armory.select(spec.kind);
                                 }
                             }
-                            if ui.button("Испытать на полигоне").clicked(){next=Some(Choice::Range(self.selected))}
+                            if ui.button("Испытать на полигоне").clicked(){next=Some(Choice::Range(self.armory.selection))}
                         }
                     }
                 });

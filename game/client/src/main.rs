@@ -764,7 +764,7 @@ impl Game {
             self.g.settings = self.prefs.graphics;
             let mut scene = self
                 .front
-                .scene(&self.g, &self.assets, &self.level, self.elapsed);
+                .scene(&self.g, &self.assets, &self.level, self.elapsed, dt);
             let capture = if self.frame + 1 == args.frames {
                 args.capture.as_deref()
             } else {

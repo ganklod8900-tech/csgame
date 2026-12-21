@@ -5,7 +5,7 @@ members = ["engine/*", "game/*", "tools/map_compiler", "tools/asset_compiler", "
 [workspace.package]
 edition = "2024"
 rust-version = "1.90"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 
 [workspace.dependencies]
 wgpu = { version="27.0.1", default-features=false, features=["std","vulkan","dx12","wgsl"] }
