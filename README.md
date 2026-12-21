@@ -4,7 +4,7 @@
 
 **0.1.0 Alpha 3** для игровых испытаний. Первый матч можно пройти одному с ботами. Для сети есть самостоятельный сервер. Модели, карта, персонажи и анимации созданы для Breakwater в Blender. В проекте есть редактируемые исходники и подготовленные игровые файлы.
 
-[**Скачать игру для Windows x64**](https://raw.githubusercontent.com/ganklod8900-tech/csgame/downloads-v0.1.0-alpha.3/Breakwater-win64.zip) · [Ролик Riptide · 29 с](https://raw.githubusercontent.com/ganklod8900-tech/csgame/6f5fb36a8d52b03dd2ec92e3e8fbce693e052d81/Breakwater-Riptide.mp4) · [Выпуск и контрольные суммы](https://github.com/ganklod8900-tech/csgame/releases/tag/v0.1.0-alpha.3) · [Управление](docs/CONTROLS.md) · [Локальная сеть](docs/NETWORK.md) · [План разработки](ROADMAP.md)
+[**Скачать игру для Windows x64**](https://raw.githubusercontent.com/ganklod8900-tech/csgame/9c13a0d53fbf4e57fe3391823bfc559e3cb7ff26/Breakwater-win64.zip) · [Ролик Riptide · 29 с](https://raw.githubusercontent.com/ganklod8900-tech/csgame/6f5fb36a8d52b03dd2ec92e3e8fbce693e052d81/Breakwater-Riptide.mp4) · [Выпуск и контрольные суммы](https://github.com/ganklod8900-tech/csgame/releases/tag/v0.1.0-alpha.3) · [Управление](docs/CONTROLS.md) · [Локальная сеть](docs/NETWORK.md) · [План разработки](ROADMAP.md)
 
 ![Кадр из игрового повтора Riptide на станции Caldera 07](docs/images/riptide.png)
 
@@ -54,7 +54,7 @@
 .\breakwater.exe --replay replays/riptide.replay --sequence replays/riptide.shots.json --size 1280x720 --preset High --fps 24 --movie clips/Riptide.mp4
 ~~~
 
-В полном архиве Windows можно выбрать графический API через Vulkan.cmd или DirectX12.cmd. [Отдельный сервер для Windows](https://raw.githubusercontent.com/ganklod8900-tech/csgame/downloads-v0.1.0-alpha.3/Breakwater-win64-server.zip) содержит сервер, данные симуляции и сопроводительные файлы. Для игры с ботами достаточно основного архива.
+В полном архиве Windows можно выбрать графический API через Vulkan.cmd или DirectX12.cmd. [Отдельный сервер для Windows](https://raw.githubusercontent.com/ganklod8900-tech/csgame/9c13a0d53fbf4e57fe3391823bfc559e3cb7ff26/Breakwater-win64-server.zip) содержит сервер, данные симуляции и сопроводительные файлы. Для игры с ботами достаточно основного архива.
 
 **Первые действия.** Войдите на полигон. Двигайтесь с помощью WASD, осматривайтесь мышью. ЛКМ открывает огонь, ПКМ включает прицеливание. Нажмите R для перезарядки, F для осмотра оружия, B для смены комплекта. В матче удерживайте E у цели. F2 открывает настройки, F3 — профайлер. Нажмите Esc для выхода в меню.
 
