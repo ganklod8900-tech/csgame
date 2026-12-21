@@ -306,6 +306,18 @@ fn skipped_slots(period: Duration, delay: Duration) -> u32 {
     let missed = delay.as_nanos() / period.as_nanos();
     missed.saturating_sub(2).min((u32::MAX - 1) as u128) as u32
 }
+/// Each client still receives 32 states per second. Adjacent player slots
+/// are scheduled on successive ticks. Opponents with the same roster index
+/// start half a snapshot interval apart. This also balances partially filled
+/// servers because players are assigned to alternating squads.
+fn snapshot_due(slot: usize, tick: u32, hz: u16) -> bool {
+    debug_assert!(slot < 10 && matches!(hz, 64 | 128));
+    let period = u32::from(hz) / 32;
+    let squad = (slot / 5) as u32;
+    let lane = (slot % 5) as u32 + squad * (period / 2);
+    tick % period == lane % period
+}
+
 pub struct Host {
     pub config: Config,
     pub arena: Arena,
@@ -1051,9 +1063,10 @@ impl Host {
         self.apply(waiting);
         let simulated = Instant::now();
         let n = self.arena.frame.tick;
-        if n.is_multiple_of(self.config.rules.hz as u32 / 32) {
-            let waiting_for = self.waiting_for();
-            for i in 0..10 {
+        let hz = self.config.rules.hz;
+        let waiting_for = self.waiting_for();
+        for i in 0..self.peers.len() {
+            if snapshot_due(i, n, hz) {
                 self.snapshot(socket, i, waiting_for)?
             }
         }
@@ -1183,6 +1196,47 @@ mod tests {
         );
         assert_eq!(window.len(), TICK_WINDOW);
         assert_eq!(&window[..2], &[422, 12_113]);
+    }
+    #[test]
+    fn snapshot_lanes_are_balanced_and_keep_every_clients_cadence() {
+        for hz in [64u16, 128] {
+            let period = u32::from(hz) / 32;
+            // The wrap is intentional. Both supported periods divide 2^32.
+            let start = u32::MAX - 15;
+            let ticks = 0..u32::from(hz);
+            for slot in 0..10 {
+                let due: Vec<_> = ticks
+                    .clone()
+                    .filter(|&t| snapshot_due(slot, start.wrapping_add(t), hz))
+                    .collect();
+                assert_eq!(due.len(), 32);
+                assert!(due.windows(2).all(|t| t[1] - t[0] == period));
+                if slot < 5 {
+                    for t in due {
+                        assert!(snapshot_due(
+                            slot + 5,
+                            start.wrapping_add(t + period / 2),
+                            hz
+                        ));
+                    }
+                }
+            }
+            let order = [0, 5, 1, 6, 2, 7, 3, 8, 4, 9];
+            for players in 1..=10 {
+                for tick in ticks.clone() {
+                    let count = order[..players]
+                        .iter()
+                        .filter(|&&i| snapshot_due(i, tick, hz))
+                        .count();
+                    let low = players / period as usize;
+                    let high = players.div_ceil(period as usize);
+                    assert!(
+                        (low..=high).contains(&count),
+                        "{hz} Hz, {players} players, tick={tick}, count={count}"
+                    );
+                }
+            }
+        }
     }
     #[test]
     fn scheduler_keeps_short_stalls_and_limits_long_ones() {
