@@ -85,6 +85,15 @@ def run(browser):
     expect(page.locator("#cards article").first).to_contain_text("37 из 106")
     page.locator("#all").click()
     widths(page, "frames")
+    full = logs / "win64-alpha2-2026-12-21.json"
+    page.locator("#a").set_input_files(full)
+    card = page.locator("#cards article").first
+    expect(card).to_contain_text("0.1.0-alpha.2")
+    expect(card).to_contain_text("CPU Thread · 1440 из 1440")
+    expect(card).to_contain_text("0,1% Low")
+    expect(page.locator("#cursor")).to_have_attribute("max", "1440")
+    page.locator("#peak").click()
+    expect(page.locator("#cursor")).not_to_have_value("1")
     report = tools / "recovery.json"
     if args.bundle and report.is_file():
         data = json.loads(report.read_bytes())

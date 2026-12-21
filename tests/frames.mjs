@@ -7,6 +7,7 @@ const html = read('tools/windows/FrameLab.html');
 const batch = read('tools/windows/RunBenchmark.cmd');
 const labels = ['baseline','both','shadows','visibility'];
 const reports = labels.map(k=>JSON.parse(read('benchmarks/results/llvmpipe/'+k+'.json')));
+const fullRun = JSON.parse(read('benchmarks/results/llvmpipe/win64-alpha2-2026-12-21.json'));
 const script = id => html.split('<script id="'+id+'">')[1].split('</script>')[0];
 function check(v,reason){if(!v)throw Error(reason);}
 check(!/innerHTML|https?:\/\/[^w]|\beval\(|fetch\(/.test(html),'unexpected HTML execution or remote dependencies');
@@ -49,6 +50,12 @@ const assertions = String.raw`
     check(a.summary.low_01===null&&a.summary.p99<=a.summary.peak,'percentile');
     check(Timings.budget(a.samples,144).longest===106,'longest run');
     check(Timings.compare(actual[0],a).reason,'free camera');
+  }
+  const full=Timings.parse(fullRun);
+  check(full.summary.frames===1440&&full.summary.threadSamples===1440&&full.summary.gpuSamples===1440,'full windows run');
+  check(full.raw.os==='windows'&&full.raw.arch==='x86_64'&&full.raw.first_sample===12,'real win64 metadata');
+  for(const name of ['low_1','low_01','thread_ms','fps']){
+    check(near(full.summary[name],full.raw.report[name]),'cross-check '+name);
   }
   for(const n of [1,2,3,99,100,101,999,1000,1001,1440,2400]) {
     const samples=Array.from({length:n},(_,i)=>({frame:i?5:15,cpu:2,gpu:i%2?null:4}));
@@ -151,10 +158,10 @@ const assertions = String.raw`
   check(get('nameA').textContent.startsWith('new'),'stale read');
   await get('clearA').emit('click');
   check(get('results').hidden&&!get('blank').hidden,'clear');
-  return {reports:actual.length,rejected:mutations.length,frames:actual.reduce((n,r)=>n+r.samples.length,0),
+  return {reports:actual.length+1,rejected:mutations.length,frames:actual.reduce((n,r)=>n+r.samples.length,full.samples.length),
     rates:6,fixture:'OK'};
 })()
 `;
 const result = await runInNewContext([fixture,script('metrics'),script('view'),assertions].join('\n'),
-  {html,reports,check}, {timeout:15000});
+  {html,reports,check,fullRun}, {timeout:15000});
 console.log('PASS', result);
