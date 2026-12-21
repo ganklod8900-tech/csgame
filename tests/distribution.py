@@ -53,7 +53,7 @@ def run(cwd, exe, *argv, shot=None, expect=()):
         command.insert(0, runner)
     log = shots / ((shot or exe) + '.log')
     with log.open("wb") as out:
-        result = sp.run(command, cwd=cwd, env=env, stdout=out, stderr=sp.STDOUT, timeout=150)
+        result = sp.run(command, cwd=cwd, env=env, stdout=out, stderr=sp.STDOUT, timeout=float(os.getenv('BW_PROCESS_TIMEOUT','150')))
     text = log.read_text(errors='replace')
     assert result.returncode == 0 and all(s in text for s in expect), text[-2200:]
     if shot:

@@ -172,8 +172,8 @@ mod tests {
             }
             detail.update(&frame, &level, &nav);
             let mut assigned = Vec::<Vec3>::new();
-            for i in 0..10 {
-                if i == owner || frame.players[i].side != side {
+            for (i, player) in frame.players.iter().enumerate() {
+                if i == owner || player.side != side {
                     assert!(detail.post(i).is_none());
                     continue;
                 }

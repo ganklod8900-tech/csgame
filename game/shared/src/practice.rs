@@ -132,7 +132,7 @@ fn schedule(mut seed: u32, course: Course) -> [Cue; ROUNDS] {
         shield.swap(2, 0);
     }
     let mut previous = LANES;
-    for (lap, group) in deck.chunks_exact_mut(LANES).enumerate() {
+    for (lap, group) in deck.as_chunks_mut::<LANES>().0.iter_mut().enumerate() {
         let mut rails = [0, 1, 2, 3, 4];
         for i in (1..LANES).rev() {
             rails.swap(i, pick(i + 1));
@@ -418,7 +418,9 @@ mod tests {
                     1
                 );
                 assert!(
-                    deck.chunks_exact(5)
+                    deck.as_chunks::<LANES>()
+                        .0
+                        .iter()
                         .all(|lap| lap.iter().any(|c| c.rail == lane))
                 );
             }
