@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<title>Breakwater · Настройка матча</title>
+<style>
+:root{--bg:#09161e;--deep:#091b24;--deck:#102530;--cut:#2b4755;--fg:#ecf3ef;--muted:#aac0c8;--green:#69f6d1;--orange:#ff9667;--mono:Consolas,monospace;--display:"Bahnschrift Condensed","Arial Narrow","Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse 80% 55% at 35% 0,#19374000,#0a1720 95%),linear-gradient(155deg,#203947,#0b1d28 60%);color:var(--fg);font:15px/1.4 "Segoe UI",Arial,sans-serif;min-height:100vh}
+main,header>div{width:min(1312px,94%);margin:auto}main{padding:26px 0 36px}
+header{border-bottom:1px solid var(--cut);background:#081820dd}
+header>div,.row,.hero,.route,.data{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header>div{min-height:66px}header strong{display:flex;gap:12px;align-items:center;font:800 22px/1 var(--display);letter-spacing:.04em}
+.logo{color:var(--green);width:32px;height:24px}.id,.stamp,.over,.spec,.btn b{font:600 12px/1.25 var(--mono);letter-spacing:.11em}
+.stamp{display:inline-flex;align-items:center;gap:9px;color:var(--muted);font-size:11px}
+.stamp:before{content:"";border:2px solid var(--green);display:block;width:6px;height:6px;border-radius:50%}
+h1,h2,p{margin:0}h1{font:750 clamp(29px,2.8vw,42px)/1.08 var(--display);letter-spacing:-.035em}
+.hero{margin:0 0 23px;align-items:end;flex-wrap:wrap}.hero p{margin-top:8px}.quiet,small,summary,p,li{color:var(--muted)}
+small,.small,li{font-size:13px;line-height:1.46}button,input,select{font:inherit;color:inherit}
+button{background:var(--deep);border:1px solid var(--cut);cursor:pointer;border-radius:6px;padding:9px 14px;transition:background-color .14s}
+button:hover{background:#274451}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+.active,[aria-pressed="true"]{color:var(--green);border-color:#6df7d195;background:#163938}
+.modes{display:flex;gap:8px;flex-wrap:wrap}.modes button{padding:11px 17px;font-weight:600}
+.modes b{font:13px var(--mono);color:var(--muted);margin-left:9px}.modes [aria-pressed=true] b{color:var(--green)}
+.layout{display:grid;grid-template-columns:minmax(284px,1fr) minmax(362px,1.36fr) minmax(296px,1fr);gap:14px;align-items:stretch}
+.panel{background:var(--deck);border:1px solid var(--cut);border-radius:12px;overflow:hidden}
+section{padding:20px}section.panel{display:flex;flex-direction:column;gap:15px}
+h2{font:700 20px/1.25 var(--display);letter-spacing:-.015em}
+.id{font-size:11px;color:var(--green);letter-spacing:.12em}.over{color:var(--muted);font-size:11px}
+hr{width:100%;margin:0;border:0;border-top:1px solid var(--cut)}
+input:not([type=checkbox]),select{padding:8px 10px;width:100%;min-width:0;background:var(--deep);border:1px solid #345463;border-radius:5px;min-height:38px}
+input[type=number],#ip{font:15px var(--mono);font-variant-numeric:tabular-nums}
+input[type=checkbox]{accent-color:var(--green);width:17px;height:17px;margin:0;flex:none}
+label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:13px;color:#c7d8e0}
+label>input,select{font-size:15px;color:var(--fg)}label.check{flex-direction:row;align-items:center;gap:10px;cursor:pointer;font-size:14px;color:var(--fg)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.options{display:grid;gap:12px}.options[hidden],[hidden]{display:none!important}
+.plan{background:#0a202a;position:relative;margin:0;display:flex;flex-direction:column}
+caption,figcaption{padding:18px 20px 13px}.plan h2{font-size:25px;margin-top:2px}
+.plan small{display:block}
+#chart{display:block;width:100%;height:auto;max-height:458px;min-height:290px;touch-action:manipulation;cursor:crosshair;user-select:none}
+#chart text{font:600 1.85px var(--mono);text-anchor:middle;fill:var(--muted);pointer-events:none}
+#chart circle,#chart path,#chart rect{vector-effect:non-scaling-stroke}
+#chart .aim{fill:var(--orange);font:800 4.6px var(--display)}
+#chart .hull{stroke:#63828e;stroke-width:1px;fill:#284856}#chart .low{fill:#1c3844;stroke:#829ca6}
+.legend{padding:12px 20px;display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;font-size:12px}
+.legend label{font-size:13px}.legend small{font:12px var(--mono);align-self:center}
+.readout{border-top:1px solid var(--cut);padding:12px 18px;min-height:67px;margin-top:auto;background:#0e2530}
+#ruler{color:var(--green);font:14px var(--mono)}#clear,#reset{padding:7px 10px;font-size:13px;color:var(--muted)}
+.data{margin-top:auto;background:var(--deep);padding:13px;border-radius:7px;align-items:start;flex-direction:column;gap:5px}
+.data strong{font:600 16px var(--mono);overflow-wrap:anywhere}
+.action{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.btn{width:100%;display:flex;gap:12px;justify-content:space-between;align-items:center;background:var(--green);color:#092127;border-color:transparent;font-weight:700;text-align:left;padding:13px 16px}
+.btn:hover{background:#9affdf}button:disabled{opacity:.48;cursor:not-allowed}
+#rulesFile{width:100%;font-size:13px}.hint{color:var(--orange);font-size:13px;line-height:1.38}
+#warning:empty,#status:empty{display:none}#status{color:var(--green);font-size:13px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;gap:23px;list-style:none;counter-reset:item}
+.steps li{padding:12px 5px 0;border-top:1px solid var(--cut);counter-increment:item}
+.steps li:before{content:"0" counter(item) "   /   ";font:13px var(--mono);color:var(--green)}
+code{font-family:var(--mono);color:var(--fg);font-size:13px}
+details{margin-top:18px}summary{cursor:pointer;user-select:none}pre{overflow:auto;padding:18px;font:13px/1.45 var(--mono);color:var(--fg);background:var(--deep);border-radius:7px}
+@media(max-width:1080px){.layout{grid-template-columns:1fr 1fr}.plan{grid-column:1/-1;grid-row:2}.steps{grid-template-columns:1fr}.modes button{font-size:14px}#chart{max-height:545px}}
+@media(max-width:705px){.layout{grid-template-columns:minmax(0,1fr)}.plan{grid-row:3}.hero{display:grid}.hero p{font-size:14px}.stamp{font-size:10px;letter-spacing:0}.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.modes button{font-size:13px;padding:8px 5px}.modes b{display:block;margin:4px 0 0}.pair{gap:10px}section{padding:16px}main{padding-top:18px}header strong{font-size:18px}.logo{width:24px}header>div{gap:5px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<header><div>
+<strong><svg class="logo" aria-hidden="true" viewBox="0 0 40 28" fill="currentColor"><path d="M0 26 13 2h7L7 26zm11 0L24 2h7L18 26zm11 0 7-13h7l-7 13z"/></svg>BREAKWATER</strong>
+<span class="stamp">WINDOWS X64　/　ОФЛАЙН</span>
+</div></header>
+<main>
+<div class="hero">
+  <div><h1>Настройка матча</h1><p>Соберите свой матч для Caldera 07. Нужна распакованная игра.</p></div>
+  <div class="modes" role="group" aria-label="Игровой режим">
+    <button type="button" data-mode="Relay" aria-pressed="true">Реле<b>5 × 5</b></button>
+    <button type="button" data-mode="TeamDeathmatch" aria-pressed="false">Командный бой<b>5 × 5</b></button>
+    <button type="button" data-mode="Deathmatch" aria-pressed="false">Каждый за себя<b>10</b></button>
+  </div>
+</div>
+<div class="layout">
+  <section class="panel">
+    <div class="row"><h2>Правила</h2><button id="reset" type="button">Сбросить</button></div>
+    <label>Название матча<input id="name" type="text" autocomplete="off" maxlength="48" spellcheck="false"></label>
+    <div class="pair">
+      <label>Частота сервера<select id="hz"><option value="64">64 Гц</option><option value="128">128 Гц</option></select></label>
+      <label>Скорость, %<input type="number" id="speed" min="45" max="145"></label>
+    </div>
+    <hr>
+    <div class="pair">
+      <label id="halfRow">Раундов в половине<input id="half" type="number" min="1" max="24"></label>
+      <label id="limitRow" hidden>Лимит очков<input id="limit" type="number" min="1" max="500"></label>
+      <label><span id="clockTitle">Раунд, с</span><input id="live" type="number" min="10" max="3600"></label>
+    </div>
+    <div class="pair" id="relayFields">
+      <label>Закупка, с<input id="buy" type="number" min="1" max="60"></label>
+      <label>До взрыва, с<input id="fuse" type="number" min="5" max="180"></label>
+      <label>Установка, с<input id="plant" type="number" min="0.5" max="30" step="0.5"></label>
+      <label>Обезвреживание, с<input id="disarm" type="number" min="0.5" max="30" step="0.5"></label>
+      <label>Между раундами, с<input id="intermission" type="number" min="1" max="30"></label>
+    </div>
+    <label id="respawnRow" hidden>До возрождения, с<input id="respawn" type="number" min="0.5" max="20" step="0.5"></label>
+    <label class="check" id="friendlyRow"><input id="friendly" type="checkbox">Огонь по своим</label>
+    <div class="data"><span class="over">УСЛОВИЯ ПОБЕДЫ</span><strong id="summary">Реле</strong><small id="detail"></small></div>
+  </section>
+  <figure class="panel plan">
+    <figcaption class="row"><div><span class="id">СТАНЦИЯ　/　07</span><h2>CALDERA</h2></div><small>Схема укрытий<br>Вид сверху</small></figcaption>
+    <svg id="chart" viewBox="-38 -37 76 74" role="img" aria-label="Схема Caldera 07. Выберите две точки для измерения расстояния." xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="legend">
+      <label class="check"><input type="checkbox" id="cover">Укрытия</label>
+      <label class="check"><input type="checkbox" id="bases" checked>Стартовые позиции</label>
+      <small>Сетка 5 м</small>
+    </div>
+    <div class="row readout"><div><output id="ruler" aria-live="polite">Выберите две точки на карте</output><small>По прямой, без учёта высоты и стен</small></div><button type="button" id="clear">Очистить</button></div>
+  </figure>
+  <section class="panel">
+    <div class="row"><h2>Сервер</h2><span class="id" id="location">НА ЭТОМ ПК</span></div>
+    <label class="check"><input id="lan" type="checkbox">Игра с друзьями по LAN</label>
+    <div id="network" class="options" hidden>
+      <label>IPv4 сервера в локальной сети<input id="ip" type="text" spellcheck="false" autocomplete="off" maxlength="15" placeholder="192.168.1.24"></label>
+      <p class="hint">Укажите свой адрес из ipconfig. Играйте в доверенной сети. Трафик и голос передаются без шифрования.</p>
+    </div>
+    <div class="pair">
+      <label>Порт UDP<input id="port" type="number" min="1024" max="65535"></label>
+      <label>Ждать игроков<input id="wait" type="number" min="1" max="10"></label>
+    </div>
+    <label class="check"><input id="bots" type="checkbox">Заполнить свободные места ботами</label>
+    <label id="botRow">Уровень ботов<select id="difficulty"><option value="Recruit">Новичок</option><option value="Operator">Оператор</option><option value="Veteran">Ветеран</option></select></label>
+    <small id="lobby"></small>
+    <hr>
+    <label class="check"><input id="once" type="checkbox">Закрыть сервер после матча</label>
+    <label class="check"><input id="record" type="checkbox">Записать повтор матча</label>
+    <small id="notice" hidden>Сообщите игрокам о записи. Файл появится в user/replays на сервере.</small>
+    <div class="data"><span class="over">АДРЕС ДЛЯ ВХОДА</span><strong id="addr">127.0.0.1:29370</strong></div>
+    <div class="action">
+      <p class="hint" role="alert" id="warning"></p>
+      <button type="button" id="bundle" class="btn">Скачать матч <b>ZIP　↓</b></button>
+      <button type="button" id="rulesFile">Только настройки · server.json</button>
+      <p id="status" aria-live="polite"></p>
+    </div>
+  </section>
+</div>
+<ol class="steps">
+  <li>Распакуйте скачанный ZIP. Перенесите папку <code>Room</code> целиком в каталог с <code>breakwater-server.exe</code>.</li>
+  <li>В папке <code>Room</code> откройте <code>Host.cmd</code>. Когда появится <code>Breakwater server ready</code>, откройте <code>Join.cmd</code> на игровом ПК.</li>
+  <li>Друзья входят в меню «Сетевая игра» по адресу сервера. Для остановки нажмите <code>Ctrl+C</code> в окне сервера.</li>
+</ol>
+<details><summary>Показать конфигурацию сервера</summary>
+<p class="small">Запись повтора и отчёт о тиках включает Host.cmd. При скачивании только JSON эти файлы не создаются.</p>
+<pre id="json"></pre></details>
+</main>
+<script type="application/json" id="caldera">{"bounds":[30,33],"spawns":[[0,28,0],[-2,29.04,0],[2,29.04,0],[-4,30.08,0],[4,30.08,0],[0,-28,1],[-2,-29.04,1],[2,-29.04,1],[-4,-30.08,1],[4,-30.08,1]],"sites":[[-22,-5,4.6],[22,-5,4.6]],"walls":[[0,33.5,62,1,4.7],[-30.5,0,1,66,1.2],[-29,24,2,11,5.4],[-29,-19,2,11,5.4],[-12,15,11,14,8.9],[-12,-15,11,14,7.2],[-18.9,12,1.8,3,3.7],[-27.1,12,1.8,3,3.7],[-12,0,2,7,2.9],[-15,2.7,4,1.6,1.6],[-9,-2.7,4,1.6,1.3],[-20,-26,3,7,4.3],[0,-33.5,62,1,4.7],[30.5,0,1,66,1.2],[29,24,2,11,5.4],[29,-19,2,11,5.4],[12,15,11,14,7.2],[12,-15,11,14,8.9],[18.9,12,1.8,3,3.7],[27.1,12,1.8,3,3.7],[12,0,2,7,2.9],[15,2.7,4,1.6,1.6],[9,-2.7,4,1.6,1.3],[20,-26,3,7,4.3],[-23.8,-5,12.4,10,1.3],[-23.8,2.47,8.4,0.38,0.2],[-23.8,2.09,8.4,0.38,0.4],[-23.8,1.71,8.4,0.38,0.5],[-23.8,1.33,8.4,0.38,0.7],[-23.8,0.95,8.4,0.38,0.9],[-23.8,0.57,8.4,0.38,1.1],[-23.8,0.19,8.4,0.38,1.3],[-23.8,-12.47,8.4,0.38,0.2],[-23.8,-12.09,8.4,0.38,0.4],[-23.8,-11.71,8.4,0.38,0.5],[-23.8,-11.33,8.4,0.38,0.7],[-23.8,-10.95,8.4,0.38,0.9],[-23.8,-10.57,8.4,0.38,1.1],[-23.8,-10.19,8.4,0.38,1.3],[1.75,6,6.7,1.8,3.1],[-1.75,-8,6.7,1.8,3.1],[-4.8,10,3.4,1.4,1.2],[4.8,-11.5,3.4,1.4,1.2],[-3,23,2.25,1.7,1.3],[5.1,17,2.5,3.6,1.7],[-5.3,3.3,2,2,2.3],[3,-1.7,3,2.1,1.3],[-2,-14,3.3,2,1.6],[4,-23,3.5,1.8,1.4],[-8,29,3.3,2.5,1.8],[10,26,3.4,2.1,1.3],[-10,-26,3.4,2,1.5],[14,-28,4.1,2,2.1],[-22,22,2.5,4.5,1.3],[23,20,3.5,2,1.4],[-25,5,2.4,4,2.2],[20,4,3.9,2,2.6],[26,1,2,2,1.3],[-21,-5,2.8,2.4,2.5],[-26,-7,2.5,3,3.8],[22,-6,3,2.4,1.4],[26,-4,2.4,3.2,2.5],[23,-16,3.5,2,1.4],[-24,-18,2.6,4,2.5],[-13,-5.6,2.8,1.5,1.3],[14,-5,2.5,2,1.3]],"cover":[[-3,24.57],[-3,21.43],[5.1,19.52],[5.1,14.48],[-5.3,5.02],[-5.3,1.58],[3,0.07],[3,-3.47],[-2,-12.28],[-2,-15.72],[4,-21.38],[4,-24.62],[-8,30.97],[-8,27.03],[10,27.77],[10,24.23],[-10,-24.28],[-10,-27.72],[14,-26.28],[14,-29.72],[-22,24.97],[-22,19.03],[23,21.72],[23,18.28],[-25,7.72],[-25,2.28],[20,5.72],[20,2.28],[26,2.72],[26,-0.72],[-21,-3.08],[-21,-6.92],[-26,-4.78],[-26,-9.22],[22,-4.08],[22,-7.92],[26,-1.68],[26,-6.32],[23,-14.28],[23,-17.72],[-24,-15.28],[-24,-20.72],[-13,-4.13],[-13,-7.07],[14,-3.28],[14,-6.72]],"ladders":[[-17.35,-5]],"props":[[-6,22.7],[6,9],[6,-22.7],[-6,-8.7],[-23,13.85],[23,13.85]]}</script>
+<script id="core">
+// Uncompressed ZIP for the three tiny match files and instructions. No network
+// requests, external libraries, compression streams or browser extensions.
+const RoomZip = (() => {
+  function utf8(s) {
+    return Uint8Array.from(encodeURIComponent(s).replace(/%([0-9a-f]{2})/gi,
+      (_, hex) => String.fromCharCode(parseInt(hex, 16))), ch => ch.charCodeAt(0));
+  }
+  function checksum(bytes) {
+    let crc = 0xffffffff;
+    for (const b of bytes) {
+      crc ^= b;
+      for (let bit = 0; bit < 8; bit++) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  function make(files) {
+    const chunks = [];
+    let offset = 0;
+    const append = b => { chunks.push(b); offset += b.length; };
+    const u16 = v => append(Uint8Array.of(v, v >>> 8));
+    const u32 = v => { u16(v); u16(v >>> 16); };
+    const list = Object.entries(files).map(([path, contents]) => {
+      if (!/^[\w.-]+(\/[\w.-]+)*$/.test(path) ||
+          path.split('/').some(s => s === '.' || s === '..')) throw Error('Invalid ZIP path');
+      const bytes = typeof contents === 'string' ? utf8(contents) : contents;
+      return { name: utf8(path), bytes, size: bytes.length, crc: checksum(bytes), pos: 0 };
+    });
+    function header(f) {
+      u16(20); u16(0x0800); u16(0); u16(0); u16(0x21);
+      u32(f.crc); u32(f.size); u32(f.size);
+      u16(f.name.length); u16(0);
+    }
+    for (const f of list) {
+      f.pos = offset;
+      u32(0x04034b50); header(f); append(f.name); append(f.bytes);
+    }
+    const start = offset;
+    for (const f of list) {
+      u32(0x02014b50); u16(20); header(f);
+      u16(0); u16(0); u16(0); u32(0); u32(f.pos); append(f.name);
+    }
+    const end = offset;
+    u32(0x06054b50); u16(0); u16(0); u16(list.length); u16(list.length);
+    u32(end - start); u32(start); u16(0);
+    const out = new Uint8Array(offset);
+    let cursor = 0;
+    for (const b of chunks) { out.set(b, cursor); cursor += b.length; }
+    return out;
+  }
+  return { make, utf8, checksum };
+})();
+const Room = (() => {
+  const defaults = {
+    name: 'Caldera 07', mode: 'Relay', hz: 128, half: 3, limit: 30, buy: 12,
+    live: 95, fuse: 36, plant: 3, disarm: 8, intermission: 5, respawn: 2.5,
+    speed: 100, friendly: false, bots: true, difficulty: 'Operator', wait: 1,
+    once: true, record: false, lan: false, ip: '', port: 29370
+  };
+  const presets = {
+    Relay: { half: 3, live: 95, buy: 12, friendly: false },
+    TeamDeathmatch: { limit: 40, live: 480, buy: 3, friendly: false },
+    Deathmatch: { limit: 25, live: 360, buy: 3, friendly: false }
+  };
+  function validate(value, message) {
+    if (!value) throw Error(message);
+  }
+  function num(x, min, max, title, step = 1) {
+    validate(typeof x === 'number' && Number.isFinite(x) && x >= min && x <= max &&
+      Math.abs(x / step - Math.round(x / step)) < 1e-6,
+      title + ' — от ' + min + ' до ' + max + ', шаг ' + step + '.');
+    return x;
+  }
+  function address(input) {
+    if (!input.lan) return '127.0.0.1';
+    const pieces = String(input.ip).trim().split('.');
+    validate(pieces.length === 4 && pieces.every(part =>
+      /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255),
+      'Укажите IPv4 компьютера с сервером в локальной сети.');
+    const [a, b, c, d] = pieces.map(Number);
+    validate(a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31),
+      'Для LAN введите частный адрес из сети 10.x.x.x, 172.16–31.x.x или 192.168.x.x.');
+    return [a,b,c,d].join('.');
+  }
+  function build(input) {
+    const s = { ...defaults, ...input };
+    validate(Object.hasOwn(presets, s.mode) && typeof s.mode === 'string', 'Выберите режим.');
+    const relay = s.mode === 'Relay';
+    const solo = s.mode === 'Deathmatch';
+    const name = String(s.name).trim();
+    validate(name && [...name].length <= 48 &&
+      !/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(name),
+      'Название должно содержать от 1 до 48 видимых символов.');
+    validate(['Recruit','Operator','Veteran'].includes(s.difficulty), 'Выберите уровень ботов.');
+    validate([64,128].includes(s.hz), 'Выберите 64 или 128 Гц.');
+    for (const key of ['bots','friendly','once','record','lan']) {
+      validate(typeof s[key] === 'boolean', 'Недопустимое значение переключателя.');
+    }
+    const bind = address(s) + ':' + num(s.port, 1024, 65535, 'Порт');
+    const config = {
+      name, bind,
+      rules: {
+        mode: s.mode,
+        hz: s.hz,
+        buy: relay ? num(s.buy, 1, 60, 'Закупка') : 3,
+        live: num(s.live, 10, 3600, 'Время'),
+        fuse: relay ? num(s.fuse, 5, 180, 'Таймер устройства') : defaults.fuse,
+        plant: relay ? num(s.plant, 0.5, 30, 'Установка', 0.5) : defaults.plant,
+        disarm: relay ? num(s.disarm, 0.5, 30, 'Обезвреживание', 0.5) : defaults.disarm,
+        intermission: relay ? num(s.intermission, 1, 30, 'Пауза') : defaults.intermission,
+        half: relay ? num(s.half, 1, 24, 'Раунды') : defaults.half,
+        limit: relay ? defaults.limit : num(s.limit, 1, 500, 'Лимит очков'),
+        respawn: relay ? defaults.respawn : num(s.respawn, 0.5, 20, 'Возрождение', 0.5),
+        speed: num(s.speed, 45, 145, 'Скорость') / 100,
+        friendly_fire: !solo && s.friendly
+      },
+      bots: s.bots, difficulty: s.difficulty, record: null, reports: 'user/reports.jsonl',
+      stop_after: null, once: s.once,
+      wait_for_players: num(s.wait, 1, 10, 'Ожидание игроков')
+    };
+    return { config, record: s.record };
+  }
+  function files(input) {
+    const { config, record } = build(input);
+    const addr = config.bind;
+    // Only the validated numeric IP and port reach the shell. Titles and
+    // options stay in JSON. Start in the game root, even with spaces or '!'.
+    const cmd = (exe, args, head) => [
+      '@echo off', 'setlocal EnableExtensions DisableDelayedExpansion',
+      'pushd "%~dp0.." || exit /b 1',
+      'if not exist ".\\' + exe + '" (',
+      '  echo Extract the Room folder next to ' + exe + ' and try again.',
+      '  pause', '  popd', '  exit /b 1', ')',
+      'echo Caldera 07  /  ' + addr, ...head, '".\\' + exe + '" ' + args,
+      'set "STATUS=%ERRORLEVEL%"', 'popd',
+      'if not "%STATUS%"=="0" pause', 'exit /b %STATUS%', ''
+    ].join('\r\n');
+    const recording = record ? ' --record "user\\replays\\%ID%.replay"' : '';
+    const server = '--config "%~dp0server.json" --metrics "user\\checks\\%ID%.json"' + recording;
+    return {
+      'Room/server.json': JSON.stringify(config, null, 2) + '\n',
+      'Room/Host.cmd': cmd('breakwater-server.exe', server, [
+        ':chooseId', 'set "ID=caldera-%RANDOM%-%RANDOM%"',
+        'if exist "user\\replays\\%ID%.replay" goto chooseId',
+        'if exist "user\\checks\\%ID%.json" goto chooseId',
+        'echo When the server is ready, open Join.cmd. Press Ctrl+C to stop.'
+      ]),
+      'Room/Join.cmd': cmd('breakwater.exe', '--connect ' + addr, []),
+      'Room/Readme.txt': '\ufeff' + [
+        'BREAKWATER    /    CALDERA 07', '',
+        '1. Положите папку Room рядом с breakwater-server.exe в распакованной игре.',
+        '2. Выполните Host.cmd и дождитесь строки Breakwater server ready.',
+        '3. На компьютере с игрой откройте Join.cmd или введите адрес ' + addr + ' в меню «Сетевая игра».',
+        '4. Для остановки сервера нажмите Ctrl+C в его окне.',
+        config.once ? 'Сервер сам закроется после первого матча.' : 'Сервер останется доступен для следующих матчей.',
+        '', config.bind.startsWith('127.') ? 'Подключение только с этого компьютера.' :
+          'Адрес для друзей в доверенной сети — ' + addr + '. Обмен по UDP без шифрования.',
+        record ? 'Повтор хранится в user\\replays. Участники должны знать о записи.' : 'Запись повтора отключена.',
+        'После завершения сервера в user\\checks будет статистика тиков.',
+        'Для нового матча с другими настройками заново соберите папку Room.', ''
+      ].join('\r\n')
+    };
+  }
+  return { defaults, presets, build, files };
+})();
+</script>
+<script id="view">
+const field = id => document.getElementById(id);
+const setText = (id, value) => { field(id).textContent = value; };
+const modes = [...document.querySelectorAll('[data-mode]')];
+const siteMap = JSON.parse(field('caldera').textContent);
+let mode = 'Relay';
+let pins = [];
+
+function readValues() {
+  const out = { mode };
+  for (const [key, value] of Object.entries(Room.defaults)) {
+    if (key === 'mode') continue;
+    const el = field(key);
+    if (typeof value === 'boolean') out[key] = el.checked;
+    else if (typeof value === 'number') out[key] = el.value === '' ? NaN : Number(el.value);
+    else out[key] = el.value;
+  }
+  return out;
+}
+function writeValues(values) {
+  for (const [key, value] of Object.entries(values)) {
+    if (key === 'mode') mode = value;
+    else if (typeof value === 'boolean') field(key).checked = value;
+    else field(key).value = String(value);
+  }
+}
+
+function plan() {
+  const svg = field('chart');
+  svg.replaceChildren();
+  function draw(tag, attrs, label) {
+    const part = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([key, value]) => part.setAttribute(key, value));
+    if (label) part.textContent = label;
+    svg.appendChild(part);
+  }
+  const [w, h] = siteMap.bounds;
+  draw('rect', { x:-w, y:-h, width:w*2, height:h*2, fill:'#102f3b' });
+  for (let i = -30; i <= 30; i += 5) {
+    const stroke = i ? '#234753' : '#416577';
+    draw('path',{ d:'M'+i+' '+(-h)+' V'+h+' M'+(-w)+' '+i+' H'+w, stroke, 'stroke-width':1 });
+  }
+  for (const [x,z,dx,dz,top] of siteMap.walls) {
+    draw('rect', { x:x-dx/2, y:z-dz/2, width:dx, height:dz,
+      class:top>2.2 ? 'hull':'hull low', rx:.16 });
+  }
+  for (const [x,z] of siteMap.ladders) {
+    draw('rect',{ x:x-.45, y:z-.9, width:.9, height:1.8, fill:'#f1b27e' });
+  }
+  if (field('cover').checked) {
+    for (const [x,z] of siteMap.cover) {
+      draw('circle',{cx:x,cy:z,r:.48,fill:'#f2e3a7',stroke:'#172935'});
+    }
+  }
+  if (mode === 'Relay') {
+    siteMap.sites.forEach(([x,z,r],i) => {
+      draw('circle',{cx:x,cy:z,r,fill:'#4c352c',stroke:'#ff996a','stroke-width':1.7});
+      draw('text',{x,y:z+1.6,class:'aim'},i?'B':'A');
+    });
+  }
+  if (field('bases').checked && mode !== 'Deathmatch') {
+    for (const [x,z,team] of siteMap.spawns) {
+      draw('circle',{cx:x,cy:z,r:.7,fill:team?'#ff996a':'#68efcd',stroke:'#001f27'});
+    }
+    draw('text',{x:0,y:-34.5},'CINDER');
+    draw('text',{x:0,y:36.1},'SOUNDER');
+  }
+  if (pins.length === 2) {
+    const [a,b] = pins;
+    const d = Math.hypot(b.x-a.x,b.y-a.y);
+    draw('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:'white','stroke-width':.32,'stroke-dasharray':'1 .8'});
+    setText('ruler',d.toFixed(1).replace('.',',')+' м');
+  } else {
+    setText('ruler',pins.length?'Выберите вторую точку':'Выберите две точки на карте');
+  }
+  for (const {x,y} of pins) draw('circle',{cx:x,cy:y,r:.83,fill:'#fff',stroke:'#0b202b','stroke-width':2});
+}
+field('chart').addEventListener('click',event=>{
+  const svg = field('chart');
+  const transform = svg.getScreenCTM();
+  if (!transform) return;
+  const p = svg.createSVGPoint();
+  p.x = event.clientX; p.y = event.clientY;
+  const hit = p.matrixTransform(transform.inverse());
+  if (Math.abs(hit.x)>siteMap.bounds[0] || Math.abs(hit.y)>siteMap.bounds[1]) return;
+  if (pins.length === 2) pins = [];
+  pins.push({x:hit.x,y:hit.y});
+  plan();
+});
+field('clear').onclick=()=>{pins=[];plan();};
+field('cover').oninput=plan;
+field('bases').oninput=plan;
+
+const timeLabel = seconds => Math.floor(seconds/60) + ' мин ' + String(seconds%60).padStart(2,'0') + ' с';
+function refresh() {
+  const data=readValues();
+  const relay=mode==='Relay';
+  const solo=mode==='Deathmatch';
+  for (const el of modes) el.setAttribute('aria-pressed',String(el.dataset.mode===mode));
+  field('network').hidden=!data.lan;
+  field('botRow').hidden=!data.bots;
+  field('halfRow').hidden=!relay;
+  field('limitRow').hidden=relay;
+  field('respawnRow').hidden=relay;
+  field('relayFields').hidden=!relay;
+  field('friendlyRow').hidden=solo;
+  field('notice').hidden=!data.record;
+  field('bases').disabled=solo;
+  setText('location',data.lan?'ДОВЕРЕННАЯ СЕТЬ':'НА ЭТОМ ПК');
+  setText('clockTitle',relay?'Раунд, с':'Матч, с');
+  setText('status','');
+  try {
+    const {config}=Room.build(data);
+    const r=config.rules;
+    setText('addr',config.bind);
+    setText('json',JSON.stringify(config,null,2));
+    setText('warning','');
+    setText('summary',relay?'До '+(r.half+1)+' побед или '+2*r.half+' раундов':
+      'Лимит очков — '+r.limit);
+    setText('detail',relay?'Смена сторон после '+r.half+'-го раунда. Обезвреживание с набором занимает '+
+      r.disarm/2+' с. При равном счёте возможна ничья.':
+      (solo?'Побеждает игрок':'Побеждает команда')+' с наибольшим счётом. Время — '+timeLabel(r.live)+'.');
+    let lobby='Сервер ждёт игроков до старта. Минимум — '+config.wait_for_players+'.';
+    if (!data.bots && !solo) lobby+=' В каждой команде нужен хотя бы один игрок.';
+    if (!data.lan && (data.wait>1 || !data.bots)) lobby+=' С этого адреса подключаются только местные клиенты.';
+    if (!data.bots && data.wait===1 && solo) lobby+=' Без ботов для боя нужен второй участник.';
+    setText('lobby',lobby);
+    field('bundle').disabled=field('rulesFile').disabled=false;
+  } catch(err) {
+    setText('warning',err.message);
+    setText('json','Проверьте поля формы.');
+    for (const id of ['addr','lobby','summary','detail']) setText(id,'—');
+    field('bundle').disabled=field('rulesFile').disabled=true;
+  }
+}
+function download(pack) {
+  try {
+    const files=Room.files(readValues());
+    const bytes=pack ? RoomZip.make(files) : files['Room/server.json'];
+    const type=pack?'application/zip':'application/json';
+    const url=URL.createObjectURL(new Blob([bytes],{type}));
+    const link=document.createElement('a');
+    link.href=url;
+    link.download=pack?'Caldera-Room.zip':'server.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    setText('status',pack?'Распакуйте папку Room рядом с игрой.':'Для ручного запуска используйте --config server.json.');
+  } catch(err) {
+    setText('warning',err.message);
+  }
+}
+for (const id of Object.keys(Room.defaults)) {
+  if (id!=='mode') field(id).oninput=refresh;
+}
+for (const el of modes) el.onclick=()=>{
+  if (mode===el.dataset.mode) return;
+  mode=el.dataset.mode;
+  writeValues(Room.presets[mode]);
+  refresh();
+  plan();
+};
+field('bundle').onclick=()=>download(true);
+field('rulesFile').onclick=()=>download(false);
+function reset() {
+  writeValues(Room.defaults);
+  field('cover').checked=false;
+  field('bases').checked=true;
+  pins=[];
+  refresh();
+  plan();
+}
+field('reset').onclick=reset;
+reset();
+</script>
+</body>
+</html>

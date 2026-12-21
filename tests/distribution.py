@@ -69,6 +69,8 @@ def check(temp):
     cli, srv = unpack(temp, ''), unpack(temp, '-server')
     assert not (srv/'assets/models').exists() and not (srv/'assets/sounds').exists()
     if win:
+        for bundle in [cli, srv]:
+            assert (bundle / 'MatchSetup.html').read_bytes() == (root / 'tools/windows/MatchSetup.html').read_bytes()
         for key in ['Play','Bots','Studio','Range','Slipway','Vulkan','DirectX12','LocalServer','SafeMode','CheckGame']:
             assert (cli / (key+'.cmd')).is_file()
         assert '--safe-mode' in (cli / 'SafeMode.cmd').read_text(encoding='ascii')
