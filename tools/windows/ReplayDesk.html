@@ -1,0 +1,1214 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Breakwater — Replay Desk</title>
+<style>
+:root{color-scheme:dark;--bg:#08151f;--panel:#112431;--edge:#284352;--sub:#a6bac6;--text:#ecf3f6;--a:#68efce;--b:#ff986a;--warn:#fdd58d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1390px;margin:auto;padding:18px clamp(12px,3vw,46px) 40px}
+header,.flex,.row,.tools,.controls,.sides,.select,.player,.event,.item{display:flex;align-items:center;gap:10px}
+.row,header,.sides{justify-content:space-between;flex-wrap:wrap}
+.flex,.tools,.controls,.select{flex-wrap:wrap}
+header{padding-bottom:16px;border-bottom:1px solid var(--edge)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(24px,2.6vw,37px);letter-spacing:-.035em;line-height:1.2}
+h2{font-size:19px;letter-spacing:-.02em}
+h3{font-size:15px;font-weight:650}
+p{overflow-wrap:anywhere}
+button,label.file,select{cursor:pointer;background:#1c3849;color:var(--text);border-radius:7px;font:600 14px/1.45 "Segoe UI",Arial,sans-serif;border:1px solid #35576a;padding:8px 12px}
+button:hover:not(:disabled),.file:hover,select:hover{border-color:var(--a);background:#244657}
+:focus-visible,.file:focus-within{outline:3px solid var(--text);outline-offset:3px}
+button.primary,label.primary{color:#0a2426;background:var(--a);border-color:transparent}
+button.primary:hover:not(:disabled),label.primary:hover{background:#99f4de}
+button:disabled,select:disabled{opacity:.4;cursor:default}
+button.current{border-color:var(--a);background:#22474a}
+input[type=checkbox],input[type=range]{accent-color:var(--a)}
+input[type=checkbox]{height:16px;width:16px;margin:0;vertical-align:middle}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+label.file{position:relative;display:inline-flex;gap:10px}
+input[type=number]{width:102px;background:#0b1a24;color:var(--text);font:inherit;border:1px solid var(--edge);border-radius:6px;padding:7px}
+small,.soft,label,footer,.guide{color:var(--sub);font-size:13px}
+.mono,code,.time,.digits{font:14px/1.45 Consolas,monospace;font-variant-numeric:tabular-nums}
+.eyebrow,.wordmark{font-weight:750;letter-spacing:.15em;font-size:12px;text-transform:uppercase}
+.wordmark svg{width:34px;height:30px}
+.accent,.team0,.wordmark svg,code{color:var(--a)}
+.team1{color:var(--b)}
+.warn{color:var(--warn)}
+#status{margin-top:10px}
+#topline{padding:21px 0 16px}
+#summary{margin-top:5px}
+#intro,.panel,details{background:var(--panel);border:1px solid var(--edge);border-radius:13px;padding:16px}
+.board{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(350px,.85fr);gap:14px;align-items:start}
+.map{position:relative;background:#0b1c28;border:1px solid var(--edge);overflow:hidden;border-radius:13px;padding:14px;min-width:0}
+#arena{display:block;width:100%;height:auto;max-height:62vh;min-height:280px;margin:5px auto}
+#arena text{pointer-events:none;user-select:none}
+#arena .unit{cursor:pointer}
+#arena .unit:hover>.disc{stroke:white;stroke-width:.23}
+.sides{gap:10px;padding:0 5px 8px}
+.sides strong{font-size:18px}
+#score{font:bold 28px/1.2 Consolas,monospace;letter-spacing:.04em}
+#clock{background:#173343;font-family:Consolas,monospace;padding:5px 9px;border-radius:5px}
+#strip{position:relative;height:18px;background:#0c1e29;border-radius:5px;margin:13px 6px 0 6px}
+#strip i{position:absolute;bottom:0;width:2px;height:9px;background:#c9dae4;pointer-events:none}
+#strip i.round{height:18px;background:#5dade1}
+#strip i.plant,#strip i.defuse{height:15px;width:4px;background:var(--warn)}
+#strip i.defuse{background:var(--a)}
+#strip i.result{height:14px;background:var(--b)}
+#seek{width:100%;margin:6px 0 10px;display:block}
+.controls{gap:7px}
+.controls button,.controls select,.small{padding:6px 9px;font-size:13px}
+#play{min-width:86px}
+#time{margin-left:auto}
+#detail{border-top:1px solid var(--edge);margin-top:12px;padding-top:10px;min-height:34px}
+#intro{padding:25px;display:grid;gap:14px}
+#intro h2{font-size:24px}
+ol{margin:0;padding-left:21px}
+li{padding:5px}
+#stats{min-width:0}
+#scoreboard{display:grid;gap:4px;margin:10px 0 8px}
+.player{display:grid;grid-template-columns:18px minmax(74px,1fr) 48px 53px 48px;gap:6px;text-align:left;padding:5px 8px;font-size:13px}
+.player span:nth-child(n+3){text-align:right}
+.player .who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player.header{color:var(--sub);font-size:12px}
+.player.team0{background:#153b3e}
+.player.team1{background:#3c3030}
+.player.current{border-color:#fff}
+.player.dead .who{opacity:.6;text-decoration:line-through}
+#marks{max-height:250px;overflow:auto;display:grid;gap:5px;padding:4px;margin:5px -4px 0;scrollbar-color:#446575 transparent}
+.event,.item{padding:7px 8px;font-size:13px;text-align:left;overflow-wrap:anywhere;min-width:0}
+.event .time{font-size:12px;color:#b5cbda;min-width:70px}
+.event.plant,.event.defuse{color:var(--warn)}
+.event.result,.event.round{background:#102633}
+.event.current{border-color:var(--a);background:#18504c}
+#timeline,#editor,details,footer{margin-top:14px}
+#matchinfo{margin-top:7px}
+#editor{display:grid;gap:13px}
+#editControls{padding:11px;background:#0e1d28;border-radius:8px}
+#clipList{display:grid;gap:5px}
+.item{flex-wrap:wrap;border-bottom:1px solid var(--edge);padding:6px 0}
+.item>span{flex:1 1 200px}
+.item button{padding:5px 9px;font-size:13px}
+#cuts{display:flex;gap:9px;flex-wrap:wrap}
+#cutNote{color:var(--warn)}
+#export{border-top:1px solid var(--edge);padding-top:12px}
+.guide{display:grid;gap:9px}
+.guide p:first-of-type{margin-top:10px}
+summary{cursor:pointer;font-weight:600}
+#drag{position:fixed;inset:8px;border:3px dashed var(--a);border-radius:16px;background:#0b2333ee;display:grid;place-items:center;pointer-events:none;z-index:20;font-size:22px;font-weight:700}
+[hidden]{display:none!important}
+@media(max-width:900px){.board{grid-template-columns:minmax(0,1fr)}#arena{max-height:58vh}#intro{grid-row:1}#intro h2{font-size:19px}#intro{padding:16px}#marks{max-height:186px}.map{padding:11px}}
+@media(max-width:480px){header,.row,.tools,.sides{gap:7px}.sides strong{font-size:15px}.panel{padding:11px}.player{grid-template-columns:15px minmax(56px,1fr) 38px 43px 43px;gap:3px}#score{font-size:21px}#time{width:100%;margin-left:0}#arena{min-height:210px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="flex wordmark"><svg viewBox="0 0 36 32" aria-hidden="true"><path fill="currentColor" d="M0 25 13 2h8L8 25zm13 0L26 2h8L21 25zm-10 3h27l-2 4H1z"/></svg>Breakwater <span class="soft">/</span> Replay Desk</div>
+  <label class="file primary">Открыть повтор<input type="file" id="replay" accept=".replay"></label>
+</header>
+<p id="status" class="soft" role="status">Можно перетащить файл .replay прямо в окно</p>
+<noscript>Для разбора записи нужен JavaScript.</noscript>
+<div id="topline" class="row">
+  <div><h1>Разбор матча</h1><p id="summary" class="soft">Caldera 07 · Breakwater · формат записи 7</p></div>
+  <div id="liveTools" class="tools" hidden>
+    <label>Раунд <select id="round" aria-label="Перейти к раунду"></select></label>
+    <label><input type="checkbox" id="trails" checked> Следы 3 с</label>
+    <label><input type="checkbox" id="names" checked> Имена</label>
+  </div>
+</div>
+<div class="board">
+  <div class="map">
+    <div class="sides"><strong class="team0">SOUNDER</strong><span id="score">—</span><strong class="team1">CINDER</strong></div>
+    <div class="row"><span class="soft" id="phase">CALDERA 07  /  СХЕМА КАРТЫ</span><span id="clock">—</span></div>
+    <svg id="arena" viewBox="-35 -36 70 72" role="img" aria-label="Caldera 07. Игроков можно выбрать в таблице рядом с картой.">
+      <g id="floor"></g><g id="paths"></g><g id="actors"></g>
+    </svg>
+    <div id="transport" hidden>
+      <div id="strip" aria-hidden="true"></div>
+      <input id="seek" type="range" aria-label="Момент повтора" step="1" min="0" max="1" value="0">
+      <div class="controls">
+        <button id="play" class="primary">Смотреть</button><button id="back" title="Назад на 2 секунды">−2 с</button><button id="ahead" title="Вперёд на 2 секунды">+2 с</button>
+        <select id="speed" aria-label="Скорость"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        <span id="time" class="digits"></span>
+      </div>
+      <p class="soft" id="detail"></p>
+    </div>
+    <div id="key" class="soft">Сетка 5 м · светлые контуры обозначают высокие укрытия</div>
+  </div>
+  <section id="intro">
+    <p class="eyebrow accent">Видео и тактика</p>
+    <h2>Выберите момент матча для разбора</h2>
+    <ol>
+      <li>Нажмите «Открыть повтор». В папке игры выберите <code>replays\riptide.replay</code> или <code>replays\caldera.replay</code>. Подойдут и свои серверные записи с теми же данными.</li>
+      <li>Перейдите к раунду, устранению или установке. Выберите игрока на схеме, чтобы увидеть его маршрут, оружие и запас патронов.</li>
+      <li>Поставьте метки начала и конца. Выберите камеру и добавьте план. Для рендера MP4 используйте клиент игры с FFmpeg.</li>
+    </ol>
+    <p class="soft">До 96 МиБ. Схема, статистика и монтаж работают локально. Имена игроков и содержимое записи остаются на компьютере.</p>
+  </section>
+  <div id="stats" hidden>
+    <section class="panel">
+      <div class="row"><h2>Игроки</h2><span class="soft">Выберите слот для камеры</span></div>
+      <div id="scoreboard"></div>
+      <p class="soft" id="personal"></p>
+    </section>
+    <section class="panel" id="timeline">
+      <div class="row"><h2>События</h2><select class="small" id="filter" aria-label="Тип события"><option value="all">Все в раунде</option><option value="goals">Устройство</option><option value="kills">Устранения</option><option value="me">Мой слот</option></select></div>
+      <p class="soft" id="matchinfo"></p>
+      <div id="marks"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="previous" class="small">← Предыдущее</button>
+        <button id="next" class="small">Следующее →</button>
+      </div>
+    </section>
+  </div>
+</div>
+<section id="editor" class="panel" hidden>
+  <div class="row"><div><h2>Монтаж</h2><p class="soft">Отметьте границы на шкале повтора. Обе метки входят в выбранный интервал.</p></div>
+    <div class="tools">
+      <label class="file">Открыть планы<input type="file" id="loadCuts" accept=".json,application/json"></label>
+      <label>FPS видео <select id="rate"><option selected>24</option><option>25</option><option>30</option><option>48</option><option>50</option><option>60</option></select></label>
+    </div>
+  </div>
+  <div id="editControls" class="tools">
+    <label>Начало <input id="from" type="number" min="0" step="any" value="0" aria-label="Начало в секундах"></label><button id="markIn" class="small">Поставить I</button>
+    <label>Конец <input id="to" type="number" min="0" step="any" value="0" aria-label="Конец в секундах"></label><button id="markOut" class="small">Поставить O</button>
+    <label>Вид <select id="camera"><option value="player">Игрок</option><option value="follow">За спиной</option><option value="map">Карта</option></select></label>
+    <label><input id="clean" type="checkbox"> Скрыть HUD</label>
+    <button id="add" class="primary">Добавить план</button>
+  </div>
+  <div class="tools">
+    <button id="moment">Взять событие</button><button id="watchCut">Просмотреть интервал</button>
+    <span id="momentName" class="soft"></span>
+  </div>
+  <div id="clipList"></div>
+  <div id="cuts"><strong id="total"></strong><span id="cutNote" role="status"></span></div>
+  <div id="export" class="tools">
+    <label>Видео <select id="size"></select></label>
+    <label>Графика <select id="preset"></select></label>
+    <button id="json">Сохранить JSON</button><button id="kit" class="primary">Скачать для Windows</button>
+  </div>
+  <p class="soft" id="instructions"></p>
+</section>
+<details>
+  <summary>Управление, статистика и ограничения</summary>
+  <div class="guide">
+    <p>Клавиша пробела запускает повтор или ставит его на паузу. Стрелки ← и → перематывают по одному снимку. I и O задают начало и конец плана. После работы с полями щёлкните по фону страницы, чтобы использовать клавиши.</p>
+    <p>Шкала повтора содержит 16 снимков в секунду. На неподвижной шкале видны отдельные снимки. Во время проигрывания позиции между ними интерполируются. Стрелка на фишке показывает направление взгляда. Перечёркнутые имена обозначают выбывших. Дым, устройство, броски и разрушенные укрытия читаются из записи.</p>
+    <p>В таблице указаны здоровье, устранения, смерти и деньги на момент просмотра. В статистике раунда суммируются события соответствующего слота, даже если игрок сменился. Сумма урона может превышать потерянное здоровье. Несколько попаданий возможны с одного выстрела. Установки и обезвреживания привязаны к последнему известному исполнителю действия.</p>
+    <p>Выберите событие, нажмите «Взять событие», затем «Добавить план». При импорте JSON сначала укажите частоту оригинального монтажа. Для комплектного <code>riptide.shots.json</code> это 24 FPS. После добавления планов частота фиксируется, чтобы сохранить длину фрагментов. Границы округляются до кадров видео. Движение свободных камер из импортированного JSON сохраняется в файле для клиента. Схема показывает матч сверху.</p>
+    <p>При обрыве записи можно просмотреть полностью записанные снимки с корректными контрольными суммами. Повреждённые данные и несовместимые версии отклоняются. Проверка целостности не подтверждает происхождение файла. Используйте доверенные записи и командные файлы.</p>
+  </div>
+</details>
+<footer>BREAKWATER  /  TIDE ENGINE · Локальный просмотр · Версия каталога e55fea1c</footer>
+</main>
+<div id="drag" hidden>Открыть файл .replay</div>
+<script type="application/json" id="caldera">{"bounds":[30,33],"spawns":[[0,28,0],[-2,29.04,0],[2,29.04,0],[-4,30.08,0],[4,30.08,0],[0,-28,1],[-2,-29.04,1],[2,-29.04,1],[-4,-30.08,1],[4,-30.08,1]],"sites":[[-22,-5,4.6],[22,-5,4.6]],"walls":[[0,33.5,62,1,4.7],[-30.5,0,1,66,1.2],[-29,24,2,11,5.4],[-29,-19,2,11,5.4],[-12,15,11,14,8.9],[-12,-15,11,14,7.2],[-18.9,12,1.8,3,3.7],[-27.1,12,1.8,3,3.7],[-12,0,2,7,2.9],[-15,2.7,4,1.6,1.6],[-9,-2.7,4,1.6,1.3],[-20,-26,3,7,4.3],[0,-33.5,62,1,4.7],[30.5,0,1,66,1.2],[29,24,2,11,5.4],[29,-19,2,11,5.4],[12,15,11,14,7.2],[12,-15,11,14,8.9],[18.9,12,1.8,3,3.7],[27.1,12,1.8,3,3.7],[12,0,2,7,2.9],[15,2.7,4,1.6,1.6],[9,-2.7,4,1.6,1.3],[20,-26,3,7,4.3],[-23.8,-5,12.4,10,1.3],[-23.8,2.47,8.4,0.38,0.2],[-23.8,2.09,8.4,0.38,0.4],[-23.8,1.71,8.4,0.38,0.5],[-23.8,1.33,8.4,0.38,0.7],[-23.8,0.95,8.4,0.38,0.9],[-23.8,0.57,8.4,0.38,1.1],[-23.8,0.19,8.4,0.38,1.3],[-23.8,-12.47,8.4,0.38,0.2],[-23.8,-12.09,8.4,0.38,0.4],[-23.8,-11.71,8.4,0.38,0.5],[-23.8,-11.33,8.4,0.38,0.7],[-23.8,-10.95,8.4,0.38,0.9],[-23.8,-10.57,8.4,0.38,1.1],[-23.8,-10.19,8.4,0.38,1.3],[1.75,6,6.7,1.8,3.1],[-1.75,-8,6.7,1.8,3.1],[-4.8,10,3.4,1.4,1.2],[4.8,-11.5,3.4,1.4,1.2],[-3,23,2.25,1.7,1.3],[5.1,17,2.5,3.6,1.7],[-5.3,3.3,2,2,2.3],[3,-1.7,3,2.1,1.3],[-2,-14,3.3,2,1.6],[4,-23,3.5,1.8,1.4],[-8,29,3.3,2.5,1.8],[10,26,3.4,2.1,1.3],[-10,-26,3.4,2,1.5],[14,-28,4.1,2,2.1],[-22,22,2.5,4.5,1.3],[23,20,3.5,2,1.4],[-25,5,2.4,4,2.2],[20,4,3.9,2,2.6],[26,1,2,2,1.3],[-21,-5,2.8,2.4,2.5],[-26,-7,2.5,3,3.8],[22,-6,3,2.4,1.4],[26,-4,2.4,3.2,2.5],[23,-16,3.5,2,1.4],[-24,-18,2.6,4,2.5],[-13,-5.6,2.8,1.5,1.3],[14,-5,2.5,2,1.3]],"ladders":[[-17.35,-5]],"props":[[-6,22.7],[6,9],[6,-22.7],[-6,-8.7],[-23,13.85],[23,13.85]]}</script>
+<script id="tape">
+// TIDEPLAY v7. Keep this reader in sync with game/shared/src/replay.rs,
+// game/shared/src/validation.rs and the versioned Caldera catalogue.
+// This is for recorded files only. It has no connection to a running match.
+const Tape = (() => {
+  'use strict';
+  const CONTENT=0xe55fea1c, MAX_RECORD=(1180-16)*8, HZ=16;
+  const MAX_BYTES=96*1024*1024, MAX_SAMPLES=100000, MAX_MARKERS=65536;
+  const weapons=[{"name":"Rift 27","slot":0,"clip":28,"reserve":84},{"name":"Aster 9","slot":1,"clip":14,"reserve":42},{"name":"Kestrel 1","slot":0,"clip":6,"reserve":24},{"name":"Flux 4","slot":0,"clip":34,"reserve":102},{"name":"Quarry 6","slot":0,"clip":6,"reserve":30},{"name":"Fin 8","slot":2,"clip":1,"reserve":0},{"name":"Mist 2","slot":3,"clip":1,"reserve":0},{"name":"Pulse 3","slot":3,"clip":1,"reserve":0}];
+  const modeNames=['Реле','Deathmatch','Team Deathmatch','Тренировка'];
+  const phases=['Покупка','В игре','Установлено','Итог','Финал'];
+  const reasons=['Устранение','Время вышло','Обезвреживание','Детонация','По очкам','Ничья'];
+  const squads=['Sounder','Cinder'];
+  const sources=['Выстрел','След','Попадание','Устранение','Шаг','Перезарядка',
+    'Граната','Разрушение','Установка','Обезвреживание'];
+  const rates=[24,25,30,48,50,60];
+  function check(ok,message){if(!ok)throw Error(message);}
+  // The engine uses FNV-1a for accidental corruption, never for authentication.
+  function fingerprint(bytes) {
+    let h=2166136261;
+    for(let i=0;i<bytes.length;i++) h=Math.imul(h^bytes[i],16777619);
+    return h>>>0;
+  }
+  // Postcard integers use LEB128 except u8. Floats are little endian.
+  class Cursor {
+    constructor(bytes,offset,length) {
+      this.bytes=bytes;
+      this.dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      this.i=offset;
+      this.end=offset+length;
+    }
+    need(n){check(this.i+n<=this.end,'Оборванное поле записи.');}
+    finish(){check(this.i===this.end,'Лишние данные в записи.');}
+    byte(max=255){
+      this.need(1);
+      const v=this.bytes[this.i++];
+      check(v<=max,'Значение за пределами формата.');
+      return v;
+    }
+    bool(){return this.byte(1)===1;}
+    integer(max=4294967295){
+      let n=0;
+      for(let i=0,factor=1;i<5;i++,factor*=128){
+        const v=this.byte();
+        n+=(v&127)*factor;
+        if(!(v&128)){
+          check(n<=max && (!i||v!==0),'Недопустимое целое число.');
+          return n;
+        }
+      }
+      throw Error('Слишком длинное целое число.');
+    }
+    word(){return this.integer(65535);}
+    f(min=-Infinity,max=Infinity){
+      this.need(4);
+      const v=this.dv.getFloat32(this.i,true);this.i+=4;
+      check(Number.isFinite(v)&&v>=min&&v<=max,'Недопустимая координата или длительность.');
+      return v;
+    }
+    vector(){
+      const p=[this.f(),this.f(),this.f()];
+      check(p.every(x=>Math.abs(x)<16384),'Координаты за границами мира.');
+      return p;
+    }
+    name(){
+      const length=this.integer(72);
+      this.need(length);
+      const end=this.i+length;
+      let encoded='';
+      while(this.i<end)encoded+='%'+this.byte().toString(16).padStart(2,'0');
+      let value;
+      try{value=decodeURIComponent(encoded);}catch{throw Error('Ошибка UTF-8 в имени игрока.');}
+      check([...value].length<=18 && value.trim()===value &&
+        !/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/u.test(value),
+        'Некорректное имя игрока.');
+      return value;
+    }
+    list(max,next){
+      const count=this.integer(max), values=[];
+      for(let i=0;i<count;i++)values.push(next());
+      return values;
+    }
+    header(){
+      check(this.integer()===7,'Нужна запись Breakwater формата 7.');
+      check(this.integer()===CONTENT,'Нужна запись Caldera 07 с набором данных e55fea1c.');
+      const mode=this.byte(3),hz=this.word();
+      const sec=()=>this.f(.1,3600);
+      const buy=sec(),live=sec(),fuse=sec(),plant=sec(),disarm=sec(),intermission=sec();
+      const half=this.byte(99),limit=this.word(),respawn=sec();
+      const speed=this.f(Math.fround(.45),Math.fround(1.45)),friendly=this.bool();
+      check((hz===64||hz===128)&&half>0&&limit>0,'Недопустимые параметры матча.');
+      this.finish();
+      return {mode,hz,buy,live,fuse,plant,disarm,intermission,half,limit,respawn,speed,friendly};
+    }
+    status(){
+      const phase=this.byte(4),remaining=this.f(0,3600),round=this.word();
+      const score=[this.word(),this.word()],attack=this.byte(1);
+      const device=this.bool()?this.vector():null,site=this.byte(1);
+      const actor=this.bool()?this.byte(9):null,progress=this.f(0,1);
+      const victor=this.bool()?this.byte(1):null,reason=this.bool()?this.byte(5):null;
+      const losses=[this.byte(),this.byte()];
+      return {phase,remaining,round,score,attack,device,site,actor,progress,victor,reason,losses};
+    }
+    player(id){
+      check(this.byte()===id&&this.byte()===Math.floor(id/5),'Некорректный слот игрока.');
+      const name=this.name(),bot=this.bool();
+      const p=this.vector(),v=this.vector(),grounded=this.bool(),duck=this.bool();
+      this.byte(3);this.bool();
+      const yaw=this.f(-3.150001,3.150001),pitch=this.f(-1.550001,1.550001);
+      const guns=[];
+      for(let i=0;i<4;i++) {
+        if(!this.bool()){guns.push(null);continue;}
+        const kind=this.byte(7),w=weapons[kind];
+        check(w.slot===i,'Ошибка в списке оружия.');
+        guns.push({kind,ammo:this.byte(w.clip),reserve:this.integer(w.reserve)});
+      }
+      const slot=this.byte(3),gun=guns[slot];
+      check(gun,'Активный слот снаряжения пуст.');
+      const cooldown=this.f(0,4),reload=this.f(0,10),draw=this.f(0,1);
+      const rx=this.f(),ry=this.f();
+      check(rx*rx+ry*ry<=1.000001,'Ошибочная отдача.');
+      this.byte();this.bool();
+      const since=this.f(0),shots=this.word(),zoom=this.bool();
+      const hp=this.byte(100),armor=this.byte(100),credits=this.integer(16000);
+      const kills=this.word(),deaths=this.word(),points=this.word();
+      this.f(0); this.f(0); this.f(0);
+      const tool=this.bool();
+      return {id,name,bot,p,v,grounded,duck,yaw,pitch,gun,cooldown,reload,draw,since,shots,zoom,
+        hp,armor,credits,kills,deaths,points,tool};
+    }
+    event(){
+      const type=this.byte(9);
+      switch(type) {
+        case 0:return {type,source:this.byte(9),kind:this.byte(7),p:this.vector(),dir:this.vector()};
+        case 1:return {type,source:this.byte(9),p:this.vector(),normal:this.vector(),surface:this.byte(3)};
+        case 2:return {type,source:this.byte(9),victim:this.byte(9),zone:this.byte(2),damage:this.word(),kill:this.bool()};
+        case 3:return {type,source:this.byte(9),victim:this.byte(9),kind:this.byte(7),head:this.bool()};
+        case 4:return {type,source:this.byte(9),p:this.vector(),surface:this.byte(3)};
+        case 5:return {type,source:this.byte(9),p:this.vector()};
+        case 6:return {type,p:this.vector(),smoke:this.bool()};
+        default:return {type,p:this.vector()};
+      }
+    }
+    frame(){
+      const tick=this.integer(),status=this.status(),players=[];
+      for(let id=0;id<10;id++)players.push(this.player(id));
+      const broken=this.integer();
+      const flying=this.list(30,()=>{
+        const p=this.vector(),v=this.vector(),owner=this.byte(9),kind=this.byte(7);
+        check(kind===6||kind===7,'Ошибка в списке гранат.');
+        return {p,v,owner,kind,age:this.f(0,Math.fround(1.65))};
+      });
+      const smoke=this.list(8,()=>({p:this.vector(),age:this.f(0,13)}));
+      const events=this.list(96,()=>this.event());
+      this.finish();
+      return {tick,status,players,broken,flying,smoke,events};
+    }
+  }
+  function record(bytes,offset,verify=true) {
+    check(offset+8<=bytes.length,'Нет заголовка кадра.');
+    const v=new DataView(bytes.buffer,bytes.byteOffset+offset,8);
+    const len=v.getUint32(0,true),from=offset+8;
+    check(len>0 && len<=MAX_RECORD,'Неверный размер кадра.');
+    check(from+len<=bytes.length,'Неполная запись.');
+    if(verify)check(fingerprint(bytes.subarray(from,from+len))===v.getUint32(4,true),
+        'Контрольная сумма не совпадает.');
+    return new Cursor(bytes,from,len);
+  }
+
+  function totals(){
+    return Array.from({length:10},()=>({shots:0,hits:0,damage:0,kills:0,head:0,deaths:0,plants:0,defuses:0}));
+  }
+  function consume(t,e,actor) {
+    if(e.type===0)t[e.source].shots++;
+    else if(e.type===2){t[e.source].hits++;t[e.source].damage+=e.damage;}
+    else if(e.type===3){
+      t[e.source].kills++;
+      t[e.source].head+=Number(e.head);
+      t[e.victim].deaths++;
+    } else if(actor!=null && e.type===8)t[actor].plants++;
+    else if(actor!=null && e.type===9)t[actor].defuses++;
+  }
+  class Index {
+    constructor(bytes) {
+      check(bytes && bytes.length>=16 && bytes.length<=MAX_BYTES,'Нужна запись размером до 96 МиБ.');
+      check(String.fromCharCode(...bytes.subarray(0,8))==='TIDEPLAY','Выберите файл .replay из Breakwater.');
+      const header=record(bytes,8);
+      this.rules=header.header();
+      this.bytes=bytes;
+      this.offset=header.end;
+      this.rows=[];
+      this.slots=[];
+      this.missing=Array.from({length:10},()=>[]);
+      this.rounds=[];
+      this.marks=[];
+      this.events=Array(10).fill(0);
+      this.totals=totals();
+      this.cache=new Map();
+      this.prev=null;
+      this.tail=0;
+      this.done=false;
+    }
+    advance(limit=256) {
+      check(Number.isInteger(limit)&&limit>0,'Нужен блок кадров.');
+      while(!this.done && limit-->0) {
+        const {offset,bytes}=this,i=this.rows.length;
+        // The native reader keeps complete records from interrupted recordings.
+        const tail=bytes.length-offset;
+        let len=0;
+        if(tail>=8){
+          len=new DataView(bytes.buffer,bytes.byteOffset+offset,4).getUint32(0,true);
+          check(len>0&&len<=MAX_RECORD,'Повреждён размер записи № '+(i+1)+'.');
+        }
+        if(tail<len+8) {
+          check(i>0,'Нет полных снимков матча.');
+          this.tail=tail;
+          this.done=true;
+          this.duration=(i-1)/HZ;
+          this.rounds.at(-1).end=i-1;
+          break;
+        }
+        check(i<MAX_SAMPLES,'Превышен лимит в 100 000 снимков.');
+        try {
+          const frame=record(bytes,offset).frame();
+          this.accept(i,frame);
+          this.rows.push(offset);
+          this.offset+=8+len;
+        } catch(error) {
+          throw Error('Снимок '+(i+1)+' · '+error.message);
+        }
+      }
+      return this.done;
+    }
+    accept(i,frame) {
+      const s=frame.status;
+      let rd=this.rounds.at(-1);
+      const first=!rd||rd.round!==s.round;
+      const actor=first?null:this.prev.actor;
+      if(first) {
+        check(this.rounds.length<1024,'Слишком много раундов для просмотра.');
+        if(rd)rd.end=i-1;
+        rd={round:s.round,start:i,end:i,attack:s.attack,first:this.marks.length,totals:totals()};
+        this.rounds.push(rd);
+      }
+      const mark=(type,camera,lead,extra={})=>{
+        check(this.marks.length<MAX_MARKERS,'Превышен лимит событий.');
+        this.marks.push({type,i,camera,round:s.round,ri:this.rounds.length-1,
+          start:Math.max(rd.start/HZ,i/HZ-lead),...extra});
+      };
+      if(first)mark('round',null,0,{attack:s.attack});
+      for(const e of frame.events){
+        this.events[e.type]++;
+        consume(this.totals,e,actor);
+        consume(rd.totals,e,actor);
+        if(e.type===3) {
+          mark('kill',e.source,2.5,{victim:e.victim,kind:e.kind,head:e.head,
+            who:frame.players[e.source].name,target:frame.players[e.victim].name});
+        } else if(e.type===8)mark('plant',actor,this.rules.plant+.6,{site:s.site});
+        else if(e.type===9)mark('defuse',actor,this.rules.disarm+.6,{site:s.site});
+      }
+      if(s.phase>=3 && (first||this.prev.phase<3))
+        mark('result',null,2,{score:s.score,reason:s.reason,victor:s.victor});
+      rd.last=this.marks.length;
+      rd.score=s.score;
+      rd.reason=s.reason;
+      rd.victor=s.victor;
+      this.slots.push(frame.players.reduce((mask,p)=>p.name?mask|(1<<p.id):mask,0));
+      for(const p of frame.players)if(!p.name)this.missing[p.id].push(i);
+      this.prev=s;
+    }
+    at(i) {
+      check(Number.isInteger(i)&&i>=0&&i<this.rows.length,'Время за пределами записи.');
+      let frame=this.cache.get(i);
+      if(!frame) {
+        frame=record(this.bytes,this.rows[i],false).frame();
+        if(this.cache.size>=96)this.cache.delete(this.cache.keys().next().value);
+        this.cache.set(i,frame);
+      }
+      return frame;
+    }
+    sample(seconds) {
+      check(Number.isFinite(seconds),'Не указано время повтора.');
+      const pos=Math.min(this.rows.length-1,Math.max(0,seconds*HZ));
+      const i=Math.floor(pos),f=this.at(i),t=pos-i;
+      if(!t||i+1===this.rows.length)return f;
+      const g=this.at(i+1);
+      if(f.status.round!==g.status.round || g.tick<=f.tick)return f;
+      const mix=(a,b)=>a+(b-a)*t;
+      const status={...f.status};
+      if(f.status.phase===g.status.phase) {
+        status.remaining=mix(f.status.remaining,g.status.remaining);
+        if(f.status.actor===g.status.actor)status.progress=mix(f.status.progress,g.status.progress);
+      }
+      const players=f.players.map((a,j)=>{
+        const b=g.players[j];
+        if((!a.hp)!==(!b.hp) || a.name!==b.name ||
+            a.p.reduce((n,v,k)=>n+(b.p[k]-v)**2,0)>9)return a;
+        const p=a.p.map((v,k)=>mix(v,b.p[k]));
+        const d=b.yaw-a.yaw;
+        const yaw=a.yaw+Math.atan2(Math.sin(d),Math.cos(d))*t;
+        return {...a,p,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),pitch:mix(a.pitch,b.pitch)};
+      });
+      return {...f,players,status};
+    }
+    occupied(slot,from,to) {
+      const gaps=this.missing[slot];
+      let lo=0,hi=gaps.length;
+      while(lo<hi){
+        const m=(lo+hi)>>1;
+        if(gaps[m]<from)lo=m+1;else hi=m;
+      }
+      return lo===gaps.length||gaps[lo]>to;
+    }
+    roundIndex(i) {
+      let lo=0,hi=this.rounds.length;
+      while(lo+1<hi){
+        const m=(lo+hi)>>1;
+        if(this.rounds[m].start>i)hi=m;else lo=m;
+      }
+      return lo;
+    }
+  }
+  function parse(bytes) {
+    const t=new Index(bytes);
+    while(!t.advance(1024)){}
+    return t;
+  }
+  function caption(m) {
+    switch(m.type) {
+      case 'round':return 'Раунд '+m.round+' · '+squads[m.attack]+' атакует';
+      case 'kill':return (m.who||'№'+(m.camera+1))+' → '+(m.target||'№'+(m.victim+1))+
+        ' · '+weapons[m.kind].name+(m.head?' · голова':'');
+      case 'plant':return 'Установка · '+(m.site?'B':'A');
+      case 'defuse':return 'Обезвреживание · '+(m.site?'B':'A');
+      case 'result':return (reasons[m.reason]||'Итог')+' · '+m.score.join(' : ');
+    }
+  }
+  // Match game/client/src/playback/{cuts,capture}.rs. POV uses one-based slots.
+  function validate(tape,cuts,rate) {
+    check(rates.includes(rate),'Неподдерживаемая частота видео.');
+    check(Array.isArray(cuts)&&cuts.length>0&&cuts.length<=1024,'Нужно от 1 до 1024 планов.');
+    let total=0;
+    const keys=['seek','frames','camera','pov','pose','to_pose','clean'];
+    const list=cuts.map((cut,n)=>{
+      const assert=(v,s)=>check(v,'План '+(n+1)+' · '+s);
+      assert(cut&&typeof cut==='object'&&!Array.isArray(cut)&&Object.keys(cut).every(k=>keys.includes(k)),
+        'неверные поля');
+      const {seek,frames,camera='player',pov,clean=false}=cut;
+      assert(Number.isFinite(seek)&&seek>=0&&Number.isInteger(frames)&&frames>0,'проверьте начало и длину');
+      const start=Math.fround(seek),last=start+(frames-1)/rate;
+      assert(last<=tape.duration+.000001,'конец за пределами повтора');
+      assert(['player','follow','map','free'].includes(camera)&&typeof clean==='boolean','проверьте вид камеры');
+      if(pov!=null){
+        assert(Number.isInteger(pov)&&pov>=1&&pov<=10,'укажите игрока от 1 до 10');
+        const end=Math.min(tape.rows.length-1,Math.floor(Math.fround(last)*HZ));
+        assert(tape.occupied(pov-1,Math.floor(start*HZ),end),'слот игрока пуст');
+      }
+      for(const p of [cut.pose,cut.to_pose]){
+        if(p==null)continue;
+        assert(camera==='free'&&Array.isArray(p)&&p.length===6&&p.every(Number.isFinite),
+          'нужна свободная камера с шестью параметрами');
+        const [x,y,z,yaw,pitch,fov]=p;
+        assert(Math.abs(x)<=70&&Math.abs(z)<=70&&y>=.16&&y<=55&&Math.abs(yaw)<=360&&
+          Math.abs(pitch)<=88&&fov>=20&&fov<=92,'камера за допустимыми границами');
+      }
+      assert(cut.to_pose==null||(cut.pose!=null&&frames>=2),'для движения нужны две позы и два кадра');
+      total+=frames;
+      assert(total<=4294967295,'слишком много кадров');
+      return {...cut,camera};
+    });
+    const json=JSON.stringify(list,null,2)+'\n';
+    check(json.length<=262144,'Список планов больше 256 КиБ.');
+    return {list,json,total,duration:total/rate};
+  }
+  function makeCut(tape,start,end,rate,camera,pov,clean){
+    check(Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end>=start&&end<=tape.duration,
+      'Укажите границы в пределах записи.');
+    const first=Math.fround(start);
+    const frames=1+Math.floor((end-first+.000001)*rate);
+    const cut={seek:first,frames,camera,clean};
+    if(camera==='player'||camera==='follow')cut.pov=pov;
+    return validate(tape,[cut],rate).list[0];
+  }
+  return {Index,parse,validate,makeCut,caption,weapons,modeNames,phases,reasons,squads,sources,
+    HZ,MAX_BYTES,rates,fingerprint};
+})();
+</script>
+<script id="zip">
+// Uncompressed ZIP for the offline Windows export files. No network
+// requests, external libraries, compression streams or browser extensions.
+const RoomZip = (() => {
+  function utf8(s) {
+    return Uint8Array.from(encodeURIComponent(s).replace(/%([0-9a-f]{2})/gi,
+      (_, hex) => String.fromCharCode(parseInt(hex, 16))), ch => ch.charCodeAt(0));
+  }
+  function checksum(bytes) {
+    let crc = 0xffffffff;
+    for (const b of bytes) {
+      crc ^= b;
+      for (let bit = 0; bit < 8; bit++) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  function make(files) {
+    const chunks = [];
+    let offset = 0;
+    const append = b => { chunks.push(b); offset += b.length; };
+    const u16 = v => append(Uint8Array.of(v, v >>> 8));
+    const u32 = v => { u16(v); u16(v >>> 16); };
+    const list = Object.entries(files).map(([path, contents]) => {
+      if (!/^[\w.-]+(\/[\w.-]+)*$/.test(path) ||
+          path.split('/').some(s => s === '.' || s === '..')) throw Error('Invalid ZIP path');
+      const bytes = typeof contents === 'string' ? utf8(contents) : contents;
+      return { name: utf8(path), bytes, size: bytes.length, crc: checksum(bytes), pos: 0 };
+    });
+    function header(f) {
+      u16(20); u16(0x0800); u16(0); u16(0); u16(0x21);
+      u32(f.crc); u32(f.size); u32(f.size);
+      u16(f.name.length); u16(0);
+    }
+    for (const f of list) {
+      f.pos = offset;
+      u32(0x04034b50); header(f); append(f.name); append(f.bytes);
+    }
+    const start = offset;
+    for (const f of list) {
+      u32(0x02014b50); u16(20); header(f);
+      u16(0); u16(0); u16(0); u32(0); u32(f.pos); append(f.name);
+    }
+    const end = offset;
+    u32(0x06054b50); u16(0); u16(0); u16(list.length); u16(list.length);
+    u32(end - start); u32(start); u16(0);
+    const out = new Uint8Array(offset);
+    let cursor = 0;
+    for (const b of chunks) { out.set(b, cursor); cursor += b.length; }
+    return out;
+  }
+  return { make, utf8, checksum };
+})();
+</script>
+<script id="deck">
+// Never embed a replay name, path, team name, chat text or other user data
+// into executable commands. Only fixed paths and enumerated choices enter a CMD.
+const Deck = (() => {
+  'use strict';
+  const sizes=['1280x720','1600x900','1920x1080','2560x1440','3440x1440','3840x2160'];
+  const presets=['Competitive','Low','Medium','High','Ultra'];
+  const kinds=new WeakMap();
+  function source(tape) {
+    if(kinds.has(tape))return kinds.get(tape);
+    const b=tape.bytes;
+    let name='input';
+    if(b.length===1087552&&Tape.fingerprint(b)===0x67650428)name='caldera';
+    if(b.length===1892177&&Tape.fingerprint(b)===0x8545ba98)name='riptide';
+    kinds.set(tape,name);
+    return name;
+  }
+  function files(tape,shots,rate,size,preset) {
+    if(!sizes.includes(size)||!presets.includes(preset))throw Error('Выберите разрешение и пресет.');
+    const plan=Tape.validate(tape,shots,rate);
+    const known=source(tape);
+    const replay=known==='input'?'input.replay':'..\\replays\\'+known+'.replay';
+    const cmd=[
+      '@echo off',
+      'setlocal EnableExtensions DisableDelayedExpansion',
+      'set "ERRORLEVEL="',
+      'set "RANDOM="',
+      'pushd "%~dp0" || exit /b 1',
+      'if not exist "..\\breakwater.exe" goto missing',
+      'if not exist "..\\assets\\catalog.json" goto missing',
+      'if not exist "'+replay+'" goto recording',
+      'if not exist "shots.json" goto missing',
+      'set "BREAKWATER_ASSETS=%~dp0..\\assets"',
+      'set "OUT=..\\clips\\desk-%RANDOM%-%RANDOM%.mp4"',
+      'echo BREAKWATER  /  REPLAY DESK',
+      'echo Rendering '+plan.total+' frames at '+rate+' fps. FFmpeg with libx264 is required.',
+      'echo Do not close the game before the export finishes.',
+      'start "" /b /wait "..\\breakwater.exe" --replay "'+replay+'" --sequence shots.json --size '+size+
+        ' --preset '+preset+' --fps '+rate+' --movie "%OUT%" >"export.log" 2>&1',
+      'if not "%ERRORLEVEL%"=="0" goto failed',
+      'if not exist "%OUT%" goto failed',
+      'echo Saved "%OUT%"',
+      'popd','pause','exit /b 0','',
+      ':missing','echo Extract the Desk folder next to breakwater.exe.','goto error','',
+      ':recording','echo Missing "'+replay+'". Check Desk\\README.txt.','goto error','',
+      ':failed','echo Export failed. Check Desk\\export.log and your FFmpeg installation.','',
+      ':error','popd','pause','exit /b 1',''
+    ].join('\r\n');
+    const note=[
+      'BREAKWATER  /  REPLAY DESK',
+      '',
+      'Распакуйте папку Desk рядом с breakwater.exe в полной версии игры.',
+      known==='input'?'Скопируйте запись, с которой создан план, в Desk под именем input.replay.':
+        'Используется запись из комплекта игры · replays\\'+known+'.replay',
+      'Для MP4 требуется FFmpeg с поддержкой libx264 в PATH или переменная BREAKWATER_FFMPEG.',
+      'Запустите Desk\\Render.cmd. Не закрывайте игру до завершения экспорта.',
+      'Файл появится в папке clips. Вывод программы сохраняется в Desk\\export.log.',
+      'При повторном экспорте проверьте, что shots.json и Render.cmd взяты из одного архива.',
+      '',
+      plan.list.length+' планов · '+plan.total+' кадров · '+rate+' FPS · '+size+' · '+preset,
+      'Используйте только доверенные записи. Перед публикацией проверьте видимость имён игроков.',
+      ''
+    ].join('\r\n');
+    return {'Desk/Render.cmd':cmd,'Desk/shots.json':plan.json,'Desk/README.txt':'\ufeff'+note};
+  }
+  return {files,source,sizes,presets};
+})();
+</script>
+<script id="view">
+'use strict';
+(() => {
+  const $=id=>document.getElementById(id);
+  const map=JSON.parse($('caldera').textContent), H=Tape.HZ;
+  const colors=['#68efce','#ff986a'],views={player:'Игрок',follow:'За спиной',map:'Карта',free:'Свободная'};
+  const rowEls=[], eventEls=new Map();
+  let tape=null, at=0, playing=false, stamp=0, request=0, until=null;
+  let slot=0, ri=-1, selected=null, cuts=[], generation=0, importId=0, lastPaths='';
+  const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+  const f2=v=>v.toFixed(2).replace('.',',');
+  function clock(seconds,fraction=false) {
+    const ticks=Math.round(seconds*(fraction?100:1))*(fraction?1:100);
+    const part=n=>String(n).padStart(2,'0');
+    return part(Math.floor(ticks/6000))+':'+part(Math.floor(ticks/100)%60)+
+      (fraction?'.'+part(ticks%100):'');
+  }
+  function node(parent,tag,cls,value) {
+    const n=document.createElement(tag);
+    if(cls)n.className=cls;
+    if(value!=null)n.textContent=String(value);
+    parent.append(n);
+    return n;
+  }
+  function button(parent,title,cls,fn) {
+    const b=node(parent,'button',cls,title);
+    b.addEventListener('click',fn);
+    return b;
+  }
+  function option(parent,value,title) {
+    const n=node(parent,'option','',title);
+    n.value=String(value);
+  }
+  function svg(parent,tag,attr,label) {
+    const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [k,v] of Object.entries(attr))n.setAttribute(k,String(v));
+    if(label!=null)n.textContent=String(label);
+    parent.append(n);
+    return n;
+  }
+  function line(p,x1,y1,x2,y2,stroke,width=.08,more={}) {
+    return svg(p,'line',{x1,y1,x2,y2,stroke,'stroke-width':width,...more});
+  }
+  function circle(p,cx,cy,r,fill,more={}){return svg(p,'circle',{cx,cy,r,fill,...more});}
+  function text(p,x,y,value,fill,size=1.3,attr={}) {
+    return svg(p,'text',{x,y,fill,'font-size':size,'text-anchor':'middle','font-weight':700,
+      'dominant-baseline':'central',...attr},value);
+  }
+  function floor(){
+    const p=$('floor'),[width,height]=map.bounds;
+    p.replaceChildren();
+    svg(p,'rect',{x:-width,y:-height,width:width*2,height:height*2,fill:'#102a38'});
+    for(let x=-30;x<=30;x+=5) {
+      line(p,x,-33,x,33,'#1d3d4d');
+      line(p,-30,x,30,x,'#1d3d4d');
+      if(x%10===0) {
+        text(p,x,35,x,'#7194a8',1.02);
+        text(p,-33,x,x,'#7194a8',1.02);
+      }
+    }
+    for(const [x,z,w,d,top] of map.walls){
+      const high=top>=2.1;
+      svg(p,'rect',{x:x-w/2,y:z-d/2,width:w,height:d,fill:high?'#2f5266':'#1b3c4d',
+        stroke:high?'#688a9a':'#537585','stroke-width':.1,rx:.11});
+    }
+    for(const [x,z] of map.ladders){
+      for(let i=-2;i<=2;i++)line(p,x+i*.22,z-.58,x+i*.22,z+.58,'#f4d698',.12);
+    }
+    for(const [x,z,side] of map.spawns)circle(p,x,z,.33,colors[side],{opacity:.36});
+    for(const [i,[x,z,r]] of map.sites.entries()){
+      circle(p,x,z,r,'#ffbd65',{'fill-opacity':.10,stroke:'#e8bc7e','stroke-width':.15,'stroke-dasharray':'.66 .42'});
+      text(p,x,z,i?'B':'A','#f1c785',3.35);
+    }
+    text(p,0,-34.8,'N  ↑','#84a5b5',1.1);
+    line(p,33,25,33,30,'#84a5b5',.16);
+    line(p,32.5,25,33.5,25,'#84a5b5',.16);
+    line(p,32.5,30,33.5,30,'#84a5b5',.16);
+    text(p,33,31.7,'5 м','#84a5b5',1.1);
+  }
+  function paths(i){
+    const key=[i,slot,$('trails').checked].join('/');
+    if(key===lastPaths)return;
+    lastPaths=key;
+    const layer=$('paths');
+    layer.replaceChildren();
+    if(!$('trails').checked)return;
+    const begin=Math.max(i-3*H,tape.rounds[ri].start);
+    const path=Array(10).fill('');
+    let prev=null;
+    for(let j=begin;j<=i;j++){
+      const list=tape.at(j).players;
+      for(const p of list) {
+        const a=prev?.[p.id];
+        if(!p.name||!p.hp)continue;
+        const skip=!a||!a.hp||a.name!==p.name||
+          (p.p[0]-a.p[0])**2+(p.p[2]-a.p[2])**2>9;
+        path[p.id]+=(skip?'M':'L')+p.p[0].toFixed(2)+' '+p.p[2].toFixed(2);
+      }
+      prev=list;
+    }
+    for(const [j,d] of path.entries()) if(d.includes('L'))svg(layer,'path',{
+      d,fill:'none',stroke:colors[Number(j>=5)],opacity:j===slot ? .9 : .36,'stroke-width':j===slot ? .36 : .19,
+      'stroke-linecap':'round','stroke-linejoin':'round'});
+  }
+  function board(frame,i) {
+    paths(i);
+    const layer=$('actors');
+    layer.replaceChildren();
+    for(const [index,[x,z]] of map.props.entries())if(!(frame.broken&(1<<index))){
+      svg(layer,'rect',{x:x-.36,y:z-.36,width:.72,height:.72,fill:'#bb9565',stroke:'#ffe7bf','stroke-width':.09});
+    }
+    for(const {p,age} of frame.smoke){
+      const radius=3.54*Math.min(1,age*2.15)*clamp((13-age)*.56,0,1);
+      circle(layer,p[0],p[2],radius,'#b3c3d2',{opacity:.45});
+    }
+    for(const {p,kind} of frame.flying)circle(layer,p[0],p[2],.36,kind===6?'#e4f5ff':'#ffd94f');
+    const st=frame.status;
+    if(st.device) {
+      const [x,,z]=st.device;
+      circle(layer,x,z,1.22,'#ffcb64',{'fill-opacity':.20,stroke:'#ffcd76','stroke-width':.12});
+      svg(layer,'rect',{x:x-.53,y:z-.53,width:1.06,height:1.06,fill:'#ffd079',transform:'rotate(45 '+x+' '+z+')'});
+    }
+    for(const e of frame.events)if(e.type===0){
+      line(layer,e.p[0],e.p[2],e.p[0]+e.dir[0]*3,e.p[2]+e.dir[2]*3,'#ffdc89',.17);
+    }
+    // Paint the selected participant last, including at crowded spawn points.
+    for(const id of [0,1,2,3,4,5,6,7,8,9].filter(n=>n!==slot).concat(slot)){
+      const p=frame.players[id];
+      if(!p.name)continue;
+      const [x,,z]=p.p,selectedPlayer=id===slot;
+      const col=colors[Number(id>=5)];
+      const unit=svg(layer,'g',{class:'unit',transform:'translate('+x+' '+z+')'});
+      const tip=p.name+' · '+p.hp+' HP · '+Tape.weapons[p.gun.kind].name;
+      svg(unit,'title',{},tip);
+      unit.addEventListener('pointerdown',()=>choose(id));
+      if(selectedPlayer)circle(unit,0,0,1.62,'none',{stroke:'#fff','stroke-width':.15});
+      if(st.actor===id)circle(unit,0,0,1.89,'none',{stroke:'#ffe07e','stroke-width':.30,
+        'stroke-dasharray':(st.progress*11.875)+' 12',transform:'rotate(-90)'});
+      if(!p.hp){
+        circle(unit,0,0,.78,'#182732',{class:'disc',opacity:.72});
+        line(unit,-.48,-.48,.48,.48,col,.23);
+        line(unit,-.48,.48,.48,-.48,col,.23);
+        continue;
+      }
+      svg(unit,'path',{d:'M-.58 -.99 L0 -2.17 .58 -.99Z',transform:'rotate('+(p.yaw*180/Math.PI)+')',
+        fill:col,stroke:'#0a1a22','stroke-width':.12});
+      circle(unit,0,0,1.03,col,{class:'disc',stroke:'#0a1a22','stroke-width':.18});
+      text(unit,0,0,id+1,'#071b23',1.27);
+      if($('names').checked || selectedPlayer){
+        const labelX=clamp(x,-27.5,27.5)-x,labelY=z>29?-2.55:2.48;
+        const tag=[...p.name].slice(0,11).join('');
+        text(unit,labelX,labelY,tag,selectedPlayer?'#fff':col,1.18,
+          {'paint-order':'stroke',stroke:'#091722','stroke-width':.53,'stroke-linejoin':'round'});
+      }
+    }
+  }
+  function scoreRows(){
+    const grid=$('scoreboard');grid.replaceChildren();rowEls.length=0;
+    const top=node(grid,'div','player header');
+    for(const name of ['№','Игрок','HP','У / С','¤'])node(top,'span','',name);
+    for(let j=0;j<10;j++){
+      const btn=button(grid,'','player',()=>choose(j));
+      const cells=Array.from({length:5},()=>node(btn,'span'));
+      cells[0].textContent=String(j+1);
+      cells[1].className='who';
+      rowEls.push({btn,cells});
+    }
+  }
+  function choose(id) {
+    if(!tape)return;
+    slot=id;
+    renderEvents();
+    paint();
+  }
+  function stats(frame) {
+    const rd=tape.rounds[ri];
+    for(const p of frame.players){
+      const {btn,cells}=rowEls[p.id];
+      btn.className='player team'+Number(p.id>=5)+(p.hp?'':' dead')+(p.id===slot?' current':'');
+      btn.setAttribute('aria-pressed',String(p.id===slot));
+      btn.disabled=!p.name;
+      const v=[p.name||'Пусто',p.hp,p.kills+' / '+p.deaths,p.credits];
+      v.forEach((s,j)=>{if(cells[j+1].textContent!==String(s))cells[j+1].textContent=String(s);});
+    }
+    const p=frame.players[slot],a=rd.totals[slot];
+    $('personal').textContent='Раунд '+rd.round+' · слот '+(slot+1)+'  /  выстрелы '+a.shots+
+      ' · попадания '+a.hits+' · урон '+a.damage+' · в голову при устранении '+a.head;
+    $('detail').textContent=p.name?['№ '+(slot+1),p.name,Tape.weapons[p.gun.kind].name,
+      p.gun.ammo+' / '+p.gun.reserve,'броня '+p.armor,p.tool?'инструмент':'',
+      !p.hp?'выбыл':p.reload>0?'перезарядка':p.zoom?'прицеливание':p.duck?'присел':''].filter(Boolean).join(' · '):
+      'В этом слоте сейчас нет игрока.';
+  }
+  function filter(m){
+    switch($('filter').value){
+      case 'goals':return m.type==='plant'||m.type==='defuse';
+      case 'kills':return m.type==='kill';
+      case 'me':return m.camera===slot||m.victim===slot;
+      default:return true;
+    }
+  }
+  function renderEvents(){
+    if(!tape||ri<0)return;
+    const rd=tape.rounds[ri],events=$('marks');
+    events.replaceChildren();eventEls.clear();
+    $('matchinfo').textContent='Раунд '+rd.round+' · '+Tape.squads[rd.attack]+' атакует · '+rd.score.join(' : ');
+    for(let index=rd.first;index<rd.last;index++) {
+      const m=tape.marks[index];
+      if(!filter(m))continue;
+      const n=button(events,'','event '+m.type+(selected===m?' current':''),()=>jump(m));
+      node(n,'span','time',clock(m.i/H,true));
+      node(n,'span','',Tape.caption(m));
+      eventEls.set(m,n);
+    }
+    if(!eventEls.size)node(events,'span','soft','Нет событий по этому фильтру.');
+  }
+  function current(m){
+    selected=m;
+    $('moment').disabled=!m;
+    $('momentName').textContent=m?clock(m.i/H,true)+'   '+Tape.caption(m):'Выберите событие в списке.';
+    for(const [event,btn] of eventEls)btn.className='event '+event.type+(event===m?' current':'');
+  }
+  function jump(m){
+    stop();
+    if(m.camera!=null)slot=m.camera;
+    at=m.i/H;
+    paint();
+    renderEvents();
+    current(m);
+  }
+  function stepEvent(direction){
+    if(!tape)return;
+    const n=tape.marks.length;
+    const start=selected && selected.i===Math.floor(at*H)?tape.marks.indexOf(selected):-1;
+    for(let i=start>=0?start+direction:direction>0?0:n-1;i>=0&&i<n;i+=direction){
+      const m=tape.marks[i];
+      if(filter(m)&&(start>=0||(m.i/H-at)*direction>0)){jump(m);return;}
+    }
+  }
+  function paint(){
+    if(!tape)return;
+    const i=Math.min(Math.floor(at*H),tape.rows.length-1);
+    const frame=tape.sample(at),s=frame.status;
+    const next=tape.roundIndex(i);
+    if(next!==ri){
+      ri=next; $('round').value=String(ri);
+      renderEvents();
+    }
+    $('score').textContent=s.score.join(' : ');
+    $('clock').textContent=clock(Math.ceil(s.remaining));
+    $('phase').textContent='Раунд '+s.round+' · '+Tape.phases[s.phase]+
+      (s.phase===2?' · '+(s.site?'B':'A'):'')+
+      (s.actor!=null?' · № '+(s.actor+1)+'  '+Math.floor(s.progress*100)+'%':'');
+    $('time').textContent=clock(at,true)+' / '+clock(tape.duration,true);
+    $('seek').value=String(i);
+    $('seek').setAttribute('aria-valuetext',clock(at,true));
+    board(frame,i);
+    stats(frame);
+    if(!selected || selected.ri!==ri || !eventEls.has(selected) || selected.i!==i){
+      let last=null;
+      for(const m of eventEls.keys())if(m.i<=i)last=m;
+      if(selected!==last)current(last);
+    }
+  }
+
+  function stop(){
+    playing=false;
+    if(request)cancelAnimationFrame(request);
+    request=0;
+    until=null;
+    $('play').textContent='Смотреть';
+  }
+  function loop(t){
+    if(!playing||!tape)return;
+    const end=until??tape.duration;
+    at=Math.min(end,at+(t-stamp)*.001*Number($('speed').value));
+    stamp=t;paint();
+    if(at>=end)stop();else request=requestAnimationFrame(loop);
+  }
+  function run(end=null){
+    if(!tape)return;
+    stop();
+    if(end==null&&at>=tape.duration)at=0;
+    until=end;playing=true;
+    $('play').textContent='Пауза';
+    stamp=performance.now();
+    request=requestAnimationFrame(loop);
+  }
+  function seek(time){
+    if(!tape||!Number.isFinite(time))return;
+    stop();
+    at=clamp(time,0,tape.duration);
+    paint();
+  }
+  function status(s,bad=false) {
+    $('status').textContent=s;
+    $('status').className=bad?'warn':'soft';
+  }
+  function note(s){$('cutNote').textContent=s;}
+  const fps=()=>Number($('rate').value);
+  const storedTime=()=>Math.floor(at*H)/H;
+  function resetTime(a,b){
+    $('from').value=String(Number(a.toFixed(5)));
+    $('to').value=String(Number(b.toFixed(5)));
+  }
+  function bounds(){
+    if(!$('from').value||!$('to').value)throw Error('Укажите обе границы в секундах.');
+    const a=Number($('from').value), b=Number($('to').value);
+    if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||a>b||b>tape.duration)
+      throw Error('Начало и конец должны идти по порядку в пределах повтора.');
+    return [a,b];
+  }
+  function prepare(){
+    if(!selected)return;
+    const rd=tape.rounds[selected.ri];
+    resetTime(selected.start,Math.min(rd.end/H,selected.i/H+1.75));
+    if(selected.camera!=null)slot=selected.camera;
+    $('camera').value=selected.camera!=null?'player':'map';
+    $('clean').checked=false;
+    paint();
+    note('Границы и камера выбраны. Нажмите «Добавить план».');
+  }
+  function updateCuts(next) {
+    const plan=next.length?Tape.validate(tape,next,fps()):null;
+    cuts=next;
+    note('');
+    $('json').disabled=$('kit').disabled=!plan;
+    $('rate').disabled=!!plan;
+    const list=$('clipList');
+    list.replaceChildren();
+    $('total').textContent=plan?cuts.length+' планов  /  '+plan.total+' кадров  /  '+f2(plan.duration)+' с':
+      'Здесь появятся выбранные планы';
+    function reorder(i,j){
+      if(j<0||j>=cuts.length)return;
+      const arr=cuts.slice();[arr[i],arr[j]]=[arr[j],arr[i]];updateCuts(arr);
+    }
+    for(const [i,c] of cuts.entries()){
+      const n=node(list,'div','item');
+      node(n,'span','',(i+1)+'   ·   '+clock(c.seek,true)+'    + '+c.frames+' кадр.   /   '+
+        views[c.camera||'player']+(c.pov?'  № '+c.pov:'')+(c.clean?'  ·  без HUD':''));
+      button(n,'Показать','',()=>{
+        if(c.pov!=null)slot=c.pov-1;
+        const end=Math.min(tape.duration,Math.fround(c.seek)+(c.frames-1)/fps());
+        resetTime(c.seek,end);
+        seek(c.seek);
+        if(end>at)run(end);
+      });
+      const before=button(n,'↑','',()=>reorder(i,i-1));
+      before.disabled=i===0;before.title='Переместить раньше';
+      const after=button(n,'↓','',()=>reorder(i,i+1));
+      after.disabled=i===cuts.length-1;after.title='Переместить позже';
+      button(n,'Удалить','',()=>updateCuts(cuts.filter((_,j)=>j!==i)));
+    }
+  }
+  function download(name,data,mime) {
+    const blob=new Blob([data],{type:mime}), url=URL.createObjectURL(blob);
+    const a=node(document.body,'a');
+    a.href=url;a.download=name;a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),5000);
+  }
+  function action(id,fn){
+    $(id).addEventListener('click',()=>{
+      try{note('');fn();}catch(e){note(e.message);}
+    });
+  }
+  async function loadFile(file) {
+    if(!file)return;
+    if(cuts.length&&!confirm('Открыть другую запись и убрать текущие планы? Сохраните JSON, если хотите вернуться к монтажу.'))return;
+    const version=++generation;
+    importId++;
+    stop();
+    status('Проверка заголовка…');
+    $('editor').hidden=true;
+    try{
+      if(file.size>Tape.MAX_BYTES)throw Error('Запись превышает 96 МиБ.');
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      if(version!==generation)return;
+      const work=new Tape.Index(bytes);
+      while(!work.advance(256)){
+        status('Проверка кадров · '+Math.floor(work.offset/bytes.length*100)+'%');
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if(version!==generation)return;
+      }
+      stop();
+      tape=work;at=0;ri=-1;slot=0;selected=null;lastPaths='';
+      const first=tape.at(0).players.find(p=>p.name);
+      slot=first?.id??0;
+      $('intro').hidden=$('key').hidden=true;
+      for(const id of ['stats','transport','editor','liveTools'])$(id).hidden=false;
+      $('summary').textContent=[file.name,Tape.modeNames[tape.rules.mode],tape.rules.hz+' Гц',
+        tape.rows.length+' снимков',tape.marks.length+' событий'].join(' · ');
+      $('seek').max=String(tape.rows.length-1);
+      $('round').replaceChildren();$('filter').value='all';
+      tape.rounds.forEach((r,j)=>option($('round'),j,r.round+'   /   '+r.score.join(' : ')));
+      const strip=$('strip');strip.replaceChildren();
+      for(const mark of tape.marks) {
+        if(mark.type==='kill'&&strip.children.length>=1500)continue;
+        const n=node(strip,'i',mark.type);
+        n.style.left=(100*mark.i/Math.max(1,tape.rows.length-1))+'%';
+      }
+      $('from').max=$('to').max=String(tape.duration);
+      resetTime(0,Math.min(4,tape.duration));
+      const source=Deck.source(tape);
+      $('instructions').textContent='Распакуйте папку Desk рядом с breakwater.exe. '+
+        (source==='input'?'Положите в Desk копию своего повтора под именем input.replay. ':
+          'Будет использована запись из папки игры replays\\'+source+'.replay. ')+
+        'Для экспорта установите FFmpeg с libx264, затем откройте Desk\\Render.cmd. Готовое видео появится в clips.';
+      scoreRows();updateCuts([]);current(null);paint();
+      status(tape.tail?'Файл оборван. Показаны полные снимки. Неполных байтов в конце · '+tape.tail:
+        'Проверены все снимки · '+tape.events[3]+' устранений · '+tape.events[8]+' установок · '+tape.events[9]+' обезвреживаний',!!tape.tail);
+    } catch(e) {
+      if(version!==generation)return;
+      $('editor').hidden=!tape;
+      status((e.message||'Не удалось открыть файл.')+(tape?' Сохранён предыдущий разбор.':''),true);
+    }
+  }
+  $('replay').addEventListener('change',()=>{
+    const file=$('replay').files[0];$('replay').value='';
+    return loadFile(file);
+  });
+  $('loadCuts').addEventListener('change',async()=>{
+    const file=$('loadCuts').files[0];$('loadCuts').value='';
+    if(!file||!tape)return;
+    if(cuts.length&&!confirm('Заменить текущий монтаж из '+cuts.length+' планов?'))return;
+    const id=++importId;
+    const previous=cuts;
+    try{
+      if(file.size>262144)throw Error('Файл больше 256 КиБ.');
+      const source=await file.text();
+      if(id!==importId||previous!==cuts)return;
+      let input;
+      try{input=JSON.parse(source.replace(/^\uFEFF/,''));}
+      catch{throw Error('Некорректный JSON. Выберите файл со списком планов.');}
+      const plan=Tape.validate(tape,input,fps());
+      updateCuts(plan.list);
+      note('Импортировано планов · '+cuts.length);
+    }catch(e){if(id===importId)note(e.message);}
+  });
+  for(const event of ['dragenter','dragover'])document.addEventListener(event,e=>{
+    e.preventDefault();
+    if(e.dataTransfer?.types.includes('Files'))$('drag').hidden=false;
+  });
+  document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drag').hidden=true;});
+  document.addEventListener('drop',e=>{
+    e.preventDefault();$('drag').hidden=true;
+    return loadFile(e.dataTransfer?.files[0]);
+  });
+  $('play').addEventListener('click',()=>playing?stop():run());
+  $('back').addEventListener('click',()=>seek(at-2));
+  $('ahead').addEventListener('click',()=>seek(at+2));
+  $('seek').addEventListener('input',()=>seek(Number($('seek').value)/H));
+  $('round').addEventListener('change',()=>seek(tape.rounds[Number($('round').value)].start/H));
+  $('filter').addEventListener('change',()=>{renderEvents();current(null);paint();});
+  $('previous').addEventListener('click',()=>stepEvent(-1));
+  $('next').addEventListener('click',()=>stepEvent(1));
+  for(const id of ['trails','names'])$(id).addEventListener('change',paint);
+  action('markIn',()=>{$('from').value=String(storedTime());});
+  action('markOut',()=>{$('to').value=String(storedTime());});
+  action('moment',prepare);
+  action('watchCut',()=>{const [a,b]=bounds();seek(a);if(b>a)run(b);});
+  action('add',()=>{
+    const [a,b]=bounds();
+    const shot=Tape.makeCut(tape,a,b,fps(),$('camera').value,slot+1,$('clean').checked);
+    updateCuts([...cuts,shot]);
+  });
+  action('json',()=>{
+    const plan=Tape.validate(tape,cuts,fps());
+    download('desk-'+fps()+'fps.shots.json',plan.json,'application/json');
+    note('Список планов · '+fps()+' FPS');
+  });
+  action('kit',()=>{
+    const files=Deck.files(tape,cuts,fps(),$('size').value,$('preset').value);
+    download('Breakwater-Desk-'+fps()+'fps.zip',RoomZip.make(files),'application/zip');
+    note('Архив содержит сценарий рендера, список планов и инструкцию.');
+  });
+  document.addEventListener('keydown',e=>{
+    if(!tape||e.altKey||e.metaKey||e.ctrlKey||['INPUT','SELECT','BUTTON','A','SUMMARY'].includes(e.target?.tagName))return;
+    switch(e.code) {
+      case 'Space':if(!e.repeat)$('play').click();break;
+      case 'ArrowLeft':seek(storedTime()-1/H);break;
+      case 'ArrowRight':seek(storedTime()+1/H);break;
+      case 'KeyI':$('markIn').click();break;
+      case 'KeyO':$('markOut').click();break;
+      default:return;
+    }
+    e.preventDefault();
+  });
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+  for(const size of Deck.sizes)option($('size'),size,size);
+  for(const preset of Deck.presets)option($('preset'),preset,preset);
+  $('size').value='1280x720';$('preset').value='High';
+  floor();
+})();
+</script>
+</body>
+</html>

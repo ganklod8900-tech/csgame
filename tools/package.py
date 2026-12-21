@@ -86,6 +86,7 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
                 batch('Play','breakwater.exe')
                 batch('SafeMode','breakwater.exe --safe-mode')
                 add('tools/windows/FrameLab.html', 'FrameLab.html')
+                add('tools/windows/ReplayDesk.html', 'ReplayDesk.html')
                 for name in ('CheckGame.cmd', 'RunBenchmark.cmd'):
                     script = (Path('tools/windows') / name).read_text(encoding='ascii')
                     z.writestr(folder+'/'+name, script.replace('\n', '\r\n'))

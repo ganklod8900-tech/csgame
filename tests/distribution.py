@@ -74,7 +74,7 @@ def check(temp):
         for key in ['Play','Bots','Studio','Range','Slipway','Vulkan','DirectX12','LocalServer','SafeMode','CheckGame','RunBenchmark']:
             assert (cli / (key+'.cmd')).is_file()
         assert '--safe-mode' in (cli / 'SafeMode.cmd').read_text(encoding='ascii')
-        for key in ['CheckGame.cmd', 'RunBenchmark.cmd', 'FrameLab.html']:
+        for key in ['CheckGame.cmd', 'RunBenchmark.cmd', 'FrameLab.html', 'ReplayDesk.html']:
             assert not (srv / key).exists()
             assert (cli / key).read_text(encoding='utf-8') == (root / 'tools/windows' / key).read_text(encoding='utf-8')
         assert '--tour 0 --clean --frames 1452 --warmup 12' in (cli / 'RunBenchmark.cmd').read_text(encoding='ascii')
