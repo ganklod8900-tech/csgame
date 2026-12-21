@@ -16,7 +16,7 @@ mod match_ui;
 mod scoreboard;
 use bw_bots::Difficulty;
 use bw_modes::{Mode, Phase, Rules};
-use bw_session::{Live, MatchKind, View};
+use bw_session::{HeldButtons, Live, MatchKind, View};
 use bw_shared::wire::Notice;
 mod playback;
 use content::Actors;
@@ -526,6 +526,16 @@ impl Game {
     fn open(&mut self, page: Page) {
         self.prefs.controls.cancel();
         self.mic.release();
+        if self.page == Page::Play && page != Page::Play
+            && let Some(live) = &self.live
+        {
+            live.send(
+                Command::idle(self.look),
+                None,
+                matches!(page, Page::Pause | Page::Settings),
+                self.view.as_ref(),
+            );
+        }
         tracing::info!(?page, "screen");
         if page == Page::Home {
             if let Some(d) = self.drill.take() {
@@ -908,9 +918,14 @@ impl Game {
             } else {
                 Command::idle(self.look)
             };
+            let held = playing.then(|| HeldButtons {
+                fire: self.prefs.controls.down(&self.input, Action::Fire),
+                jump: self.prefs.controls.down(&self.input, Action::Jump),
+            });
             let live = self.live.as_ref().unwrap();
             live.send(
                 cmd,
+                held,
                 matches!(self.page, Page::Pause | Page::Settings),
                 self.view.as_ref(),
             );

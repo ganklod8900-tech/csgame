@@ -56,10 +56,19 @@ impl Control {
         }
     }
 }
+/// Physical state after the latest render sample. This is distinct from a
+/// short press that started and ended between two simulation steps.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeldButtons {
+    pub fire: bool,
+    pub jump: bool,
+}
+
 #[derive(Default)]
 struct Exchange {
     controlled: Option<Control>,
     command: Command,
+    held: HeldButtons,
     updated: bool,
     actions: Vec<Action>,
     notices: Vec<Notice>,
@@ -67,6 +76,49 @@ struct Exchange {
     error: Option<String>,
     paused: bool,
 }
+
+impl Exchange {
+    fn publish(
+        &mut self,
+        mut cmd: Command,
+        held: Option<HeldButtons>,
+        paused: bool,
+        controlled: Option<Control>,
+    ) {
+        // Entering UI cancels unconsumed taps and immediately releases movement
+        // even when the graphics surface stops producing frames while minimized.
+        if let Some(buttons) = held.filter(|_| !paused) {
+            if self.updated && self.controlled == controlled {
+                cmd.trigger.reload |= self.command.trigger.reload;
+                cmd.trigger.fire |= self.command.trigger.fire;
+                cmd.motion.jump |= self.command.motion.jump;
+                if cmd.trigger.select == 0 {
+                    cmd.trigger.select = self.command.trigger.select;
+                }
+            }
+            self.held = buttons;
+            self.updated = true;
+        } else {
+            cmd = Command::idle(cmd.look);
+            self.held = HeldButtons::default();
+            self.updated = false;
+        }
+        self.controlled = controlled;
+        self.command = cmd;
+        self.paused = paused;
+    }
+
+    fn consume(&mut self) -> Command {
+        let cmd = self.command;
+        self.updated = false;
+        self.command.trigger.reload = false;
+        self.command.trigger.select = 0;
+        self.command.trigger.fire = self.held.fire;
+        self.command.motion.jump = self.held.jump;
+        cmd
+    }
+}
+
 pub struct Live {
     stop: Arc<AtomicBool>,
     state: Arc<Mutex<Exchange>>,
@@ -106,22 +158,15 @@ impl Live {
             kind,
         })
     }
-    pub fn send(&self, mut cmd: Command, paused: bool, view: Option<&View>) {
-        let mut state = self.state.lock().unwrap();
-        // Preserve edges from frames shorter than a network step.
+    pub fn send(
+        &self,
+        cmd: Command,
+        held: Option<HeldButtons>,
+        paused: bool,
+        view: Option<&View>,
+    ) {
         let controlled = view.map(|v| Control::of(v.id, &v.frame));
-        if state.updated && state.controlled == controlled {
-            cmd.trigger.reload |= state.command.trigger.reload;
-            cmd.trigger.fire |= state.command.trigger.fire;
-            cmd.motion.jump |= state.command.motion.jump;
-            if cmd.trigger.select == 0 {
-                cmd.trigger.select = state.command.trigger.select
-            }
-        }
-        state.controlled = controlled;
-        state.command = cmd;
-        state.updated = true;
-        state.paused = paused;
+        self.state.lock().unwrap().publish(cmd, held, paused, controlled);
     }
     pub fn action(&self, a: Action) {
         let mut state = self.state.lock().unwrap();
@@ -189,11 +234,7 @@ fn run(
         let (mut cmd, paused, controlled) = {
             let mut x = state.lock().unwrap();
             actions.append(&mut x.actions);
-            let c = x.command;
-            x.updated = false;
-            x.command.trigger.reload = false;
-            x.command.trigger.select = 0;
-            (c, x.paused, x.controlled)
+            (x.consume(), x.paused, x.controlled)
         };
         seq = seq.wrapping_add(1);
         cmd.seq = seq;
@@ -289,4 +330,96 @@ fn run(
         due += Duration::from_secs_f64(1. / hz as f64);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    const PILOT: Control = Control {
+        id: 2,
+        round: 3,
+        alive: true,
+    };
+    const DOWN: HeldButtons = HeldButtons {
+        fire: true,
+        jump: true,
+    };
+
+    fn tap() -> Command {
+        let mut cmd = Command::default();
+        cmd.trigger.fire = true;
+        cmd.trigger.reload = true;
+        cmd.trigger.select = 2;
+        cmd.motion.jump = true;
+        cmd
+    }
+    fn neutral(c: Command) {
+        assert!(!c.trigger.fire && !c.trigger.reload && !c.motion.jump);
+        assert_eq!(c.trigger.select, 0);
+        assert!(!c.interact && !c.trigger.zoom);
+        assert_eq!(c.motion.axis.length_squared(), 0.);
+    }
+
+    #[test]
+    fn a_completed_click_is_only_visible_for_one_simulation_step() {
+        for render_samples in [1, 2, 4, 16] {
+            let mut e = Exchange::default();
+            let released = Some(HeldButtons::default());
+            e.publish(tap(), released, false, Some(PILOT));
+            for _ in 1..render_samples {
+                e.publish(Command::default(), released, false, Some(PILOT));
+            }
+            let first = e.consume();
+            assert!(first.trigger.fire && first.trigger.reload && first.motion.jump);
+            assert_eq!(first.trigger.select, 2);
+            // A long frame must not turn this click into an automatic burst.
+            for _ in 0..128 {
+                neutral(e.consume());
+            }
+        }
+    }
+
+    #[test]
+    fn a_hold_survives_slow_rendering_and_a_release_finishes_it() {
+        let mut e = Exchange::default();
+        e.publish(tap(), Some(DOWN), false, Some(PILOT));
+        e.consume();
+        for _ in 0..8 {
+            let cmd = e.consume();
+            assert!(cmd.trigger.fire && cmd.motion.jump);
+            assert!(!cmd.trigger.reload);
+            assert_eq!(cmd.trigger.select, 0);
+        }
+        e.publish(Command::default(), Some(HeldButtons::default()), false, Some(PILOT));
+        neutral(e.consume());
+    }
+
+    #[test]
+    fn focus_and_possession_changes_discard_stale_input() {
+        for paused in [true, false] {
+            let mut e = Exchange::default();
+            let mut old = tap();
+            old.interact = true;
+            old.motion.axis.x = 1.;
+            old.trigger.zoom = true;
+            old.look.yaw = 0.83;
+            e.publish(old, Some(DOWN), false, Some(PILOT));
+            e.publish(old, None, paused, Some(PILOT));
+            let c = e.consume();
+            neutral(c);
+            assert_eq!(c.look.yaw, old.look.yaw);
+            neutral(e.consume());
+        }
+        for new in [
+            Control { id: 6, ..PILOT },
+            Control { round: 4, ..PILOT },
+            Control { alive: false, ..PILOT },
+        ] {
+            let mut e = Exchange::default();
+            e.publish(tap(), Some(DOWN), false, Some(PILOT));
+            e.publish(Command::default(), Some(HeldButtons::default()), false, Some(new));
+            neutral(e.consume());
+        }
+    }
 }
