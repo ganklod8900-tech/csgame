@@ -13,6 +13,8 @@ check(!/innerHTML|https?:\/\/[^w]|\beval\(|fetch\(/.test(html),'unexpected HTML 
 check(html.includes("connect-src 'none'"),'viewer must work offline');
 check(batch.includes('--tour 0 --clean --frames 1452 --warmup 12 --size %SIZE% --preset %PRESET% --benchmark timing.json'),
   'benchmark configuration');
+check(batch.includes('if defined PROCESSOR_IDENTIFIER set PROCESSOR_IDENTIFIER>>system.txt'),
+  'no trailing space on the SET prefix under cmd.exe');
 check([...batch.matchAll(/set "SIZE=(\d+x\d+)"/g)].length===6,'6 explicit resolutions');
 check([...batch.matchAll(/set "PRESET=(\w+)"/g)].length===5,'5 presets');
 const fixture = String.raw`

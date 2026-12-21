@@ -50,7 +50,7 @@ mkdir "%FOLDER%" || goto failed
 pushd "%FOLDER%" || goto failed
 echo Running Caldera at %SIZE% / %PRESET%...
 ver >system.txt
-set PROCESSOR_IDENTIFIER >>system.txt
+if defined PROCESSOR_IDENTIFIER set PROCESSOR_IDENTIFIER>>system.txt
 reg query "HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0" /v ProcessorNameString >>system.txt 2>nul
 echo Requested %SIZE% / %PRESET% >>system.txt
 start "" /b /wait "%ROOT%breakwater.exe" --tour 0 --clean --frames 1452 --warmup 12 --size %SIZE% --preset %PRESET% --benchmark timing.json >client.txt 2>&1
