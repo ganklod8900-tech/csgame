@@ -31,6 +31,11 @@ if wants('weapons') or any(x in args for x in ('rifle','pistol','viewmodels')):
         variants.extend([(False,True),(False,False)])
     for index in items:
         for fp,hi in variants:arsenal.build(index,fp,hi)
+if 'world-reloads' in args and not wants('weapons'):
+    import arsenal
+    for index in range(5):
+        for hi in [True,False]:
+            arsenal.build(index,False,hi)
 if 'rifle-preview' in args:
     from preview import preview
     preview('weapons/rift_world','rift',(-1.33,-.55,.5),(0,.14,-.042),orth=1.1,samples=10)

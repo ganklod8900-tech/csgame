@@ -106,6 +106,9 @@ def firearm(idx,body,slide,mag,hi):
             for i in range(4):b((k*.043,.132+i*.009,-.056),(.002,.005,.016),'enamel',(.36,0,0))
         slide.box((-.056,.019,.032),(.038,.022,.017),'carbon',b=.003)
         slide.box((-.073,.019,.032),(.014,.027,.018),'copper',b=.003)
+    elif idx!=4:
+        # Keep the moving side handle visible on the distant rig.
+        slide.box((-.063,.019,.032),(.046,.025,.017),'carbon')
     # Floating handguard.
     barrel(body,.129,length,.018,'receiver',hi)
     barrel(body,.175,end,.037,'carbon',hi)
@@ -281,6 +284,9 @@ def animate(root,slide,mag,left,idx,fp=True):
     if mag:
         magseq=[rest,end(.29),(.55,(-.04,-.01,-.31),(11,7,7)),(.78,(-.08,-.04,-.49),(-8,9,12)),(1.,(-.006,0,-.078),zero),end(1.14)]
         if idx==4:magseq=[rest,(.35,(0,-.09,0),zero),end(.64),(.9,(0,-.09,0),zero),end(1.23)]
+        if not fp:
+            from loading import world_magazine
+            magseq=world_magazine(idx)
         actions(mag,{'Reload':magseq+[end(1.55)],'Empty Reload':magseq+[end(1.94)]})
     if left:
         from loading import transfer
@@ -298,7 +304,7 @@ def build(idx,fp=True,hi=True):
     if idx<5:
         height=[.116,.053,.145,.116,.089][idx]
         empty('Socket.Optic',(0,.05,height),root)
-        empty('Socket.Left',grip_center(-1,idx),root)
+        support=empty('Socket.Left',grip_center(-1,idx),root)
     empty('Socket.Right',grip_center(1,idx),root)
     if fp:
         right=hand(root,1,idx)
@@ -309,6 +315,8 @@ def build(idx,fp=True,hi=True):
             if pivot:stabilize(root,pivot)
     elif idx<5:
         animate(root,slide,mag,None,idx,False)
+        from loading import support_tracks
+        support_tracks(support,mag,slide,idx)
     name=names[idx]+('' if fp else '_world' if hi else '_lod')
     if hi:
         from contact import bake

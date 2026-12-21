@@ -111,3 +111,94 @@ def stabilize(root,grip):
             t.name=label
             t.strips.new(label,1,action)
             t.mute=True
+
+
+def world_magazine(item):
+    """Shorter travel for an operator reaching down to a chest pouch.
+
+    All offsets are in weapon-local metres. The long first-person extraction
+    travels below the camera, which would exceed the world rig's arm length.
+    """
+    zero=(0,0,0)
+    if item==1:
+        # Short, angled pistol magazine. Keep it below the heel of the grip.
+        return [(0,zero,zero),(.3,zero,zero),(.47,(0,-.024,-.105),(7,0,0)),
+                (.7,(-.142,-.080,-.171),(10,12,-15)),
+                (.8,(-.118,-.073,-.151),(6,9,-8)),
+                (.99,(0,-.016,-.077),(3,0,0)),(1.13,zero,zero)]
+    if item==4:
+        return [(0,zero,zero),(.35,(0,-.09,0),zero),(.64,zero,zero),
+                (.9,(0,-.09,0),zero),(1.23,zero,zero)]
+    return [(0,zero,zero),(.3,zero,zero),(.45,(-.012,-.036,-.118),(3,2,0)),
+            (.67,(-.175,-.210,-.204),(19,10,-18)),
+            (.8,(-.155,-.187,-.179),(14,8,-14)),
+            (.98,(-.012,-.039,-.094),(5,1,-2)),(1.13,zero,zero)]
+
+
+def support_tracks(hand,mag,slide,item):
+    """Animate a glTF attachment at the operator's left palm.
+
+    Contact windows sample the already-authored magazine or slide curves
+    directly. The driver in the game solves both arm links toward this node.
+    Socket.Load and Socket.Cycle are independent verification markers.
+    """
+    zero=(0,0,0)
+    rest=(0,zero,zero)
+    if item==1:
+        seat=Vector((-.042,-.044,-.182))
+        rotation=(14,0,3)
+        cycle=Vector((-.055,-.004,.014))
+        twist=(8,0,-6)
+    elif item==4:
+        seat=hand.location.copy()
+        rotation=zero
+    else:
+        seat=Vector((-.043 if item!=3 else -.038,.165,-.178 if item!=3 else -.231))
+        rotation=(86,-8,-5)
+        cycle=Vector((-.105,.018,.034))
+        twist=(9,-10,-8)
+
+    def marker(name,parent,pos,angles):
+        point=empty(name,pos-parent.location,parent)
+        point.rotation_euler=Euler(tuple(deg(v) for v in angles))
+        return point
+
+    load=marker('Socket.Load',mag,seat,rotation)
+    if item!=4:
+        rack=marker('Socket.Cycle',slide,cycle,twist)
+
+    def follow(label,point,first,last):
+        body=point.parent
+        track=next(t for t in body.animation_data.nla_tracks if t.name==label)
+        curves=track.strips[0].action.fcurves
+        result=[]
+        for n in range(first,last+1):
+            pos=body.location.copy()
+            rot=body.rotation_euler.copy()
+            for f in curves:
+                dst=pos if f.data_path=='location' else rot
+                dst[f.array_index]=f.evaluate(1+n)
+            m=rot.to_matrix()
+            delta=pos+m@point.location-hand.location
+            angle=(m@point.rotation_euler.to_matrix()).to_euler('XYZ',point.rotation_euler)
+            result.append((n/30,delta,tuple(math.degrees(v) for v in angle)))
+        return result
+
+    def transfer(label,end,empty_mag):
+        if item==4:
+            return follow(label,load,0,37)+[(end,zero,zero)]
+        if item==1:
+            out=(.13,(-.067,-.013,-.06),(9,0,-3))
+            back=(1.30,(-.082,-.037,-.044),(7,-3,-3))
+        else:
+            out=(.13,(-.077,-.085,-.078),(41,-15,-4))
+            back=(1.30,(-.102,-.134,-.049),(30,-15,-3))
+        keys=[rest,out]+follow(label,load,9,34)+[back]
+        if empty_mag:
+            keys+=follow(label,rack,44,51)
+            keys.append((1.8,(-.075,-.042,.024),(4,-11,0)) if item==1
+                        else (1.8,(-.087,-.128,.014),(9,-14,-6)))
+        return keys+[(end,zero,zero)]
+
+    actions(hand,{'Reload':transfer('Reload',1.55,False),
+                  'Empty Reload':transfer('Empty Reload',1.94,True)})

@@ -266,8 +266,7 @@ impl Hands {
         } else if kit.reload > 0. {
             let empty = kit.gun().ammo == 0;
             let total = kit.reload_length(s);
-            let t = (1. - kit.reload / total) * if empty { 1.94 } else { 1.55 };
-            Sample::once(if empty { "Empty Reload" } else { "Reload" }, t)
+            reload_sample(empty, 1. - kit.reload / total)
         } else if kit.since_fire
             < if kind == Kind::Blade {
                 0.5
@@ -414,6 +413,74 @@ pub fn animated<'a>(
     Arc::make_mut(pose).evaluate(rig, blend, root);
     pose
 }
+/// Map game time to the two authored NLA clips. The operator, magazine,
+/// first-person arms and arsenal use the same fraction of the configured time.
+pub fn reload_sample(empty: bool, fraction: f32) -> Sample<'static> {
+    let (name, span) = if empty {
+        ("Empty Reload", 1.94)
+    } else {
+        ("Reload", 1.55)
+    };
+    Sample::once(name, span * fraction.clamp(0., 1.))
+}
+
+/// Anchor the weapon to the right hand before any left-arm IK. The contact
+/// target can then follow a moving magazine without creating a feedback loop.
+fn held_root(pose: &mut Pose, body: &Rig, base: Mat4, pitch: f32) -> Option<Mat4> {
+    let slot = body.node("Weapon")?;
+    let hand = body.node("Hand.R")?;
+    let bind = body.socket("Weapon")?;
+    let pitch = Quat::from_axis_angle(base.x_axis.truncate().normalize(), pitch.clamp(-1.25, 1.25));
+    pose.turn(body, base, hand, pitch);
+    Some(pose.world[slot] * bind.inverse() * Mat4::from_translation(bind.w_axis.truncate()))
+}
+
+/// If the magazine or slide would cross the carrier, let the right shoulder
+/// open first. Translate the whole weapon by the achieved wrist displacement.
+/// The chest rotates independently during a reload, a flinch and a crouch.
+fn support_arm(pose: &mut Pose, body: &Rig, base: Mat4, marker: Mat4, weight: f32) -> Option<Vec3> {
+    let chain = body.chain("Hand.L")?;
+    let frame = pose.world[body.node("Chest")?] * body.socket("Chest")?.inverse();
+    let position = marker.w_axis.truncate();
+    let depth = -frame.inverse().transform_point3(position).z;
+    // Smooth the first 4 cm of engagement to avoid a kink in the trajectory.
+    let overlap = (0.38 - depth).max(0.);
+    let advance = if overlap < 0.04 {
+        overlap * overlap / 0.08
+    } else {
+        overlap - 0.02
+    };
+    let mut shift = Vec3::ZERO;
+    if advance > 0.00001
+        && let Some(right) = body.chain("Hand.R")
+    {
+        let [a, b, c] =
+            [right.upper, right.middle, right.end].map(|i| pose.world[i].w_axis.truncate());
+        let goal = Goal {
+            position: c - frame.z_axis.truncate() * advance,
+            pole: b - a,
+            orientation: None,
+            weight,
+        };
+        pose.solve(body, base, right, goal)?;
+        shift = pose.world[right.end].w_axis.truncate() - c;
+    }
+    // Blender empties use weapon axes. Convert to the left wrist's bind basis
+    // so the fingers rotate with the attachment during extraction and cycling.
+    let orientation = (marker * body.socket("Hand.L")?)
+        .to_scale_rotation_translation()
+        .1
+        .normalize();
+    let goal = Goal {
+        position: position + shift,
+        pole: frame.transform_vector3(Vec3::new(-1., -0.93, -1.03)),
+        orientation: Some(orientation),
+        weight,
+    };
+    pose.solve(body, base, chain, goal)?;
+    Some(shift)
+}
+
 pub fn mount(
     pose: &mut Pose,
     body: &Rig,
@@ -422,33 +489,50 @@ pub fn mount(
     pitch: f32,
     contact: f32,
 ) -> Option<Mat4> {
-    let slot = body.node("Weapon")?;
-    let hand = body.node("Hand.R")?;
-    let bind = body.socket("Weapon")?;
-    let pitch = Quat::from_axis_angle(base.x_axis.truncate().normalize(), pitch.clamp(-1.25, 1.25));
-    pose.turn(body, base, hand, pitch);
-    let matrix = pose.world[slot] * bind.inverse() * Mat4::from_translation(bind.w_axis.truncate());
+    let mut matrix = held_root(pose, body, base, pitch)?;
     if contact > 0.
-        && let Some(chain) = body.chain("Hand.L")
-        && let Some(support) = gun.socket("Socket.Left")
+        && let Some(left) = gun.socket("Socket.Left")
+        && let Some(shift) = support_arm(pose, body, base, matrix * left, contact)
     {
-        let position = (matrix * support).w_axis.truncate();
-        let goal = Goal {
-            position,
-            pole: base.transform_vector3(Vec3::new(-0.55, -1., 0.25)),
-            orientation: Some(
-                pitch
-                    * pose.world[chain.end]
-                        .to_scale_rotation_translation()
-                        .1
-                        .normalize(),
-            ),
-            weight: contact,
-        };
-        pose.solve(body, base, chain, goal);
+        matrix.w_axis += shift.extend(0.);
     }
     Some(matrix)
 }
+
+/// Evaluate the actual world weapon once. Rendering and the IK solver use the
+/// same sample, including when seeking a replay or crossing a LOD boundary.
+pub fn mount_reload(
+    pose: &mut Pose,
+    body: &Rig,
+    base: Mat4,
+    gun: &Rig,
+    pitch: f32,
+    action: Sample<'_>,
+    buffer: &mut Option<Arc<Pose>>,
+) -> Option<Mat4> {
+    // Bring the weapon toward chest level during the exchange. Ease in and
+    // out before/after contact so the ends match the normal aiming pose.
+    let duration = if action.name == "Empty Reload" {
+        1.94
+    } else {
+        1.55
+    };
+    let edge = (action.seconds.min(duration - action.seconds) / 0.25).clamp(0., 1.);
+    let tilt = pitch * (1. - 0.9 * edge * edge * (3. - 2. * edge));
+    let mut matrix = held_root(pose, body, base, tilt)?;
+    let weapon = animated(buffer, gun, action.into(), matrix);
+    if let Some(slot) = gun.node("Socket.Left")
+        && let Some(shift) = support_arm(pose, body, base, weapon.world[slot], 1.)
+        && shift != Vec3::ZERO
+    {
+        matrix.w_axis += shift.extend(0.);
+        for node in &mut Arc::make_mut(weapon).world {
+            node.w_axis += shift.extend(0.);
+        }
+    }
+    Some(matrix)
+}
+
 /// Preserve the authored swing height on stairs. The contact ray starts
 /// above a walkable step and rejects walls, railings and deep drops.
 /// Only the two leg chains are adjusted, so head and weapon stay aligned.
@@ -482,6 +566,7 @@ pub struct Actors {
     actions: [Machine; 10],
     phase: [f32; 10],
     mounts: [Option<Arc<Pose>>; 10],
+    held: [Option<Arc<Pose>>; 10],
     console: Option<Arc<Pose>>,
 }
 impl Actors {
@@ -546,7 +631,7 @@ impl Actors {
             let action = if !p.alive() || link.is_some() {
                 Sample::default()
             } else if p.kit.reload > 0. {
-                Sample::once("Reload", 1.55 * reload)
+                reload_sample(false, reload)
             } else if p.kit.draw > 0. {
                 Sample::once("Switch", 0.36 - p.kit.draw)
             } else if p.kit.since_fire < 0.19 {
@@ -599,33 +684,46 @@ impl Actors {
             }
             let wid = assets.weapons[kind.index()][1 + lod];
             let gun = g.rig(wid);
-            let contact = if !p.alive() {
-                0.
-            } else if p.kit.reload > 0. {
-                ((reload - 0.5).abs() * 10. - 4.).clamp(0., 1.)
-            } else {
-                1.
-            };
+            let reloading = p.alive() && p.kit.reload > 0.;
             let pitch = if p.alive() { p.look.pitch } else { 0. };
-            let weapon = mount(Arc::make_mut(posed), rig, base, gun, pitch, contact);
+            let weapon = if reloading {
+                let empty = p.kit.gun().ammo == 0;
+                let action = reload_sample(empty, reload);
+                mount_reload(
+                    Arc::make_mut(posed),
+                    rig,
+                    base,
+                    gun,
+                    pitch,
+                    action,
+                    &mut self.held[i],
+                )
+            } else {
+                mount(
+                    Arc::make_mut(posed),
+                    rig,
+                    base,
+                    gun,
+                    pitch,
+                    if p.alive() { 1. } else { 0. },
+                )
+            };
             scene
                 .draws
                 .push(Draw::new(body, base).posed(posed).tint(hue));
             let Some(weapon) = weapon.filter(|_| p.dead_time <= 0.85) else {
                 continue;
             };
-            let action = if p.kit.reload > 0. {
-                let empty = p.kit.gun().ammo == 0;
-                Sample::once(
-                    if empty { "Empty Reload" } else { "Reload" },
-                    reload * if empty { 1.94 } else { 1.55 },
-                )
-            } else if p.kit.since_fire < 0.21 {
-                Sample::once("Fire", p.kit.since_fire)
-            } else {
-                Sample::default()
-            };
-            scene.draws.push(Draw::new(wid, weapon).animation(action));
+            let draw = Draw::new(wid, weapon);
+            scene
+                .draws
+                .push(if reloading && let Some(pose) = &self.held[i] {
+                    draw.posed(pose)
+                } else if p.kit.since_fire < 0.21 {
+                    draw.animation(Sample::once("Fire", p.kit.since_fire))
+                } else {
+                    draw
+                });
             if p.kit.since_fire < 0.08
                 && kind.index() < 5
                 && let Some(muzzle) = gun.socket("Socket.Muzzle")
@@ -783,6 +881,138 @@ mod tests {
                 }
             }
         }
+    }
+
+    // Rest-space boxes follow the three front pockets, radio pouch, upper
+    // plate and torso in blender/scripts/fieldkit.py. Use a tapered sleeve
+    // from the padded elbow to the cuff, sampled along the forearm.
+    fn sleeve_clearance(elbow: Vec3, hand: Vec3) -> f32 {
+        let carrier = [
+            ([-0.152, 1.051, -0.221], [0.152, 1.21, -0.13]),
+            ([-0.222, 1.05, -0.158], [-0.144, 1.24, -0.05]),
+            ([-0.184, 1.195, -0.202], [0.184, 1.38, -0.11]),
+            ([-0.2, 1.18, -0.136], [0.2, 1.39, 0.075]),
+        ];
+        let mut gap = f32::INFINITY;
+        for i in 0..=16 {
+            let t = i as f32 / 16.;
+            let pos = elbow.lerp(hand, t);
+            let radius = 0.074 - 0.028 * t;
+            for (low, high) in carrier {
+                gap = gap.min(pos.distance(pos.clamp(low.into(), high.into())) - radius);
+            }
+        }
+        gap
+    }
+
+    #[test]
+    fn operator_wrist_tracks_moving_parts_without_stretching_either_link() {
+        let base =
+            Mat4::from_rotation_translation(Quat::from_rotation_y(1.73), Vec3::new(24., 1.26, -3.));
+        let mut worst = [0.0f32; 4];
+        let mut min_gap = f32::INFINITY;
+        for suit in ["cinder", "sounder", "cinder_lod", "sounder_lod"] {
+            let rig = model(suit);
+            let mut pose = rig.rest_pose();
+            let chest = rig.node("Chest").unwrap();
+            let arm = rig.chain("Hand.L").unwrap();
+            let segments = |pose: &Pose| {
+                let [a, b, c] = [arm.upper, arm.middle, arm.end].map(|i| pose.world[i].w_axis);
+                [a.distance(b), b.distance(c)]
+            };
+            let rest = segments(&pose);
+            let chest_bind = rig.socket("Chest").unwrap();
+            let grip = rig.node("Weapon").unwrap();
+            let quality = if suit.ends_with("_lod") {
+                "lod"
+            } else {
+                "world"
+            };
+            let mut held = None;
+            for name in ["rift", "aster", "kestrel", "flux", "quarry"] {
+                let gun = model(&format!("{name}_{quality}"));
+                let left = gun.node("Socket.Left").unwrap();
+                let load = gun.node("Socket.Load").unwrap();
+                let pump = name == "quarry";
+                for (clip, duration) in [("Reload", 1.55), ("Empty Reload", 1.94)] {
+                    for pitch in [-1.54, -0.9, -0.6, 0., 0.6, 0.9, 1.54] {
+                        let mut last_elbow: Option<Vec3> = None;
+                        for n in 0..=(duration * 60.0f32).ceil() as u32 {
+                            let t = (n as f32 / 60.).min(duration);
+                            pose.evaluate(&rig, Sample::repeat("Idle", 0.38).into(), base);
+                            pose.overlay(
+                                &rig,
+                                base,
+                                chest,
+                                Sample::once("Reload", 1.55 * t / duration).into(),
+                                1.,
+                            );
+                            let mounted = mount_reload(
+                                &mut pose,
+                                &rig,
+                                base,
+                                &gun,
+                                pitch,
+                                Sample::once(clip, t),
+                                &mut held,
+                            )
+                            .unwrap();
+                            for (length, expected) in segments(&pose).into_iter().zip(rest) {
+                                assert!((length - expected).abs() < 1e-5);
+                            }
+                            let weapon = &held.as_ref().unwrap().world;
+                            let hand = pose.world[arm.end];
+                            let target = weapon[left];
+                            assert!(mounted.w_axis.distance(pose.world[grip].w_axis) < 0.00002);
+                            let chest_space = chest_bind * pose.world[chest].inverse();
+                            let elbow = (chest_space * pose.world[arm.middle]).w_axis.truncate();
+                            let wrist = (chest_space * hand).w_axis.truncate();
+                            let clearance = sleeve_clearance(elbow, wrist);
+                            assert!(
+                                clearance > 0.005,
+                                "{suit}/{name} {clip} pitch {pitch} frame {n}: sleeve clearance {clearance}"
+                            );
+                            min_gap = min_gap.min(clearance);
+                            if let Some(prev) = last_elbow {
+                                assert!(
+                                    prev.distance(elbow) < 0.04,
+                                    "elbow discontinuity {name} {clip} {n}"
+                                );
+                            }
+                            last_elbow = Some(elbow);
+                            let gap = target.w_axis.distance(hand.w_axis);
+                            if gap > worst[0] {
+                                worst[0] = gap;
+                                if gap > 0.002 {
+                                    println!(
+                                        "Max wrist error {suit}/{name} {clip} {pitch} frame {n} {gap:.5}"
+                                    );
+                                }
+                            }
+                            let orientation =
+                                |mat: Mat4| mat.to_scale_rotation_translation().1.normalize();
+                            let wrist = orientation(target * rig.socket("Hand.L").unwrap());
+                            worst[1] = worst[1].max(wrist.angle_between(orientation(hand)).abs());
+                            let part = if (pump && n <= 74) || (!pump && (18..=68).contains(&n)) {
+                                load
+                            } else if !pump && clip == "Empty Reload" && (88..=102).contains(&n) {
+                                gun.node("Socket.Cycle").unwrap()
+                            } else {
+                                continue;
+                            };
+                            let marker = weapon[part];
+                            worst[2] = worst[2].max(marker.w_axis.distance(target.w_axis));
+                            worst[3] = worst[3]
+                                .max(orientation(marker).angle_between(orientation(target)).abs());
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "Maximum wrist and marker errors (m/rad): {worst:?}, minimum sleeve gap {min_gap} m"
+        );
+        assert!(worst[0] < 0.002 && worst[1] < 0.002 && worst[2] < 0.002 && worst[3] < 0.003);
     }
 
     #[test]
