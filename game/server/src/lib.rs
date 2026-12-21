@@ -1,6 +1,7 @@
 //! Headless UDP host. Socket polling, input budgets, rules, records and replication.
 //! Deliberately has no dependency on winit, audio, wgpu, glTF or Blender.
 mod handshake;
+pub mod rounds;
 use anyhow::{Context, Result, ensure};
 use bw_bots::{Difficulty, Squad};
 use bw_modes::{Mode, Phase, Rules};
@@ -184,6 +185,12 @@ impl Peer {
 }
 #[derive(Default, Serialize, Debug, Clone)]
 pub struct Metrics {
+    pub tickrate: u16,
+    pub mode: Mode,
+    pub snapshots: u64,
+    pub max_batch: u32,
+    #[serde(flatten)]
+    pub timeline: rounds::Timeline,
     pub ticks: u32,
     pub rejected: u64,
     pub source_rejections: u64,
@@ -314,7 +321,7 @@ pub struct Host {
     recorder: Option<replay::Writer>,
     rates: HashMap<IpAddr, Budget>,
     gate: Gate,
-    tick_us: u32,
+    capture: rounds::Capture,
     samples: Vec<u32>,
     record_ready: bool,
 }
@@ -348,6 +355,7 @@ impl Host {
         } else {
             None
         };
+        let rules = config.rules;
         Ok(Self {
             config,
             arena,
@@ -359,11 +367,15 @@ impl Host {
             packet: 0,
             assembler: Default::default(),
             outbound: vec![0; MAX_PACKET].into_boxed_slice(),
-            metrics: Default::default(),
+            metrics: Metrics {
+                tickrate: rules.hz,
+                mode: rules.mode,
+                ..Default::default()
+            },
             recorder,
             rates: Default::default(),
             gate: Default::default(),
-            tick_us: 0,
+            capture: rounds::Capture::new(rules.hz),
             samples: Vec::with_capacity(TICK_WINDOW),
             record_ready: true,
         })
@@ -842,6 +854,7 @@ impl Host {
         Ok(())
     }
     fn restart(&mut self) {
+        self.capture.rematch(&mut self.metrics);
         let names = self.roster();
         let tick = self.arena.frame.tick;
         self.arena = Arena::new(&self.level, self.config.rules);
@@ -864,8 +877,7 @@ impl Host {
         }
         self.record_ready = true;
     }
-    fn apply(&mut self) {
-        let waiting = self.waiting_for() > 0;
+    fn apply(&mut self, waiting: bool) {
         for i in 0..10 {
             let Some(p) = &self.peers[i] else { continue };
             let elapsed = p.seen.elapsed().as_secs_f32();
@@ -963,6 +975,7 @@ impl Host {
         let snap = Snapshot::capture(&self.arena.frame, &self.level, self.config.rules.mode, i);
         let bytes = pack(&snap)?;
         let update = Delta::encode(&bytes, p.sent.get(p.ack).map(|b| (p.ack, b)))?;
+        self.metrics.snapshots += 1;
         self.metrics.full_bytes += bytes.len() as u64;
         self.metrics.delta_bytes += update.data.len() as u64;
         p.sent.insert(tick, bytes);
@@ -978,7 +991,7 @@ impl Host {
             tick,
             cmd_ack: p.commands.consumed,
             ack: p.notices.ack(),
-            tick_us: self.tick_us,
+            tick_us: self.capture.peak_us(),
             waiting_for,
             reliable: p.notices.batch(NOTICES, 840),
             update,
@@ -1033,7 +1046,9 @@ impl Host {
             }
         }
         let received = Instant::now();
-        self.apply();
+        let before = self.arena.frame.status;
+        let waiting = self.waiting_for() > 0;
+        self.apply(waiting);
         let simulated = Instant::now();
         let n = self.arena.frame.tick;
         if n.is_multiple_of(self.config.rules.hz as u32 / 32) {
@@ -1053,9 +1068,16 @@ impl Host {
             replicate: finished.duration_since(simulated),
             cpu: cpu_start.and_then(|start| thread_cpu_time()?.checked_sub(start)),
         };
-        self.tick_us = self
+        let us = self
             .metrics
             .record(sample, self.config.rules.hz, &mut self.samples);
+        self.capture.tick(
+            &mut self.metrics,
+            us,
+            before,
+            self.arena.frame.status,
+            waiting,
+        );
         Ok(())
     }
     pub async fn serve(mut self, socket: UdpSocket) -> Result<Metrics> {
@@ -1101,6 +1123,7 @@ impl Host {
         if let Some(r) = &mut self.recorder {
             r.flush()?
         }
+        self.capture.finish(&mut self.metrics);
         self.metrics.actual_hz =
             self.metrics.ticks.saturating_sub(1) as f64 / origin.elapsed().as_secs_f64();
         self.samples.sort_unstable();
@@ -1193,7 +1216,7 @@ mod tests {
         }
         assert_eq!(host.waiting_for(), 1);
         let time = host.arena.frame.status.remaining;
-        host.apply();
+        host.apply(host.waiting_for() > 0);
         assert_eq!(host.arena.frame.status.remaining, time);
         host.peers[5].as_mut().unwrap().confirmed = true;
         assert_eq!(host.waiting_for(), 0);

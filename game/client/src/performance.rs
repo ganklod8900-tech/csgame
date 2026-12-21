@@ -102,7 +102,7 @@ pub fn network(p: &Painter, right: f32, u: f32, v: &View, live: Option<&Live>) -
     let Some(live) = live else { return y };
     let s = &v.stats;
     let local = matches!(live.kind, MatchKind::Local(..));
-    let label = if local { "LOCAL" } else { "SERVER" };
+    let label = if local { "LOCAL" } else { "SRV PEAK" };
     let mut rows = vec![(label, format!("{} Hz  {:.2} ms", v.rules.hz, s.tick_ms))];
     if !local {
         rows.extend([

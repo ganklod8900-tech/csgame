@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import signal
+import shutil
 import socket
 import subprocess as sp
 import time
@@ -32,7 +33,42 @@ def interrupt_host(host, players, trace, milliseconds):
         host.send_signal(signal.SIGCONT)
     return (time.monotonic()-start)*1000
 
-def run(hz,half,out,stall_ms=0,host_bin=None):
+def check_rounds(metrics, expected, hz):
+    """Cross-check server counters against the client consensus and recorded outcomes."""
+    assert metrics["tickrate"] == hz and metrics["mode"] == "Relay"
+    assert metrics["archived_ticks"] == metrics["archived_rounds"] == 0
+    rounds = metrics["rounds"]
+    assert len(rounds) == len(expected)
+    assert metrics["waiting_ticks"] + metrics["final_ticks"] + sum(r["ticks"] for r in rounds) == metrics["ticks"]
+    assert metrics["final_ticks"] > 0
+    prev = 0
+    for index, (r, result) in enumerate(zip(rounds, expected, strict=True)):
+        assert r["match_id"] == 1 and all(r[k] == v for k, v in result.items()), (r,result)
+        assert prev < r["first_tick"] <= r["peak_tick"] <= r["last_tick"] <= metrics["ticks"]
+        prev = r["last_tick"]
+        assert r["ticks"] == sum(r[k+"_ticks"] for k in ["buy","live","armed","end"])
+        assert r["ticks"] <= r["last_tick"] - r["first_tick"] + 1
+        assert r["buy_ticks"] == round(2.5*hz) and r["end_ticks"] == 2*hz
+        assert r["live_ticks"] > 0
+        if index == len(rounds) - 1:
+            assert r["armed_ticks"] == 0 and r["site"] is None
+        else:
+            assert r["armed_ticks"] > 0 and r["site"] == index%2
+        assert r["received"] > 0 and r["snapshots"] > 0 and r["bytes"] > 0
+        assert 0 < r["max_batch"] <= metrics["max_batch"] <= 10
+        assert 0 <= r["mean_tick_us"] <= r["max_tick_us"]
+        values = [r[k] for k in ("p50_us","p95_us","p99_us")]
+        for i, us in enumerate(values):
+            if us is None:
+                assert r["overflow_samples"] > 0 and all(v is None for v in values[i:])
+            else:
+                assert us <= r["max_tick_us"] and (i == 0 or values[i-1] <= us)
+    for k in ("received","sent","bytes","snapshots","over_budget","late_starts",
+              "discarded_ticks","receive_us","simulation_us","replication_us"):
+        assert sum(r[k] for r in rounds) <= metrics[k], k
+
+
+def run(hz,half,out,stall_ms=0,host_bin=None,wine=False):
     rounds=half*2
     with socket.socket(type=socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1",0))
@@ -47,14 +83,25 @@ def run(hz,half,out,stall_ms=0,host_bin=None):
     max_secs=30+rounds*30
     conf.write_text(json.dumps({"rules":rules,"bots":False,"wait_for_players":10,
                                 "bind":addr,"stop_after":max_secs*hz}))
-    env=dict(os.environ,BREAKWATER_ASSETS=str(root/"assets"))
+    player_env=dict(os.environ,BREAKWATER_ASSETS=str(root/"assets"))
+    env=player_env.copy()
     client=binaries/("field-test"+exe)
     server=host_bin.resolve() if host_bin else binaries/("breakwater-server"+exe)
+    launch=[server]
+    if wine:
+        runner=shutil.which('wine64') or shutil.which('wine')
+        if not runner:
+            raise RuntimeError("Wine is required for --wine")
+        if not host_bin:
+            server=root/"target/x86_64-pc-windows-gnu/release/breakwater-server.exe"
+        launch=[runner, server]
+        env["WINEDEBUG"]="-all"
+        env["BREAKWATER_ASSETS"]="Z:"+str(root/"assets").replace("/",chr(92))
     log=folder/"server.log"
     stats=folder/"metrics.json"
     flags=sp.CREATE_NEW_PROCESS_GROUP if os.name=="nt" else 0
     with log.open("wb") as fh:
-        host=sp.Popen([server,"--config",conf,"--record",replay,"--once","--metrics",stats],cwd=folder,env=env,
+        host=sp.Popen([*launch,"--config",conf.name,"--record",replay.name,"--once","--metrics",stats.name],cwd=folder,env=env,
                       stdout=fh,stderr=sp.STDOUT,creationflags=flags)
         try:
             deadline=time.monotonic()+15
@@ -63,7 +110,7 @@ def run(hz,half,out,stall_ms=0,host_bin=None):
                     raise RuntimeError(log.read_text()[-1600:])
                 time.sleep(.02)
             with (folder/"clients.log").open("wb") as trace, sp.Popen(
-                    [client,addr,"--relay"],cwd=folder,env=env,stdout=sp.PIPE,stderr=trace) as report:
+                    [client,addr,"--relay"],cwd=folder,env=player_env,stdout=sp.PIPE,stderr=trace) as report:
                 try:
                     if stall_ms:
                         elapsed=interrupt_host(host,report,folder/"clients.log",stall_ms)
@@ -82,7 +129,7 @@ def run(hz,half,out,stall_ms=0,host_bin=None):
             if host.poll() is None:
                 host.terminate()
                 host.wait(timeout=10)
-    verified=json.loads(sp.check_output([client,"relay-replay="+str(replay)],cwd=folder,env=env))
+    verified=json.loads(sp.check_output([client,"relay-replay="+str(replay)],cwd=folder,env=player_env))
     metrics=json.loads(stats.read_text())
     assert 0 < metrics["peak_tick"] <= metrics["ticks"] < max_secs*hz
     phases=sum(metrics[k] for k in ("peak_receive_us","peak_simulation_us","peak_replication_us"))
@@ -92,7 +139,10 @@ def run(hz,half,out,stall_ms=0,host_bin=None):
     assert result["hz"]==hz
     assert sorted(c["slot"] for c in result["clients"])==list(range(10))
     assert metrics["joins"]==11 and metrics["send_errors"]==0
-    result.update(server=metrics,replay=verified,rules=rules)
+    if "rounds" in metrics:
+        check_rounds(metrics,result["rounds"],hz)
+        print("Validated every server round against all 10 clients and the replay",flush=True)
+    result.update(server=metrics,replay=verified,rules=rules,host="Win64/Wine" if wine else os.name)
     data=json.dumps(result,indent=2)+"\n"
     (folder/"summary.json").write_text(data)
     if out:
@@ -106,9 +156,12 @@ if __name__=="__main__":
     p.add_argument("--hz",type=int,default=128,choices=[64,128])
     p.add_argument("--half",type=int,default=2,choices=range(2,13))
     p.add_argument("--out",type=Path)
+    p.add_argument("--wine",action="store_true",help="Run the Windows server under Wine with ten native clients")
     p.add_argument("--server",type=Path,help="Path to an alternate local server binary")
     p.add_argument("--stall-ms",type=int,default=0,help="Suspend this host process during the first live round (POSIX, 0–500 ms)")
     args=p.parse_args()
     if not 0<=args.stall_ms<=500 or (args.stall_ms and os.name!="posix"):
         p.error("--stall-ms requires POSIX and a duration from 0 to 500 ms")
-    run(args.hz,args.half,args.out,args.stall_ms,args.server)
+    if args.wine and (os.name!="posix" or args.stall_ms):
+        p.error("--wine requires POSIX and cannot suspend the Wine launcher")
+    run(args.hz,args.half,args.out,args.stall_ms,args.server,args.wine)
