@@ -137,7 +137,9 @@ def movie(args):
         try:
             subprocess.run([FFMPEG, "-nostdin", "-v", "error", "-n", "-f", "concat", "-safe", "1",
                             "-i", manifest, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
-                            "-af", "asetpts=N/SR/TB", "-c:a", "aac", "-b:a", "192k",
+                            # Same compensated peak limiter as game/client/src/film.rs.
+                            "-af", "asetpts=N/SR/TB,volume=-1.5dB,alimiter=limit=0.59:attack=5:release=65:level=false:latency=true",
+                            "-c:a", "aac", "-b:a", "192k",
                             "-movie_timescale", "48000", "-movflags", "+faststart", result], check=True)
         finally:
             manifest.unlink()

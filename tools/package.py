@@ -70,6 +70,9 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             add('tools/render_sequence.py')
             add('docs/images/riptide.png')
             add('docs/images/drills.png')
+            add('docs/images/round.svg')
+            add('docs/DEVELOPMENT.md')
+            add('benchmarks/README.md')
         if win:
             add('tools/windows/MatchSetup.html', 'MatchSetup.html')
             def batch(key,command):

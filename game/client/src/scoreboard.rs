@@ -359,7 +359,7 @@ mod tests {
                                 &mut Log::default(),
                                 1.,
                                 true,
-                                false,
+                                &crate::Prefs::default(),
                                 None,
                                 &mut Page::Play,
                             )

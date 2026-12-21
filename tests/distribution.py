@@ -6,6 +6,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -100,6 +101,19 @@ def check(temp):
     assert prefs.read_bytes() == original
     profile = json.loads((cli/'recovery.json').read_bytes())
     assert profile['size'] == [800, 450]
+    assert 'version = "' + profile['version'] + '"' in (root/'Cargo.toml').read_text()
+    if win:
+        assert profile['os']=='windows' and profile['arch']=='x86_64'
+    assert profile['first_sample']==profile['warmup_frames']==2
+    assert profile['rendered_frames']==4
+    assert profile['report']['frames']==len(profile['samples_ms'])==2
+    times=[s['thread'] for s in profile['samples_ms'] if s['thread'] is not None]
+    if win or os.sys.platform=='linux':
+        assert len(times)==2
+    if times:
+        assert all(math.isfinite(t) and t>=0 for t in times)
+        assert math.isclose(sum(times)/len(times),profile['report']['thread_ms'],rel_tol=1e-5)
+    run(srv,'breakwater-server','--version',expect=['breakwater-server '+profile['version']+' / protocol 12'])
     assert profile['settings']['preset'] == 'Low' and not profile['settings']['gpu_culling']
     prefs.unlink()
     if not opt.no_demo:

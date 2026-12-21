@@ -10,7 +10,7 @@ const TOP: f32 = 57.;
 const STEP: f32 = 17.5;
 const INSET: f32 = 9.;
 const GAP: f32 = 6.;
-const RENDER_ROWS: usize = 13;
+const RENDER_ROWS: usize = 14;
 
 pub fn scale(screen: Rect) -> f32 {
     (screen.height() / 800.).clamp(0.72, 1.75)
@@ -58,7 +58,13 @@ pub fn render(p: &Painter, right: f32, u: f32, report: Report, stats: Stats) {
     let tex = stats.textures;
     let rows: [(&str, String); RENDER_ROWS] = [
         ("FRAME", format!("{:.2} ms", report.mean_ms)),
-        ("CPU", format!("{:.2} ms", report.cpu_ms)),
+        ("CPU WALL", format!("{:.2} ms", report.cpu_ms)),
+        (
+            "CPU THREAD",
+            report
+                .thread_ms
+                .map_or_else(|| "—".into(), |x| format!("{x:.2} ms")),
+        ),
         (
             "GPU",
             report

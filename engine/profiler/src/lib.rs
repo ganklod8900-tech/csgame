@@ -9,7 +9,10 @@ pub struct Report {
     pub low_1: Option<f32>,
     pub low_01: Option<f32>,
     pub mean_ms: f32,
+    /// Elapsed time spent in the update and render calls, including waits.
     pub cpu_ms: f32,
+    /// Scheduled CPU time of the render thread. Worker threads are excluded.
+    pub thread_ms: Option<f32>,
     pub gpu_ms: Option<f32>,
     pub ram_mib: Option<u64>,
 }
@@ -17,10 +20,10 @@ pub struct Report {
 pub struct Sample {
     pub frame: f32,
     pub cpu: f32,
+    pub thread: Option<f32>,
     pub gpu: Option<f32>,
 }
 pub const WINDOW: usize = 2400;
-#[derive(Default)]
 pub struct Profiler {
     samples: Vec<Sample>,
     cursor: usize,
@@ -28,14 +31,40 @@ pub struct Profiler {
     pub report: Report,
     seconds: f32,
 }
+impl Default for Profiler {
+    fn default() -> Self {
+        Self {
+            samples: Vec::with_capacity(WINDOW),
+            cursor: 0,
+            work: Vec::with_capacity(WINDOW),
+            report: Report::default(),
+            seconds: 0.,
+        }
+    }
+}
+fn measured_mean(values: impl Iterator<Item = f32>) -> Option<f32> {
+    let (count, total) = values.fold((0, 0.), |(n, sum), v| (n + 1, sum + v));
+    (count > 0).then(|| total / count as f32)
+}
 impl Profiler {
     pub fn record(&mut self, dt: f32, cpu_ms: f32, gpu_ms: Option<f32>) {
-        if !dt.is_finite() || dt <= 0. {
+        self.record_measured(dt, cpu_ms, gpu_ms, None);
+    }
+    pub fn record_measured(
+        &mut self,
+        dt: f32,
+        cpu_ms: f32,
+        gpu_ms: Option<f32>,
+        thread_ms: Option<f32>,
+    ) {
+        let frame = dt * 1000.;
+        if !frame.is_finite() || frame <= 0. || !cpu_ms.is_finite() {
             return;
         }
         let sample = Sample {
-            frame: dt * 1000.,
+            frame,
             cpu: cpu_ms.max(0.),
+            thread: thread_ms.filter(|ms| ms.is_finite() && *ms >= 0.),
             gpu: gpu_ms.filter(|ms| ms.is_finite() && *ms >= 0.),
         };
         if self.samples.len() < WINDOW {
@@ -66,11 +95,6 @@ impl Profiler {
         self.work.clear();
         self.work.extend(self.samples.iter().map(|s| s.frame));
         let cpu = self.samples.iter().map(|s| s.cpu).sum::<f32>();
-        let (count, total) = self
-            .samples
-            .iter()
-            .filter_map(|s| s.gpu)
-            .fold((0, 0.), |(n, a), v| (n + 1, a + v));
         self.work.sort_unstable_by(|a, b| b.total_cmp(a));
         let n = self.work.len();
         if n == 0 {
@@ -81,7 +105,8 @@ impl Profiler {
         Report {
             frames: n,
             cpu_ms: cpu / n as f32,
-            gpu_ms: (count > 0).then(|| total / count as f32),
+            thread_ms: measured_mean(self.samples.iter().filter_map(|s| s.thread)),
+            gpu_ms: measured_mean(self.samples.iter().filter_map(|s| s.gpu)),
             fps: 1000. / mean(n),
             mean_ms: mean(n),
             low_1: tail(100),
@@ -134,6 +159,26 @@ fn resident() -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn thread_cost_is_independent_of_wall_time_and_gpu_availability() {
+        let mut p = Profiler::default();
+        let initial = (p.samples.capacity(), p.work.capacity());
+        p.record_measured(0.008, 7., None, Some(0.));
+        p.record_measured(0.008, 7., Some(4.), Some(2.));
+        p.record_measured(0.008, 7., Some(-1.), Some(f32::NAN));
+        p.record(f32::INFINITY, 9., None);
+        p.record(0.01, f32::INFINITY, None);
+        let r = p.summary();
+        assert_eq!(r.frames, 3);
+        assert_eq!(r.cpu_ms, 7.);
+        assert_eq!(r.thread_ms, Some(1.));
+        assert_eq!(r.gpu_ms, Some(4.));
+        for _ in 0..WINDOW {
+            p.record(0.012, 5., None);
+        }
+        assert_eq!(p.summary().thread_ms, None);
+        assert_eq!((p.samples.capacity(), p.work.capacity()), initial);
+    }
     #[test]
     fn ordered_and_optional_samples() {
         let mut p = Profiler::default();

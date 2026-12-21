@@ -256,7 +256,8 @@ impl Controls {
             _ => match Code::lookup(button) {
                 Some(code) => Some(code),
                 None => {
-                    self.warning = Some("Эта кнопка зарезервирована. Выберите другую или нажмите Esc.");
+                    self.warning =
+                        Some("Эта кнопка зарезервирована. Выберите другую или нажмите Esc.");
                     return;
                 }
             },
@@ -304,7 +305,11 @@ impl Controls {
                     for (index, k) in self.map.pair(action).into_iter().enumerate() {
                         let target = Target(action, index);
                         let active = self.waiting == Some(target);
-                        let title = if active { "…" } else { k.map_or("—", Code::name) };
+                        let title = if active {
+                            "…"
+                        } else {
+                            k.map_or("—", Code::name)
+                        };
                         let button = egui::Button::new(title).selected(active);
                         if ui.add_sized([110., 24.], button).clicked() {
                             self.waiting = Some(target);

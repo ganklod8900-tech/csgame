@@ -363,7 +363,7 @@ pub fn range(ctx: &Context, r: &Range, l: &Level) {
     );
 }
 use super::Page;
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SettingsTab {
     #[default]
     Video,
@@ -372,7 +372,7 @@ pub enum SettingsTab {
     Audio,
 }
 
-pub fn quality(ui: &mut Ui, p: &mut Prefs) {
+pub fn settings_tabs(ui: &mut Ui, p: &mut Prefs) {
     if let Some(message) = p.temporary {
         ui.colored_label(ORANGE, message);
     }
@@ -387,6 +387,9 @@ pub fn quality(ui: &mut Ui, p: &mut Prefs) {
         }
     });
     ui.separator();
+}
+
+pub fn quality(ui: &mut Ui, p: &mut Prefs) {
     match p.settings_tab {
         SettingsTab::Video => video(ui, p),
         SettingsTab::Audio => audio(ui, p),
@@ -472,7 +475,16 @@ pub fn menu(
     }
     let bg = ctx.layer_painter(LayerId::new(Order::Middle, Id::new("scrim")));
     bg.rect_filled(ctx.content_rect(), 0., glass(135));
-    Window::new("breakwater")
+    let window = Window::new("breakwater").id(Id::new(("game-menu", std::mem::discriminant(page))));
+    let window = if *page == Page::Settings {
+        window.default_size(vec2(
+            478.,
+            (ctx.content_rect().height() - 42.).clamp(260., 780.),
+        ))
+    } else {
+        window
+    };
+    window
         .title_bar(false)
         .resizable(false)
         .collapsible(false)
@@ -565,10 +577,18 @@ pub fn menu(
                         }
                     }
                     Page::Settings => {
-                        let height = (ctx.content_rect().height() - 144.).max(140.);
+                        // Only the contents scroll. Keep the tabs and Apply in place
+                        // when switching between short panels and the long key list.
+                        ui.set_max_height(ctx.content_rect().height());
+                        let header = ui.cursor().top();
+                        settings_tabs(ui, prefs);
+                        let tabs_height = ui.cursor().top() - header;
+                        let height =
+                            (ctx.content_rect().height() - 168. - tabs_height).clamp(120., 610.);
                         ScrollArea::vertical()
+                            .id_salt(("game-settings", prefs.settings_tab))
                             .max_height(height)
-                            .auto_shrink([false, true])
+                            .auto_shrink([false, false])
                             .show(ui, |ui| quality(ui, prefs));
                         if ui.button("Применить    ESC").clicked() {
                             *page = Page::Play
@@ -677,7 +697,7 @@ mod tests {
                             .contains_rect(bounds)
                         {
                             for (i, s) in names.iter().enumerate() {
-                                if t.galley.text().starts_with(s) {
+                                if t.galley.text().split_whitespace().next() == Some(*s) {
                                     labels[i] = Some(bounds.center())
                                 }
                             }
@@ -706,16 +726,43 @@ mod tests {
             for _ in 0..5 {
                 draw(vec![]);
             }
+            let original = draw(vec![]);
             for (tab, content) in [(3, 4), (5, 6)] {
-                let pos = draw(vec![])[tab].unwrap_or_else(|| panic!("Tab {tab} hidden in {w}x{h}"));
+                let pos =
+                    draw(vec![])[tab].unwrap_or_else(|| panic!("Tab {tab} hidden in {w}x{h}"));
                 draw(vec![Event::PointerMoved(pos)]);
                 draw(click(pos));
                 for _ in 0..12 {
                     draw(vec![]);
                 }
-                assert!(draw(vec![])[content].is_some(), "Panel {tab} hidden in {w}x{h}");
+                assert!(
+                    draw(vec![])[content].is_some(),
+                    "Panel {tab} hidden in {w}x{h}"
+                );
             }
-            let sound = draw(vec![])[0].unwrap_or_else(|| panic!("Sound hidden in {w}x{h}"));
+            // Switching tabs must still work when scrolled to the final binding.
+            draw(vec![
+                Event::PointerMoved(rect.center()),
+                Event::MouseWheel {
+                    unit: MouseWheelUnit::Point,
+                    delta: vec2(0., -1200.),
+                    modifiers: Modifiers::default(),
+                },
+            ]);
+            for _ in 0..18 {
+                draw(vec![]);
+            }
+            let scrolled = draw(vec![]);
+            assert!(scrolled[6].is_none(), "Bindings did not scroll at {w}x{h}");
+            for i in [0, 2, 3, 5] {
+                let fixed = original[i].unwrap();
+                let after = scrolled[i].unwrap();
+                assert!(
+                    fixed.distance(after) < 1.1,
+                    "Label {i} moved {fixed:?} -> {after:?} in {w}x{h}"
+                );
+            }
+            let sound = scrolled[0].unwrap_or_else(|| panic!("Sound hidden in {w}x{h}"));
             draw(vec![Event::PointerMoved(sound)]);
             draw(click(sound));
             for _ in 0..12 {

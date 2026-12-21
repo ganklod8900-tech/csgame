@@ -196,7 +196,16 @@ impl Film {
         let audio: &[&str] = if master {
             &["-c:a", "pcm_f32le"]
         } else {
-            &["-c:a", "aac", "-b:a", "192k"]
+            // Leave headroom for AAC overshoot on simultaneous shots. Compensate
+            // limiter look-ahead so the first shot keeps its original timestamp.
+            &[
+                "-af",
+                "volume=-1.5dB,alimiter=limit=0.59:attack=5:release=65:level=false:latency=true",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+            ]
         };
         let mux = encoder()
             .arg("-i")

@@ -534,7 +534,8 @@ impl Game {
             self.save();
         }
         self.mic.release();
-        if self.page == Page::Play && page != Page::Play
+        if self.page == Page::Play
+            && page != Page::Play
             && let Some(live) = &self.live
         {
             live.send(
@@ -640,9 +641,14 @@ impl Game {
         let input = &mut self.input;
         let controls = &self.prefs.controls;
         let mut select = 0;
-        for (i, key) in [Action::Primary, Action::Pistol, Action::Knife, Action::Grenade]
-            .into_iter()
-            .enumerate()
+        for (i, key) in [
+            Action::Primary,
+            Action::Pistol,
+            Action::Knife,
+            Action::Grenade,
+        ]
+        .into_iter()
+        .enumerate()
         {
             if controls.take(input, key) {
                 select = i as u8 + 1
@@ -685,6 +691,11 @@ impl Game {
     }
     fn render(&mut self, args: &Args) -> Result<bool> {
         let start = Instant::now();
+        let thread_start = if self.prefs.profile || args.benchmark.is_some() {
+            tide_profiler::thread_cpu_time()
+        } else {
+            None
+        };
         let real = if args.movie.is_some() {
             1. / args.rate() as f32
         } else {
@@ -1254,7 +1265,11 @@ impl Game {
         if done {
             self.frame += 1;
             if self.frame > args.warmup {
-                self.profiler.record(real, cpu, self.g.stats.gpu_ms)
+                let thread_ms = thread_start
+                    .and_then(|before| tide_profiler::thread_cpu_time()?.checked_sub(before))
+                    .map(|elapsed| elapsed.as_secs_f32() * 1000.);
+                self.profiler
+                    .record_measured(real, cpu, self.g.stats.gpu_ms, thread_ms);
             }
         }
         if args.frames > 0 && self.frame >= args.frames {
@@ -1276,6 +1291,9 @@ impl Game {
             if let Some(path) = &args.benchmark {
                 let size = self.g.window.inner_size();
                 let result = serde_json::json!({
+                    "version":env!("CARGO_PKG_VERSION"),"arch":std::env::consts::ARCH,
+                    "rendered_frames":self.frame,
+                    "first_sample":self.frame.saturating_sub(profile.frames as u32),
                     "adapter":self.g.adapter, "os":std::env::consts::OS,
                     "size":[size.width,size.height],"settings":self.g.settings,
                     "cells":stats.cells,"cached_cascades":stats.cached_cascades,"draw_calls":stats.calls,
@@ -1287,7 +1305,7 @@ impl Game {
                     "tour_start":args.tour,"warmup_frames":args.warmup,
                     "processors":std::thread::available_parallelism().ok().map(|n|n.get()),
                 });
-                std::fs::write(path, serde_json::to_vec_pretty(&result)?)?;
+                tide_core::atomic_write(path, &serde_json::to_vec_pretty(&result)?)?;
             }
             if args.script && self.frame >= 8 {
                 anyhow::ensure!(self.range.kills >= 1, "scripted hit missing");

@@ -158,15 +158,12 @@ impl Live {
             kind,
         })
     }
-    pub fn send(
-        &self,
-        cmd: Command,
-        held: Option<HeldButtons>,
-        paused: bool,
-        view: Option<&View>,
-    ) {
+    pub fn send(&self, cmd: Command, held: Option<HeldButtons>, paused: bool, view: Option<&View>) {
         let controlled = view.map(|v| Control::of(v.id, &v.frame));
-        self.state.lock().unwrap().publish(cmd, held, paused, controlled);
+        self.state
+            .lock()
+            .unwrap()
+            .publish(cmd, held, paused, controlled);
     }
     pub fn action(&self, a: Action) {
         let mut state = self.state.lock().unwrap();
@@ -391,7 +388,12 @@ mod command_tests {
             assert!(!cmd.trigger.reload);
             assert_eq!(cmd.trigger.select, 0);
         }
-        e.publish(Command::default(), Some(HeldButtons::default()), false, Some(PILOT));
+        e.publish(
+            Command::default(),
+            Some(HeldButtons::default()),
+            false,
+            Some(PILOT),
+        );
         neutral(e.consume());
     }
 
@@ -414,11 +416,19 @@ mod command_tests {
         for new in [
             Control { id: 6, ..PILOT },
             Control { round: 4, ..PILOT },
-            Control { alive: false, ..PILOT },
+            Control {
+                alive: false,
+                ..PILOT
+            },
         ] {
             let mut e = Exchange::default();
             e.publish(tap(), Some(DOWN), false, Some(PILOT));
-            e.publish(Command::default(), Some(HeldButtons::default()), false, Some(new));
+            e.publish(
+                Command::default(),
+                Some(HeldButtons::default()),
+                false,
+                Some(new),
+            );
             neutral(e.consume());
         }
     }

@@ -16,7 +16,7 @@ use tide_animation::{Pose, Sample};
 use tide_core::{Camera, Look};
 use tide_renderer::{Draw, Graphics, PointLight, Scene};
 
-#[derive(Default, PartialEq, Eq, Copy, Clone)]
+#[derive(Default, PartialEq, Eq, Copy, Clone, Hash)]
 pub enum Tab {
     #[default]
     Start,
@@ -311,7 +311,11 @@ impl Front {
                 block(&p,rect.expand(13.),glass(220));
             }
             ui.scope_builder(UiBuilder::new().max_rect(rect),|ui|{
-                ScrollArea::vertical().auto_shrink([false,false]).show(ui,|ui|{
+                if self.tab == Tab::Options {
+                    settings_tabs(ui, prefs);
+                }
+                let section = (self.tab == Tab::Options).then_some(prefs.settings_tab);
+                ScrollArea::vertical().id_salt((self.tab,section)).auto_shrink([false,false]).show(ui,|ui|{
                     match self.tab {
                         Tab::Start=>{
                             if action(ui,"Матч с ботами","5 × 5    ›",true){self.tab=Tab::Match}

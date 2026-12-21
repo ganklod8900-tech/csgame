@@ -118,6 +118,7 @@ summary{cursor:pointer;font-weight:600}
     <label>Раунд <select id="round" aria-label="Перейти к раунду"></select></label>
     <label><input type="checkbox" id="trails" checked> Следы 3 с</label>
     <label><input type="checkbox" id="names" checked> Имена</label>
+    <button id="snapshot" class="small">Сохранить схему SVG</button>
   </div>
 </div>
 <div class="board">
@@ -196,6 +197,7 @@ summary{cursor:pointer;font-weight:600}
 <details>
   <summary>Управление, статистика и ограничения</summary>
   <div class="guide">
+    <p>Чтобы показать расстановку без имён, снимите флажок «Имена» и нажмите «Сохранить схему SVG». Подписи и подсказки в скачанном изображении будут использовать номера слотов. Настройка действует только на схему. Проверьте видимость имён при экспорте видео из игры.</p>
     <p>Клавиша пробела запускает повтор или ставит его на паузу. Стрелки ← и → перематывают по одному снимку. I и O задают начало и конец плана. После работы с полями щёлкните по фону страницы, чтобы использовать клавиши.</p>
     <p>Шкала повтора содержит 16 снимков в секунду. На неподвижной шкале видны отдельные снимки. Во время проигрывания позиции между ними интерполируются. Стрелка на фишке показывает направление взгляда. Перечёркнутые имена обозначают выбывших. Дым, устройство, броски и разрушенные укрытия читаются из записи.</p>
     <p>В таблице указаны здоровье, устранения, смерти и деньги на момент просмотра. В статистике раунда суммируются события соответствующего слота, даже если игрок сменился. Сумма урона может превышать потерянное здоровье. Несколько попаданий возможны с одного выстрела. Установки и обезвреживания привязаны к последнему известному исполнителю действия.</p>
@@ -821,6 +823,47 @@ const Deck = (() => {
       d,fill:'none',stroke:colors[Number(j>=5)],opacity:j===slot ? .9 : .36,'stroke-width':j===slot ? .36 : .19,
       'stroke-linecap':'round','stroke-linejoin':'round'});
   }
+  // Keep every marker at its recorded position. Move only the caption.
+  // Layout is deterministic so seeking to a frame reproduces the same SVG.
+  function captions(layer,frame) {
+    if(!$('names').checked)return;
+    const occupied=map.sites.map(([x,y])=>({x,y,w:1.7,h:1.95}));
+    for(const p of frame.players){
+      if(!p.name)continue;
+      const [x,,y]=p.p;
+      const radius=!p.hp ? .86 : p.id===slot ? 1.82 : 1.29;
+      occupied.push({x,y,w:radius,h:radius});
+      if(p.hp)occupied.push({x:x+1.65*Math.sin(p.yaw),y:y-1.65*Math.cos(p.yaw),w:.55,h:.55});
+    }
+    const placed=[];
+    for(const p of [...frame.players].sort((a,b)=>Number(b.id===slot)-Number(a.id===slot))){
+      if(!p.name||!p.hp)continue;
+      const [a,,b]=p.p;
+      const word=(p.id+1)+' '+[...p.name].slice(0,11).join('');
+      const w=.5+[...word].length*.41,h=1.03;
+      let best=null;
+      for(let n=0;n<=12;n++) {
+        const step=2.65+n*1.13;
+        if(best&&step>best.cost+1.5)break;
+        for(const [x,y] of [[a,b+step],[a,b-step],[a+w+step-1,b],[a-w-step+1,b],
+            [a+w,b+step],[a-w,b+step],[a+w,b-step],[a-w,b-step]]){
+          if(Math.abs(x)+w>30||Math.abs(y)+h>33)continue;
+          if(occupied.some(o=>Math.abs(o.x-x)<o.w+w+.12&&Math.abs(o.y-y)<o.h+h+.1))continue;
+          const cost=Math.hypot(x-a,y-b);
+          if(!best||best.cost>cost)best={x,y,w,h,cost};
+        }
+      }
+      if(!best)continue;
+      occupied.push(best);
+      const color=p.id===slot?'#fff':colors[Number(p.id>=5)];
+      line(layer,a,b,best.x,best.y,color,.095,{opacity:.68});
+      placed.push({...best,word,color});
+    }
+    for(const {x,y,w,h,word,color} of placed) {
+      svg(layer,'rect',{x:x-w,y:y-h,width:2*w,height:2*h,rx:.34,fill:'#091722',opacity:.94,class:'caption'});
+      text(layer,x,y,word,color,1.27,{textLength:2*w-.83,lengthAdjust:'spacingAndGlyphs'});
+    }
+  }
   function board(frame,i) {
     paths(i);
     const layer=$('actors');
@@ -842,6 +885,7 @@ const Deck = (() => {
     for(const e of frame.events)if(e.type===0){
       line(layer,e.p[0],e.p[2],e.p[0]+e.dir[0]*3,e.p[2]+e.dir[2]*3,'#ffdc89',.17);
     }
+    captions(layer,frame);
     // Paint the selected participant last, including at crowded spawn points.
     for(const id of [0,1,2,3,4,5,6,7,8,9].filter(n=>n!==slot).concat(slot)){
       const p=frame.players[id];
@@ -849,7 +893,7 @@ const Deck = (() => {
       const [x,,z]=p.p,selectedPlayer=id===slot;
       const col=colors[Number(id>=5)];
       const unit=svg(layer,'g',{class:'unit',transform:'translate('+x+' '+z+')'});
-      const tip=p.name+' · '+p.hp+' HP · '+Tape.weapons[p.gun.kind].name;
+      const tip=($('names').checked?p.name:'№ '+(id+1))+' · '+p.hp+' HP · '+Tape.weapons[p.gun.kind].name;
       svg(unit,'title',{},tip);
       unit.addEventListener('pointerdown',()=>choose(id));
       if(selectedPlayer)circle(unit,0,0,1.62,'none',{stroke:'#fff','stroke-width':.15});
@@ -865,12 +909,6 @@ const Deck = (() => {
         fill:col,stroke:'#0a1a22','stroke-width':.12});
       circle(unit,0,0,1.03,col,{class:'disc',stroke:'#0a1a22','stroke-width':.18});
       text(unit,0,0,id+1,'#071b23',1.27);
-      if($('names').checked || selectedPlayer){
-        const labelX=clamp(x,-27.5,27.5)-x,labelY=z>29?-2.55:2.48;
-        const tag=[...p.name].slice(0,11).join('');
-        text(unit,labelX,labelY,tag,selectedPlayer?'#fff':col,1.18,
-          {'paint-order':'stroke',stroke:'#091722','stroke-width':.53,'stroke-linejoin':'round'});
-      }
     }
   }
   function scoreRows(){
@@ -1180,6 +1218,28 @@ const Deck = (() => {
     const [a,b]=bounds();
     const shot=Tape.makeCut(tape,a,b,fps(),$('camera').value,slot+1,$('clean').checked);
     updateCuts([...cuts,shot]);
+  });
+  $('snapshot').addEventListener('click',()=>{
+    if(!tape)return;
+    stop();
+    const root=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    root.setAttribute('viewBox','-36 -46 72 91');
+    root.setAttribute('width','1080');
+    root.setAttribute('height','1365');
+    root.setAttribute('font-family','Segoe UI,Arial,sans-serif');
+    svg(root,'rect',{x:-36,y:-46,width:72,height:91,fill:'#0b1c28'});
+    text(root,0,-43.3,'BREAKWATER   /   CALDERA 07','#9fbfce',1.4,{'letter-spacing':.25});
+    text(root,-20,-39.4,'SOUNDER',colors[0],2.15);
+    text(root,0,-39.4,$('score').textContent,'#eff3f6',2.65);
+    text(root,20,-39.4,'CINDER',colors[1],2.15);
+    for(const id of ['floor','paths','actors'])root.append($(id).cloneNode(true));
+    line(root,-31,37,31,37,'#426275',.08);
+    text(root,0,39.7,$('phase').textContent,'#eff3f6',1.6);
+    text(root,0,42.5,clock(at,true)+'  /  '+clock(tape.duration,true)+
+      ($('trails').checked?'    ·    Следы 3 с':''),'#9fbfce',1.35);
+    const data=new XMLSerializer().serializeToString(root);
+    download('Caldera-R'+tape.rounds[ri].round+'-'+Math.floor(at*H)+'.svg',data,'image/svg+xml');
+    status('Схема сохранена '+($('names').checked?'с именами игроков.':'без имён игроков.'));
   });
   action('json',()=>{
     const plan=Tape.validate(tape,cuts,fps());

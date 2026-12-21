@@ -1,6 +1,10 @@
 # Byte-for-byte catalog checks are part of packaging on Windows and Linux.
 *.json text eol=lf
 *.wgsl text eol=lf
+*.html text eol=lf
+*.mjs text eol=lf
+# tools/package.py writes CRLF to the Windows archives.
+*.cmd text eol=lf
 *.blend binary
 *.glb binary
 *.motion binary

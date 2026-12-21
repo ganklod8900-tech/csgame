@@ -17,6 +17,14 @@ async fn main() -> Result<()> {
                 .with_context(|| format!("Missing value after {arg}"))
         };
         match arg.as_str() {
+            "--version" | "-V" => {
+                println!(
+                    "breakwater-server {} / protocol {}",
+                    env!("CARGO_PKG_VERSION"),
+                    bw_shared::wire::VERSION
+                );
+                return Ok(());
+            }
             "--config" => config = serde_json::from_slice(&std::fs::read(value()?)?)?,
             "--bind" => config.bind = value()?.parse()?,
             "--name" => config.name = value()?,
@@ -45,7 +53,7 @@ async fn main() -> Result<()> {
             }
             "--help" => {
                 println!(
-                    "breakwater-server [--config FILE] [--bind IP:PORT] [--tickrate 64|128] [--mode relay|dm|tdm] [--wait N] [--no-bots] [--difficulty recruit|operator|veteran] [--record FILE] [--reports FILE] [--once] [--ticks N] [--metrics FILE] [--write-config FILE]"
+                    "breakwater-server [--version] [--config FILE] [--bind IP:PORT] [--tickrate 64|128] [--mode relay|dm|tdm] [--wait N] [--no-bots] [--difficulty recruit|operator|veteran] [--record FILE] [--reports FILE] [--once] [--ticks N] [--metrics FILE] [--write-config FILE]"
                 );
                 return Ok(());
             }

@@ -119,6 +119,7 @@ footer{margin-top:18px}
  <p>FPS равен 1000, делённым на среднее время кадра в мс. 1% Low и 0,1% Low используют среднюю длительность самых медленных 1% и 0,1% кадров с округлением количества вверх. Для этих показателей требуется минимум 100 и 1000 отсчётов соответственно. P99 показывает время, за которое уложились 99% кадров.</p>
  <p>Цель меняет только линию на графике и подсчёт пропусков. При 144 FPS бюджет кадра составляет примерно 6,94 мс. Пунктирная линия на графике показывает бюджет, превышения считаются по исходным значениям. Выделенный участок включает обе границы. Отсчёт начинается с 1 после прогрева.</p>
  <p>Маршрут Caldera 07 проходит восемь планов по 180 кадров. Скрипт даёт 12 кадров прогрева и записывает 1440. Для сравнения используйте один компьютер, одинаковые настройки ОС и драйвера. Отчёт не содержит точной модели процессора. Она записывается отдельно в system.txt.</p>
+ <p>CPU Wall включает ожидание внутри обработки и отправки кадра. CPU Thread показывает время работы основного потока на процессоре. На Windows счётчик потока может обновляться реже одного раза за кадр. Смотрите среднее за длинный интервал. Рабочие потоки в это время не входят.</p>
  <p>CPU и GPU работают параллельно. Показания GPU приходят с задержкой и могут быть доступны лишь для части кадров. Память и число вызовов отрисовки относятся ко всему прогону, без привязки к выбранному участку. Прочерк означает отсутствие измерения. Профайлер хранит до 2400 последних кадров.</p>
 </details>
 <footer>Файлы читаются локально. Никакие отчёты не отправляются в сеть.</footer>
@@ -137,9 +138,11 @@ const Timings = (() => {
     check(n>0 && ms.every(positive),'Некорректная длительность кадра.');
     const tail = size => n<size ? null : 1000/mean(ms.slice(0,Math.ceil(n/size)));
     const gpu=samples.map(s=>s.gpu).filter(x=>x!=null);
+    const thread=samples.map(s=>s.thread).filter(x=>x!=null);
     const frame=mean(ms);
     return { frames:n, mean_ms:frame, fps:1000/frame,
       cpu_ms:mean(samples.map(s=>s.cpu)), gpu_ms:mean(gpu), gpuSamples:gpu.length,
+      thread_ms:mean(thread), threadSamples:thread.length,
       low_1:tail(100), low_01:tail(1000), peak:ms[0],
       p99:ms[n-Math.ceil(n*.99)], median:(ms[Math.floor(n/2)] + ms[Math.floor((n-1)/2)])/2 };
   }
@@ -150,7 +153,8 @@ const Timings = (() => {
     check(samples.length>=1 && samples.length<=2400 && data.report.frames===samples.length,
       'Число кадров не совпадает с отчётом движка.');
     check(samples.every(s=>s && positive(s.frame) && cost(s.cpu) &&
-        (s.gpu==null || cost(s.gpu))),'В массиве измерений есть ошибочные значения.');
+        (s.gpu==null || cost(s.gpu)) && (s.thread==null || cost(s.thread))),
+        'В массиве измерений есть ошибочные значения.');
     check(Array.isArray(data.size) && data.size.length===2 &&
         data.size.every(n=>Number.isSafeInteger(n) && n>0 && n<=65536),
         'Проверьте размер окна в отчёте.');
@@ -159,6 +163,13 @@ const Timings = (() => {
     check(data.tour_start==null || (Number.isSafeInteger(data.tour_start) && data.tour_start>=0),
         'Некорректное смещение камеры.');
     check(Number.isInteger(data.warmup_frames) && data.warmup_frames>=0,'Не указан прогрев.');
+    if(data.rendered_frames!=null || data.first_sample!=null){
+      check(Number.isSafeInteger(data.rendered_frames) && Number.isSafeInteger(data.first_sample) &&
+        data.first_sample>=data.warmup_frames && data.first_sample+samples.length===data.rendered_frames,
+        'Границы окна измерений не соответствуют числу кадров.');
+    }
+    check([data.arch,data.version].every(v=>v==null||(typeof v==='string'&&v.length<=80)),
+      'Некорректное описание сборки.');
     check(typeof data.os==='string' && data.os.length<=120 && data.adapter.length<=600 &&
       data.adapter.trim() && data.settings.preset.length<=100 &&
       ['vsync','cache_shadows','gpu_culling'].every(k=>typeof data.settings[k]==='boolean') &&
@@ -168,8 +179,9 @@ const Timings = (() => {
            data.processors,data.texture_errors].every(n=>n==null || (Number.isSafeInteger(n) && n>=0)),
       'Некорректные показания счётчиков.');
     const summary=stats(samples);
-    for(const key of ['mean_ms','fps','cpu_ms','gpu_ms','low_1','low_01']){
+    for(const key of ['mean_ms','fps','cpu_ms','thread_ms','gpu_ms','low_1','low_01']){
       const value=data.report[key],actual=summary[key];
+      if(key==='thread_ms' && value===undefined && actual===null)continue;
       check(actual===null ? value===null : Number.isFinite(value) && value>=0 && Number.isFinite(actual) &&
         Math.abs(actual-value) <= Math.max(1e-6,Math.abs(actual)*.0001),
         'Итоги движка не совпадают с отсчётами для '+key+'.');
@@ -203,7 +215,10 @@ const Timings = (() => {
        a.summary.frames!==b.summary.frames) return {reason:'Параметры прогона различаются. Проверьте маршрут, прогрев и число кадров.'};
     if(a.raw.texture_errors || b.raw.texture_errors) return {reason:'Сравнение отключено из-за ошибок загрузки текстур.'};
     if(a.raw.tour_start==null) return {reason:'Для относительного сравнения запишите два прогона маршрута Caldera.'};
-    if(a.summary.frames===2400) return {reason:'Профайлер хранит 2400 последних кадров. Смещение полного окна неизвестно.'};
+    if(a.summary.frames===2400 && (a.raw.first_sample==null || b.raw.first_sample==null))
+      return {reason:'Профайлер хранит 2400 последних кадров. Смещение полного окна неизвестно.'};
+    if((a.raw.first_sample??a.raw.warmup_frames)!==(b.raw.first_sample??b.raw.warmup_frames))
+      return {reason:'В отчётах сохранены разные участки маршрута.'};
     return {delta:100*(b.summary.mean_ms/a.summary.mean_ms-1)};
   }
   function segment(samples,start,end) {
@@ -261,8 +276,10 @@ const Timings = (() => {
     const box=child(el('cards'),'article',null,'card');
     child(box,'h2',k+'   /   '+a.size+'   ·   '+d.settings.preset,k.toLowerCase());
     child(box,'p',d.adapter,'detail');
-    child(box,'p',[d.os,d.processors==null?'':d.processors+' лог. CPU',a.kind,
+    child(box,'p',[d.version?'v'+d.version:'',d.os,d.arch,d.processors==null?'':d.processors+' лог. CPU',a.kind,
         d.tour_start!=null?'старт '+d.tour_start:'','прогрев '+d.warmup_frames].filter(Boolean).join(' · '),'detail');
+    if(d.first_sample>d.warmup_frames)child(box,'p','В отчёте только последние '+a.samples.length+
+      ' из '+(d.rendered_frames-d.warmup_frames)+' измерений.','bad');
     child(box,'p',a.flags.slice(1).join(' · '),'detail');
     if(d.texture_errors) child(box,'p','Ошибки загрузки текстур · '+d.texture_errors,'bad');
     if(!samples.length) {
@@ -285,7 +302,8 @@ const Timings = (() => {
     row('Медиана',unit(s.median,'мс'));
     row('P99',unit(s.p99,'мс'));
     row('Самый долгий кадр',unit(s.peak,'мс'));
-    row('CPU в среднем',unit(s.cpu_ms,'мс'));
+    row('CPU Wall в среднем',unit(s.cpu_ms,'мс'));
+    row('CPU Thread · '+s.threadSamples+' из '+s.frames,unit(s.thread_ms,'мс'));
     row('GPU в среднем · '+s.gpuSamples+' из '+s.frames,unit(s.gpu_ms,'мс'));
     row('Уложились в бюджет',unit(b.within,'%',1));
     row('Выше бюджета',b.misses+' из '+s.frames);

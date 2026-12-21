@@ -78,6 +78,20 @@ const assertions = String.raw`
   ];
   for(const fn of mutations){const d=copy(reports[0]);fn(d);throws(()=>Timings.parse(d),'invalid data '+fn);}
   const tour=reports.map(d=>({...copy(d),tour_start:0,fixed_step:true}));
+  const measured=copy(tour[0]);
+  measured.version='0.1.0-alpha.2';measured.arch='x86_64';
+  measured.first_sample=measured.warmup_frames;
+  measured.rendered_frames=measured.first_sample+measured.samples_ms.length;
+  measured.samples_ms[0].thread=0;measured.samples_ms[1].thread=6;
+  measured.report.thread_ms=3;
+  const stamped=Timings.parse(measured);
+  check(stamped.summary.threadSamples===2&&stamped.summary.thread_ms===3,'thread time');
+  throws(()=>Timings.parse({...measured,first_sample:0}),'wrong measured range');
+  measured.report.thread_ms=2;
+  throws(()=>Timings.parse(measured),'invalid thread mean');
+  measured.report.thread_ms=3;
+  const offset={...measured,first_sample:measured.first_sample+10,rendered_frames:measured.rendered_frames+10};
+  check(Timings.compare(stamped,Timings.parse(offset)).reason,'shifted window');
   const a=Timings.parse(tour[0]), c=Timings.parse(tour[1]);
   check(near(Timings.compare(a,c).delta,100*(c.summary.mean_ms/a.summary.mean_ms-1)),'delta');
   for(const diff of [{size:[1024,768]},{adapter:'other'},{os:'other'},{processors:3},

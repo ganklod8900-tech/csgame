@@ -189,14 +189,20 @@ mod tests {
         assert_eq!(s.sensitivity(-1.), 1.);
         assert!((s.sensitivity(0.5) - 0.79).abs() < 1e-6);
         assert!((s.sensitivity(1.) - 0.58).abs() < 1e-6);
-        let high = Reticle { zoom_ratio: 18., ..s };
+        let high = Reticle {
+            zoom_ratio: 18.,
+            ..s
+        };
         assert_eq!(high.sensitivity(3.), 1.5);
     }
     #[test]
     fn dynamic_radius_uses_focal_length_and_minimum_gap() {
         let value = Reticle::default();
         assert_eq!(value.gap_px(2., 31.), 8.4);
-        let live = Reticle { live: true, ..value };
+        let live = Reticle {
+            live: true,
+            ..value
+        };
         let fov = 90_f32.to_radians();
         assert!((project(0.04, 1080., fov) - 21.6).abs() < 1e-4);
         assert!(project(0.04, 1080., fov * 0.5) > 43.);

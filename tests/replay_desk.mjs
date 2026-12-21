@@ -178,6 +178,12 @@ class Element {
     this.tagName=tagName.toUpperCase();this.style={};this.attrs={};this.events={};this.children=[];
     this.value='';this.textContent='';this.hidden=false;this.files=[];this.checked=false;
   }
+  cloneNode(deep){
+    const el=new Element(this.tagName);
+    el.attrs={...this.attrs};el.textContent=this.textContent;
+    if(deep)for(const n of this.children)el.append(n.cloneNode(true));
+    return el;
+  }
   append(el){this.children.push(el);el.parent=this;}
   replaceChildren(...els){this.children.length=0;for(const el of els)this.append(el);}
   remove(){this.parent.children=this.parent.children.filter(n=>n!==this);}
@@ -191,6 +197,18 @@ class Element {
     if(this.disabled)return;
     if(this.tagName==='A'){downloads.push([this.download,urlMap.get(this.href)]);return;}
     return this.emit('click');
+  }
+}
+class XMLSerializer {
+  serializeToString(root){
+    const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+    const serialize=el=>{
+      const tag=el.tagName.toLowerCase();
+      const attrs=Object.entries(el.attrs).map(([key,value])=>' '+key+'="'+escape(value)+'"').join('');
+      const ns=el===root?' xmlns="http://www.w3.org/2000/svg"':'';
+      return '<'+tag+ns+attrs+'>'+escape(el.textContent)+el.children.map(serialize).join('')+'</'+tag+'>';
+    };
+    return serialize(root);
   }
 }
 const table=new Map(),document=new Element('document');
@@ -252,6 +270,13 @@ const events=String.raw`
   check(elem('total').textContent.includes('696')&&elem('clipList').children.length===11,'import');
   click('json');check(plain(JSON.parse(downloads.at(-1)[1].data))===plain(show),'showcase round trip');
   click('kit');verifyZip(downloads.at(-1)[1].data,Deck.files(rip,show,24,'1280x720','High'));
+  setVal('seek',1600);elem('seek').emit('input');click('snapshot');
+  const named=downloads.at(-1)[1].data;
+  check(named.includes('Mako')&&named.includes('<svg')&&!named.includes('<script'),'map export');
+  elem('names').checked=false;elem('names').emit('change');click('snapshot');
+  const safe=downloads.at(-1)[1].data;
+  check(!rip.at(1600).players.some(p=>safe.includes(p.name))&&!safe.includes('Riptide.replay'),'anonymous export');
+  elem('names').checked=true;elem('names').emit('change');
   await open('loadCuts',custom([edge,{...edge,frames:2}]));
   check(elem('cutNote').textContent.includes('План 2')&&elem('clipList').children.length===11,'invalid import non-destructive');
   setVal('seek',32);elem('seek').emit('input');
