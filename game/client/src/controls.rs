@@ -383,6 +383,26 @@ mod tests {
         assert!(c.map.valid());
     }
     #[test]
+    fn recording_a_side_button_consumes_only_its_press_and_focus_loss_cancels() {
+        use winit::event::{DeviceId, ElementState};
+        let mut controls = Controls::default();
+        let button = |state| WindowEvent::MouseInput {
+            device_id: DeviceId::dummy(),
+            state,
+            button: Mouse::Forward,
+        };
+        controls.waiting = Some(Target(Action::Use, 0));
+        assert!(!controls.intercept(&button(ElementState::Released)));
+        assert!(controls.intercept(&button(ElementState::Pressed)));
+        assert_eq!(controls.label(Action::Use), "Мышь 5");
+        assert!(!controls.intercept(&button(ElementState::Released)));
+        controls.waiting = Some(Target(Action::Fire, 0));
+        assert!(!controls.intercept(&WindowEvent::Focused(false)));
+        assert!(!controls.intercept(&button(ElementState::Pressed)));
+        assert_eq!(controls.label(Action::Fire), "ЛКМ");
+        assert_eq!(controls.label(Action::Use), "Мышь 5");
+    }
+    #[test]
     fn two_taps_in_one_tick_emit_one_action_then_a_fresh_press() {
         let mut c = Controls::default();
         let mut input = Input::default();

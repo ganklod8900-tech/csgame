@@ -621,7 +621,7 @@ mod tests {
 
     /// Hit-test the same labels the user sees, including the scroll clip.
     #[test]
-    fn sound_section_and_apply_remain_clickable_in_small_windows() {
+    fn aim_keys_sound_and_apply_remain_clickable_in_small_windows() {
         let path = Path::new("../../assets");
         let level = Level::load(path).unwrap();
         for (w, h) in [
@@ -658,7 +658,16 @@ mod tests {
                         )
                     },
                 );
-                let mut labels = [None; 3];
+                let names = [
+                    "Звук",
+                    "Микрофон",
+                    "Применить",
+                    "Прицел",
+                    "Т-образный",
+                    "Кнопки",
+                    "Основная",
+                ];
+                let mut labels = [None; 7];
                 for shape in out.shapes {
                     if let Shape::Text(t) = shape.shape {
                         let bounds = Rect::from_min_size(t.pos, t.galley.size());
@@ -667,8 +676,7 @@ mod tests {
                             .expand(1.)
                             .contains_rect(bounds)
                         {
-                            for (i, s) in ["Звук", "Микрофон", "Применить"].iter().enumerate()
-                            {
+                            for (i, s) in names.iter().enumerate() {
                                 if t.galley.text().starts_with(s) {
                                     labels[i] = Some(bounds.center())
                                 }
@@ -697,6 +705,15 @@ mod tests {
             };
             for _ in 0..5 {
                 draw(vec![]);
+            }
+            for (tab, content) in [(3, 4), (5, 6)] {
+                let pos = draw(vec![])[tab].unwrap_or_else(|| panic!("Tab {tab} hidden in {w}x{h}"));
+                draw(vec![Event::PointerMoved(pos)]);
+                draw(click(pos));
+                for _ in 0..12 {
+                    draw(vec![]);
+                }
+                assert!(draw(vec![])[content].is_some(), "Panel {tab} hidden in {w}x{h}");
             }
             let sound = draw(vec![])[0].unwrap_or_else(|| panic!("Sound hidden in {w}x{h}"));
             draw(vec![Event::PointerMoved(sound)]);

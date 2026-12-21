@@ -530,6 +530,9 @@ impl Game {
     }
     fn open(&mut self, page: Page) {
         self.prefs.controls.cancel();
+        if self.page == Page::Settings && page != Page::Settings {
+            self.save();
+        }
         self.mic.release();
         if self.page == Page::Play && page != Page::Play
             && let Some(live) = &self.live
@@ -810,9 +813,6 @@ impl Game {
         }
         let text_input = matches!(self.page, Page::Chat | Page::Console);
         if self.input.take(Key::Escape) {
-            if self.page == Page::Settings {
-                self.save();
-            }
             self.open(if self.page == Page::Play {
                 Page::Pause
             } else {
@@ -854,8 +854,7 @@ impl Game {
             }
         }
         self.feedback.update(dt);
-        let playing = self.page == Page::Play;
-        if playing && self.replay.is_none() {
+        if self.page == Page::Play && self.replay.is_none() {
             self.hands.sway = (self.hands.sway
                 + self.input.motion * glam::Vec2::new(-0.00013, 0.00008))
             .clamp(glam::Vec2::splat(-0.017), glam::Vec2::splat(0.017));
@@ -875,7 +874,7 @@ impl Game {
                 }
             }
         } else if let Some(r) = self.replay.as_mut() {
-            if playing {
+            if self.page == Page::Play {
                 r.director
                     .update(&mut self.input, self.prefs.sensitivity, real);
             }
@@ -918,7 +917,10 @@ impl Game {
             }
             self.view = Some(v);
         }
+        // Receiving the final snapshot can open the scoreboard in this frame.
+        // Keep the idle command published by open() when the page has changed.
         if self.live.is_some() {
+            let playing = self.page == Page::Play;
             let cmd = if playing {
                 self.read_command()
             } else {
@@ -935,7 +937,7 @@ impl Game {
                 matches!(self.page, Page::Pause | Page::Settings),
                 self.view.as_ref(),
             );
-        } else if self.replay.is_none() && playing && args.tour.is_none() {
+        } else if self.replay.is_none() && self.page == Page::Play && args.tour.is_none() {
             for _ in 0..self.clock.advance(dt as f64) {
                 let mut cmd = self.read_command();
                 cmd.trigger.zoom |= args.aim;
@@ -966,6 +968,7 @@ impl Game {
                 }
             }
         }
+        let playing = self.page == Page::Play;
         let dt = self.replay.as_ref().map_or(dt, |r| r.step);
         let id = self.view.as_ref().map_or(0, |v| v.id);
         let mut spectator = id;
@@ -1235,8 +1238,11 @@ impl Game {
             self.range.equip(&self.level, kind)
         }
         if self.page != menu {
+            let leaving_settings = self.page == Page::Settings;
             self.open(menu);
-            self.save();
+            if !leaving_settings {
+                self.save();
+            }
         }
         if let Some(action) = result_action {
             self.result_action(action)?;
