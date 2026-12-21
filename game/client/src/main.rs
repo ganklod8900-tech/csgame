@@ -1,6 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use breakwater::{content, fx, sound};
 mod console;
+mod controls;
+use controls::Action;
 mod film;
 mod front;
 mod performance;
@@ -44,6 +46,7 @@ use winit::{
 struct Prefs {
     graphics: Settings,
     reticle: sights::Reticle,
+    controls: controls::Controls,
     #[serde(skip)]
     settings_tab: ui::SettingsTab,
     sensitivity: f32,
@@ -62,6 +65,7 @@ impl Default for Prefs {
         Self {
             graphics: Settings::default(),
             reticle: Default::default(),
+            controls: Default::default(),
             settings_tab: Default::default(),
             sensitivity: 1.85,
             fov: 71.,
@@ -369,6 +373,7 @@ impl Game {
             .ok()
             .and_then(|d| serde_json::from_slice::<Prefs>(&d).ok())
             .unwrap_or_default();
+        prefs.controls.validate();
         prefs.profile |= args.profile;
         if let Some(p) = args.preset {
             prefs.graphics = Settings::preset(p)
@@ -519,6 +524,7 @@ impl Game {
         })
     }
     fn open(&mut self, page: Page) {
+        self.prefs.controls.cancel();
         self.mic.release();
         tracing::info!(?page, "screen");
         if page == Page::Home {
@@ -616,40 +622,41 @@ impl Game {
     fn read_command(&mut self) -> Command {
         self.seq = self.seq.wrapping_add(1);
         let input = &mut self.input;
+        let controls = &self.prefs.controls;
         let mut select = 0;
-        for (i, key) in [Key::Digit1, Key::Digit2, Key::Digit3, Key::Digit4]
+        for (i, key) in [Action::Primary, Action::Pistol, Action::Knife, Action::Grenade]
             .into_iter()
             .enumerate()
         {
-            if input.take(key) {
+            if controls.take(input, key) {
                 select = i as u8 + 1
             }
         }
-        if input.wheel != 0 {
+        let wheel = controls.wheel(input);
+        if wheel != 0 {
             let kit = self
                 .view
                 .as_ref()
                 .map_or(self.range.player.kit, |v| v.frame.players[v.id].kit);
             let mut slot = kit.slot as i32;
             for _ in 0..4 {
-                slot = (slot - input.wheel.signum()).rem_euclid(4);
+                slot = (slot - wheel).rem_euclid(4);
                 if kit.slots[slot as usize].is_some() {
                     select = slot as u8 + 1;
                     break;
                 }
             }
-            input.wheel = 0;
         }
         let motion = Motion {
-            axis: input.axis(),
-            jump: input.down(Key::Space),
-            duck: input.down(Key::ControlLeft) || input.down(Key::KeyC),
-            walk: input.down(Key::ShiftLeft),
+            axis: controls.axis(input),
+            jump: controls.active(input, Action::Jump),
+            duck: controls.down(input, Action::Crouch),
+            walk: controls.down(input, Action::Walk),
         };
         let trigger = Trigger {
-            fire: input.fired(),
-            zoom: input.aim,
-            reload: input.take(Key::KeyR),
+            fire: controls.active(input, Action::Fire),
+            zoom: controls.down(input, Action::Aim),
+            reload: controls.take(input, Action::Reload),
             select,
         };
         Command {
@@ -657,7 +664,7 @@ impl Game {
             look: self.look,
             motion,
             trigger,
-            interact: input.down(Key::KeyE),
+            interact: controls.down(input, Action::Use),
         }
     }
     fn render(&mut self, args: &Args) -> Result<bool> {
@@ -758,6 +765,7 @@ impl Game {
                 self.front.message = format!("{e:#}");
             }
             if tab != self.front.tab {
+                self.prefs.controls.cancel();
                 self.save()
             }
             if args.frames > 0 && self.frame >= args.frames {
@@ -809,7 +817,7 @@ impl Game {
             if self.input.take(Key::F2) {
                 self.open(Page::Settings)
             }
-            if self.input.take(Key::KeyT) && self.replay.is_some() {
+            if self.replay.is_some() && self.input.take(Key::KeyT) {
                 self.open(if self.page == Page::Review {
                     Page::Play
                 } else {
@@ -819,7 +827,10 @@ impl Game {
             if self.input.take(Key::F4) && self.view.is_some() {
                 self.open(Page::Score)
             }
-            if self.input.take(Key::KeyF) && self.replay.is_none() {
+            if self.page == Page::Play
+                && self.replay.is_none()
+                && self.prefs.controls.take(&mut self.input, Action::Inspect)
+            {
                 self.hands.inspect = 2.34
             }
             if self.input.take(Key::Enter) && self.live.is_some() {
@@ -1119,7 +1130,7 @@ impl Game {
                             &mut self.log,
                             self.elapsed,
                             board,
-                            self.prefs.profile,
+                            &self.prefs,
                             self.live.as_ref(),
                             &mut menu,
                         );
@@ -1297,6 +1308,12 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, e: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(g) = &mut self.game else { return };
         if self.args.movie.is_none() {
+            if (g.page == Page::Settings || (g.page == Page::Home && g.front.tab == Tab::Options))
+                && g.prefs.settings_tab == ui::SettingsTab::Keys
+                && g.prefs.controls.intercept(&event)
+            {
+                return;
+            }
             g.g.event(&event);
             g.input.event(&event);
             match &event {

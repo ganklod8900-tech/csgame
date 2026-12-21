@@ -91,7 +91,7 @@ pub fn overlay(
     log: &mut Log,
     now: f32,
     board: bool,
-    profile: bool,
+    prefs: &crate::Prefs,
     live: Option<&Live>,
     page: &mut Page,
 ) {
@@ -233,7 +233,7 @@ pub fn overlay(
         mono(11. * u),
         if solo { MINT } else { color(me.side) },
     );
-    let feed_y = if profile {
+    let feed_y = if prefs.profile {
         crate::performance::network(&p, screen.right(), u, v, live)
     } else {
         66.
@@ -275,16 +275,17 @@ pub fn overlay(
             accent,
         );
     } else if live.is_some() && frame.can_interact(l, v.id) && v.rules.mode == Mode::Relay {
-        let r = Rect::from_center_size(screen.center() + vec2(0., 102.) * u, vec2(260., 32.) * u);
+        let key = prefs.controls.label(crate::controls::Action::Use);
+        let r = Rect::from_center_size(screen.center() + vec2(0., 102.) * u, vec2(308., 32.) * u);
         block(&p, r, glass(211));
         text(
             &p,
             r.center(),
             Align2::CENTER_CENTER,
             if status.phase == Phase::Armed {
-                "Удерживай E  ·  Обезвредить"
+                format!("Удерживай {key}  ·  Обезвредить")
             } else {
-                "Удерживай E  ·  Установить"
+                format!("Удерживай {key}  ·  Установить")
             },
             FontId::proportional(15. * u),
             PAPER,

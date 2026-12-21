@@ -368,6 +368,7 @@ pub enum SettingsTab {
     #[default]
     Video,
     Aim,
+    Keys,
     Audio,
 }
 
@@ -376,6 +377,7 @@ pub fn quality(ui: &mut Ui, p: &mut Prefs) {
         for (tab, label) in [
             (SettingsTab::Video, "Графика"),
             (SettingsTab::Aim, "Прицел"),
+            (SettingsTab::Keys, "Кнопки"),
             (SettingsTab::Audio, "Звук"),
         ] {
             ui.selectable_value(&mut p.settings_tab, tab, RichText::new(label).strong());
@@ -386,6 +388,7 @@ pub fn quality(ui: &mut Ui, p: &mut Prefs) {
         SettingsTab::Video => video(ui, p),
         SettingsTab::Audio => audio(ui, p),
         SettingsTab::Aim => p.reticle.panel(ui),
+        SettingsTab::Keys => p.controls.panel(ui),
     }
 }
 
@@ -505,10 +508,16 @@ pub fn menu(
                             *quit = true
                         }
                         ui.separator();
+                        use crate::controls::Action;
+                        let key = |action| prefs.controls.label(action);
                         if kind == MenuKind::Trial {
                             ui.label("Позиция и оружие закреплены до конца серии.");
-                            ui.label("ЛКМ  ·  Огонь       ПКМ  ·  Прицел");
-                            ui.label("R  ·  Перезарядка");
+                            ui.label(format!(
+                                "{}  ·  Огонь       {}  ·  Прицел",
+                                key(Action::Fire),
+                                key(Action::Aim)
+                            ));
+                            ui.label(format!("{}  ·  Перезарядка", key(Action::Reload)));
                         } else if kind == MenuKind::Replay {
                             ui.label("Пробел  ·  Пуск и пауза");
                             ui.label("Влево и вправо  ·  Шаг 5 секунд");
@@ -517,11 +526,39 @@ pub fn menu(
                             ui.label("Home / End  ·  Начало и конец записи");
                             ui.label("T   ·   События     PgUp / PgDn   ·   Раунды");
                         } else {
-                            ui.label("E  ·  Реле       Tab  ·  Счёт       Enter  ·  Чат");
-                            ui.label("WASD  ·  Движение       Shift  ·  Тихий шаг");
-                            ui.label("ЛКМ  ·  Огонь       ПКМ  ·  Прицел");
-                            ui.label("R  ·  Перезарядка       F  ·  Осмотр");
-                            ui.label("1–4  ·  Смена оружия       C  ·  Присесть");
+                            ui.label(format!(
+                                "{}  ·  Реле       Tab  ·  Счёт       Enter  ·  Чат",
+                                key(Action::Use)
+                            ));
+                            ui.label(format!(
+                                "{}  {}  {}  {}  ·  Движение",
+                                key(Action::Forward),
+                                key(Action::Left),
+                                key(Action::Back),
+                                key(Action::Right)
+                            ));
+                            ui.label(format!(
+                                "{}  ·  Тихий шаг       {}  ·  Присесть",
+                                key(Action::Walk),
+                                key(Action::Crouch)
+                            ));
+                            ui.label(format!(
+                                "{}  ·  Огонь       {}  ·  Прицел",
+                                key(Action::Fire),
+                                key(Action::Aim)
+                            ));
+                            ui.label(format!(
+                                "{}  ·  Перезарядка       {}  ·  Осмотр",
+                                key(Action::Reload),
+                                key(Action::Inspect)
+                            ));
+                            ui.label(format!(
+                                "{}  {}  {}  {}  ·  Смена оружия",
+                                key(Action::Primary),
+                                key(Action::Pistol),
+                                key(Action::Knife),
+                                key(Action::Grenade)
+                            ));
                         }
                     }
                     Page::Settings => {
