@@ -70,7 +70,15 @@ pub fn radar(p: &Painter, r: Rect, level: &Level, me: &Player, allies: &[(Vec3, 
     p.circle_filled(at, 4. * s, MINT);
     p.line_segment([at, at + dir * 9. * s], Stroke::new(2_f32, MINT));
 }
-pub fn cross(p: &Painter, c: Pos2, u: f32, f: &Feedback, scoped: bool) {
+fn cross(
+    p: &Painter,
+    c: Pos2,
+    u: f32,
+    f: &Feedback,
+    scoped: bool,
+    reticle: &crate::sights::Reticle,
+    spread: f32,
+) {
     if scoped {
         let screen = p.clip_rect();
         let rad = screen.height().min(screen.width()) * 0.435;
@@ -114,12 +122,7 @@ pub fn cross(p: &Painter, c: Pos2, u: f32, f: &Feedback, scoped: bool) {
         }
         p.circle_filled(c, 2., ORANGE);
     } else {
-        for v in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
-            let seg = [c + v * 4.2 * u, c + v * 10.2 * u];
-            p.line_segment(seg, Stroke::new(3.35 * u, glass(204)));
-            p.line_segment(seg, Stroke::new(1.66 * u, MINT));
-        }
-        p.circle_filled(c, 1.28 * u, PAPER);
+        reticle.paint(p, c, u, spread);
     }
     if f.hit > 0. {
         let col = if f.killed { ORANGE } else { PAPER };
@@ -148,7 +151,8 @@ pub fn hud(
     linking: bool,
     report: Option<Report>,
     stats: Stats,
-    profile: bool,
+    prefs: &Prefs,
+    fov_y: f32,
     allies: &[(Vec3, Color32)],
 ) {
     let p = ctx.layer_painter(LayerId::new(Order::Background, Id::new("match")));
@@ -161,7 +165,16 @@ pub fn hud(
     let gun = k.gun();
     let spec = &l.catalog[gun.kind];
     if !linking && let Some(feedback) = feedback {
-        cross(&p, c, u, feedback, k.zoom && gun.kind == Kind::Marksman);
+        let reticle = &prefs.reticle;
+        cross(
+            &p,
+            c,
+            u,
+            feedback,
+            k.zoom && gun.kind == Kind::Marksman,
+            reticle,
+            reticle.spread(me, l, height, fov_y),
+        );
     }
     if feedback.is_some() && me.hurt > 0. {
         p.rect_stroke(
@@ -295,7 +308,7 @@ pub fn hud(
         mono(13. * u),
         PAPER,
     );
-    if profile {
+    if prefs.profile {
         crate::performance::render(&p, screen.right(), u, report, stats);
     }
 }
@@ -350,8 +363,33 @@ pub fn range(ctx: &Context, r: &Range, l: &Level) {
     );
 }
 use super::Page;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SettingsTab {
+    #[default]
+    Video,
+    Aim,
+    Audio,
+}
+
 pub fn quality(ui: &mut Ui, p: &mut Prefs) {
-    ui.label(RichText::new("ГРАФИКА").color(MINT));
+    ui.horizontal_wrapped(|ui| {
+        for (tab, label) in [
+            (SettingsTab::Video, "Графика"),
+            (SettingsTab::Aim, "Прицел"),
+            (SettingsTab::Audio, "Звук"),
+        ] {
+            ui.selectable_value(&mut p.settings_tab, tab, RichText::new(label).strong());
+        }
+    });
+    ui.separator();
+    match p.settings_tab {
+        SettingsTab::Video => video(ui, p),
+        SettingsTab::Audio => audio(ui, p),
+        SettingsTab::Aim => p.reticle.panel(ui),
+    }
+}
+
+fn video(ui: &mut Ui, p: &mut Prefs) {
     ui.horizontal_wrapped(|ui| {
         for level in Preset::ALL {
             if ui
@@ -386,26 +424,28 @@ pub fn quality(ui: &mut Ui, p: &mut Prefs) {
     ui.add(Slider::new(&mut p.fov, 54.0..=96.0).text("Поле зрения по вертикали"));
     ui.separator();
     ui.add(Slider::new(&mut p.sensitivity, 0.1..=7.).text("Чувствительность"));
-    ui.collapsing("Звук", |ui| {
-        let a = &mut p.audio;
-        for (label, val) in [
-            ("Общая", &mut a.master),
-            ("Выстрелы и эффекты", &mut a.effects),
-            ("Шаги", &mut a.steps),
-            ("Окружение", &mut a.ambience),
-            ("Сигналы", &mut a.cues),
-            ("Голоса отряда", &mut a.radio),
-        ] {
-            ui.add(Slider::new(val, 0.0..=1.).text(label));
-        }
-        ui.checkbox(&mut a.headphones, "Наушники   ·   HRTF   /   MIT KEMAR");
-        ui.checkbox(
-            &mut p.microphone,
-            "Микрофон   ·   говорить с отрядом, удерживая K",
-        );
-        ui.weak("В командной игре голос передаётся через сервер без шифрования.");
-    });
 }
+
+fn audio(ui: &mut Ui, p: &mut Prefs) {
+    let a = &mut p.audio;
+    for (label, val) in [
+        ("Общая", &mut a.master),
+        ("Выстрелы и эффекты", &mut a.effects),
+        ("Шаги", &mut a.steps),
+        ("Окружение", &mut a.ambience),
+        ("Сигналы", &mut a.cues),
+        ("Голоса отряда", &mut a.radio),
+    ] {
+        ui.add(Slider::new(val, 0.0..=1.).text(label));
+    }
+    ui.checkbox(&mut a.headphones, "Наушники   ·   HRTF   /   MIT KEMAR");
+    ui.checkbox(
+        &mut p.microphone,
+        "Микрофон   ·   говорить с отрядом, удерживая K",
+    );
+    ui.weak("В командной игре голос передаётся через сервер без шифрования.");
+}
+
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum MenuKind {
     Game,

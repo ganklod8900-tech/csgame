@@ -253,6 +253,23 @@ impl Kit {
             yaw: look.yaw + self.recoil.x,
         }
     }
+    /// Radius on the view plane at z = -1, before sampling the projectile.
+    /// The reticle may display this value but cannot choose the shot direction.
+    pub fn dispersion(&self, c: &Catalog, speed: f32, air: bool, crouch: bool) -> f32 {
+        let kind = self.kind();
+        let data = &c[kind];
+        let movement = (speed / data.speed).clamp(0., 1.);
+        (data.spread
+            + movement * data.move_spread
+            + if air { 0.095 } else { 0. }
+            + 0.00115 * self.burst.min(12) as f32)
+            * if crouch { 0.72 } else { 1. }
+            * if self.zoom {
+                if kind == Kind::Marksman { 0.13 } else { 0.66 }
+            } else {
+                1.
+            }
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn step(
         &mut self,
@@ -319,17 +336,7 @@ impl Kit {
             return None;
         }
         let dir = self.aim(look);
-        let movement = (speed / data.speed).clamp(0., 1.);
-        let spread = (data.spread
-            + movement * data.move_spread
-            + if air { 0.095 } else { 0. }
-            + 0.00115 * self.burst.min(12) as f32)
-            * if crouch { 0.72 } else { 1. }
-            * if self.zoom {
-                if kind == Kind::Marksman { 0.13 } else { 0.66 }
-            } else {
-                1.
-            };
+        let spread = self.dispersion(c, speed, air, crouch);
         let kick = data.pattern[self.burst as usize % data.pattern.len()];
         self.recoil += kick
             * (std::f32::consts::PI / 180.)
@@ -510,6 +517,46 @@ mod tests {
     use super::*;
     fn catalog() -> Catalog {
         Catalog::load(Path::new("../../assets")).unwrap()
+    }
+    #[test]
+    fn projected_pellets_stay_in_the_visible_cone() {
+        let c = catalog();
+        for speed in [0., 2.4, 7.] {
+            for air in [false, true] {
+                for crouch in [false, true] {
+                    for zoom in [false, true] {
+                        let mut kit = Kit::new(&c, true);
+                        kit.zoom = zoom;
+                        kit.draw = 0.;
+                        kit.burst = 5;
+                        kit.since_fire = 0.;
+                        let radius = kit.dispersion(&c, speed, air, crouch);
+                        let round = kit
+                            .step(
+                                &c,
+                                Trigger {
+                                    fire: true,
+                                    zoom,
+                                    ..Default::default()
+                                },
+                                Look::default(),
+                                speed,
+                                air,
+                                crouch,
+                                1. / 128.,
+                                147,
+                            )
+                            .unwrap();
+                        assert_eq!(round.accuracy, radius);
+                        for pellet in 0..32 {
+                            let dir = round.direction(pellet);
+                            assert!(dir.z < 0.);
+                            assert!(dir.truncate().length() / -dir.z <= radius + 1e-6);
+                        }
+                    }
+                }
+            }
+        }
     }
     #[test]
     fn rate_and_ammo() {

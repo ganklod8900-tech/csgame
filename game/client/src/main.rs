@@ -6,6 +6,7 @@ mod front;
 mod performance;
 mod radio;
 mod reload;
+mod sights;
 mod tour;
 mod training;
 use front::{Choice, Front, Tab};
@@ -42,6 +43,9 @@ use winit::{
 #[serde(default)]
 struct Prefs {
     graphics: Settings,
+    reticle: sights::Reticle,
+    #[serde(skip)]
+    settings_tab: ui::SettingsTab,
     sensitivity: f32,
     fov: f32,
     audio: tide_audio::Levels,
@@ -57,6 +61,8 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             graphics: Settings::default(),
+            reticle: Default::default(),
+            settings_tab: Default::default(),
             sensitivity: 1.85,
             fov: 71.,
             audio: Default::default(),
@@ -828,7 +834,7 @@ impl Game {
             .clamp(glam::Vec2::splat(-0.017), glam::Vec2::splat(0.017));
             self.input.adjust(
                 &mut self.look,
-                self.prefs.sensitivity * (1. - 0.42 * self.hands.zoom),
+                self.prefs.sensitivity * self.prefs.reticle.sensitivity(self.hands.zoom),
             );
         }
         let incoming = if let Some(live) = &self.live {
@@ -1095,7 +1101,8 @@ impl Game {
                         link.is_some(),
                         args.movie.is_none().then_some(self.profiler.report),
                         stats,
-                        self.prefs.profile,
+                        &self.prefs,
+                        camera.fov_y,
                         &allies,
                     );
                 }
