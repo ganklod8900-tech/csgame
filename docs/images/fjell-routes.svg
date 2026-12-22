@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="990" height="880" viewBox="0 0 990 880">
+<title>Фьелл 12. Подходы команд к радару и терминалу</title>
+<desc>Пути с первых стартовых позиций обоих отрядов. Пунктир показывает обход при перекрытии восьми метров основного маршрута.</desc>
+<rect width="990" height="880" rx="15" fill="#0b1d27"/>
+<g font-family="DejaVu Sans,Arial,sans-serif">
+<text x="39" y="50" font-size="28" fill="#54f0d2" font-weight="700" text-anchor="start">FJELL  /  12</text>
+<text x="235" y="48" font-size="20" fill="#eaf5f1" font-weight="500" text-anchor="start">Станция дальней связи</text>
+<text x="943" y="46" font-size="14" fill="#54f0d2" font-weight="700" text-anchor="end">T I D E     /     5 × 5</text>
+<path d="M38 72H949" stroke="#486270"/><g transform="translate(397 466) scale(12)">
+<rect x="-29" y="-30" width="58" height="60" fill="#233b49"/>
+<path d="M-25 -30v60 M-29 -25h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M-20 -30v60 M-29 -20h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M-15 -30v60 M-29 -15h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M-10 -30v60 M-29 -10h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M-5 -30v60 M-29 -5h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M0 -30v60 M-29 0h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M5 -30v60 M-29 5h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M10 -30v60 M-29 10h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M15 -30v60 M-29 15h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M20 -30v60 M-29 20h58" stroke="#3a5160" stroke-width=".06"/>
+<path d="M25 -30v60 M-29 25h58" stroke="#3a5160" stroke-width=".06"/>
+<rect x="-29.9" y="-30.5" width="0.9" height="61" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-29" y="30" width="58" height="0.9" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="29" y="-30.5" width="0.9" height="61" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-29" y="-30.9" width="58" height="0.9" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-18.8" y="-4.4" width="5.6" height="7.8" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-17" y="-14.3" width="11.4" height="6.4" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-17" y="-18.1" width="4" height="3.8" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-24.5" y="-20.2" width="3.6" height="6.2" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-15.85" y="7.1" width="8.7" height="7.4" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-10" y="14.5" width="4.6" height="3.4" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-24.15" y="15.45" width="5.3" height="6.7" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="14.3" y="-4.6" width="5.6" height="7.2" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="6.8" y="-12.85" width="9.6" height="5.1" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="16.7" y="-20.8" width="4.6" height="8" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="6.65" y="5.7" width="10.4" height="5.2" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="16.6" y="15.7" width="5.2" height="6.2" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-3" y="-4.4" width="5.4" height="4.4" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="0.45" y="3.4" width="4.5" height="3.2" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-12" y="-30" width="6.6" height="6" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="1" y="24.5" width="8.2" height="5.5" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-23.7" y="-8.75" width="3.4" height="1.9" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-21.7" y="5.6" width="2.4" height="2.8" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-9.8" y="-4.4" width="2.8" height="1.8" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-8" y="1.15" width="2.4" height="2.7" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-4.65" y="8.85" width="3.3" height="1.7" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-2.8" y="-9.8" width="2.2" height="2" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="4.15" y="-5.45" width="2.3" height="1.5" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="8.05" y="-0.25" width="2.9" height="2.2" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="17.7" y="-8.975" width="3.9" height="1.55" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="19.9" y="7.5" width="2.6" height="3.4" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-18.5" y="-25.05" width="3.4" height="2.6" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-9.8" y="-19.45" width="2.4" height="2.7" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-1.4" y="-24.95" width="2.4" height="2.5" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-0.3" y="-19.19" width="2.6" height="1.88" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="5.45" y="-23.8" width="3.1" height="3.1" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="8" y="-17.8" width="2.2" height="2" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="15.7" y="-26.2" width="3.8" height="2.4" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-16.55" y="20.45" width="2.7" height="4.1" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-9.775" y="24.875" width="4.15" height="2.25" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-3.325" y="18.95" width="2.05" height="3.1" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-0.025" y="15.65" width="2.85" height="2.1" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="4.775" y="20.575" width="3.65" height="2.55" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="9.6" y="14.99" width="2.4" height="3.42" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="12.8" y="24.1" width="2.8" height="1.8" fill="#537180" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="21.1" y="24.65" width="3.6" height="2" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-2" y="-26.5" width="13.5" height="12" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-5.36" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-4.94" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-4.52" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-4.1" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-3.68" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-3.26" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-2.84" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-2.42" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="14.44" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="14.02" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="13.6" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="13.18" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="12.76" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="12.34" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="11.92" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="11.5" y="-24.275" width="0.42" height="7.55" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="2.775" y="-11.56" width="3.65" height="0.42" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="2.775" y="-11.98" width="3.65" height="0.42" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="2.775" y="-12.4" width="3.65" height="0.42" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="2.775" y="-12.82" width="3.65" height="0.42" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="2.775" y="-13.24" width="3.65" height="0.42" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="2.775" y="-13.66" width="3.65" height="0.42" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="2.775" y="-14.08" width="3.65" height="0.42" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="2.775" y="-14.5" width="3.65" height="0.42" fill="#3b6373" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-3.98" y="14.37" width="0.86" height="0.86" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="-3.98" y="26.12" width="0.86" height="0.86" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="13.12" y="14.37" width="0.86" height="0.86" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<rect x="13.12" y="26.12" width="0.86" height="0.86" fill="#7494a3" stroke="#0c1c25" stroke-width=".095"/>
+<circle cx="4.35" cy="-20.25" r="4.35" fill="#e5fa97" fill-opacity=".15" stroke="#daf6a3" stroke-width=".15"/>
+<circle cx="4.4" cy="19.6" r="4.42" fill="#e5fa97" fill-opacity=".15" stroke="#daf6a3" stroke-width=".15"/>
+<polyline fill="none" points="-23.75,-0.25 -23.25,-0.75 -22.75,-1.25 -22.25,-1.75 -21.75,-2.25 -21.25,-2.75 -20.75,-3.25 -20.25,-3.75 -19.75,-4.25 -19.25,-4.75 -19.25,-5.25 -18.75,-5.75 -18.25,-6.25 -17.75,-6.75 -17.75,-7.25 -17.75,-7.75 -17.75,-8.25 -17.75,-8.75 -17.75,-9.25 -17.75,-9.75 -17.75,-10.25 -17.75,-10.75 -17.75,-11.25 -17.75,-11.75 -17.75,-12.25 -17.75,-12.75 -17.75,-13.25 -17.75,-13.75 -17.75,-14.25 -17.75,-14.75 -17.75,-15.25 -17.75,-15.75 -17.75,-16.25 -17.75,-16.75 -17.75,-17.25 -17.75,-17.75 -17.75,-18.25 -17.75,-18.75 -17.25,-19.25 -16.75,-19.75 -16.25,-20.25 -15.75,-20.25 -15.25,-20.25 -14.75,-20.25 -14.25,-20.25 -13.75,-20.25 -13.25,-20.25 -12.75,-20.25 -12.25,-20.25 -11.75,-20.25 -11.25,-20.25 -10.75,-20.25 -10.25,-20.25 -9.75,-20.25 -9.25,-20.25 -8.75,-20.25 -8.25,-20.25 -7.75,-20.25 -7.25,-20.25 -6.75,-20.25 -6.25,-20.25 -5.75,-20.25 -5.25,-20.25 -4.75,-20.25 -4.25,-20.25 -3.75,-20.25 -3.25,-20.25 -2.75,-20.25 -2.25,-20.25 -1.75,-20.25 -1.25,-20.25 -0.75,-20.25 -0.25,-20.25 0.25,-20.25" stroke="#54f0d2" stroke-width=".21" stroke-dasharray=".6 .46" opacity=".9" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline fill="none" points="23.75,-0.25 23.25,0.25 22.75,0.75 22.25,1.25 21.75,1.75 21.25,2.25 20.75,2.75 20.75,3.25 20.25,3.25 19.75,3.25 19.25,3.25 18.75,3.25 18.25,3.25 17.75,3.25 17.25,3.25 16.75,3.25 16.25,3.25 15.75,3.25 15.25,3.25 14.75,3.25 14.25,3.25 13.75,3.25 13.25,2.75 12.75,2.25 12.25,1.75 11.75,1.25 11.75,0.75 11.75,0.25 11.75,-0.25 11.75,-0.75 11.25,-1.25 10.75,-1.75 10.25,-2.25 9.75,-2.75 9.25,-3.25 8.75,-3.75 8.25,-4.25 7.75,-4.75 7.25,-5.25 7.25,-5.75 7.25,-6.25 6.75,-6.75 6.25,-7.25 6.25,-7.75 6.25,-8.25 6.25,-8.75 6.25,-9.25 6.25,-9.75 6.25,-10.25 6.25,-10.75 5.75,-11.25 5.75,-11.75 5.75,-12.25 5.75,-12.75 5.75,-13.25 5.25,-13.75 5.25,-14.25 5.25,-14.75 5.25,-15.25 5.25,-15.75 5.25,-16.25" stroke="#ff9f56" stroke-width=".21" stroke-dasharray=".6 .46" opacity=".9" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline fill="none" points="-23.75,-0.25 -23.25,0.25 -22.75,0.75 -22.75,1.25 -22.75,1.75 -22.75,2.25 -22.75,2.75 -22.75,3.25 -22.75,3.75 -22.75,4.25 -22.75,4.75 -22.25,5.25 -22.25,5.75 -22.25,6.25 -22.25,6.75 -22.25,7.25 -22.25,7.75 -22.25,8.25 -22.25,8.75 -22.25,9.25 -21.75,9.75 -21.25,10.25 -20.75,10.75 -20.25,11.25 -19.75,11.75 -19.25,12.25 -18.75,12.75 -18.25,13.25 -17.75,13.75 -17.25,14.25 -16.75,14.75 -16.25,15.25 -15.75,15.75 -15.25,16.25 -14.75,16.75 -14.25,17.25 -13.75,17.75 -13.25,18.25 -12.75,18.75 -12.25,18.75 -11.75,18.75 -11.25,18.75 -10.75,18.75 -10.25,18.75 -9.75,18.75 -9.25,18.75 -8.75,18.75 -8.25,18.75 -7.75,18.75 -7.25,18.75 -6.75,18.75 -6.25,18.75 -5.75,18.75 -5.25,18.75 -4.75,18.75 -4.25,18.25 -3.75,18.25 -3.25,18.25 -2.75,18.25 -2.25,18.25 -1.75,18.25 -1.25,18.25 -0.75,18.25 -0.25,18.75 0.25,19.25" stroke="#54f0d2" stroke-width=".21" stroke-dasharray=".6 .46" opacity=".9" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline fill="none" points="23.75,-0.25 23.25,0.25 22.75,0.75 22.25,1.25 21.75,1.75 21.25,2.25 20.75,2.75 20.75,3.25 20.25,3.75 19.75,4.25 19.25,4.75 18.75,5.25 18.25,5.25 17.75,5.25 17.25,5.25 16.75,5.25 16.25,5.25 15.75,5.25 15.25,5.25 14.75,5.25 14.25,5.25 13.75,5.25 13.25,5.25 12.75,5.25 12.25,5.25 11.75,5.25 11.25,5.25 10.75,5.25 10.25,5.25 9.75,5.25 9.25,5.25 8.75,5.25 8.25,5.25 7.75,5.25 7.25,5.25 6.75,5.25 6.25,5.25 5.75,5.75 5.75,6.25 5.75,6.75 5.75,7.25 5.75,7.75 5.75,8.25 5.75,8.75 5.75,9.25 5.75,9.75 5.75,10.25 5.75,10.75 5.75,11.25 5.75,11.75 5.75,12.25 5.75,12.75 5.75,13.25 5.75,13.75 5.75,14.25 5.75,14.75 5.75,15.25 5.75,15.75" stroke="#ff9f56" stroke-width=".21" stroke-dasharray=".6 .46" opacity=".9" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline fill="none" points="-23.75,-0.25 -23.25,-0.75 -22.75,-1.25 -22.25,-1.75 -21.75,-2.25 -21.25,-2.75 -20.75,-3.25 -20.25,-3.75 -19.75,-4.25 -19.25,-4.75 -19.25,-5.25 -18.75,-5.75 -18.25,-6.25 -17.75,-6.75 -17.25,-7.25 -16.75,-7.25 -16.25,-7.25 -15.75,-7.25 -15.25,-7.25 -14.75,-7.25 -14.25,-7.25 -13.75,-7.25 -13.25,-7.25 -12.75,-7.25 -12.25,-7.25 -11.75,-7.25 -11.25,-7.25 -10.75,-7.25 -10.25,-7.25 -9.75,-7.25 -9.25,-7.25 -8.75,-7.25 -8.25,-7.25 -7.75,-7.25 -7.25,-7.25 -6.75,-7.25 -6.25,-7.25 -5.75,-7.25 -5.25,-7.25 -4.75,-7.25 -4.25,-7.25 -3.75,-7.25 -3.25,-7.25 -2.75,-7.25 -2.25,-7.25 -1.75,-7.25 -1.25,-7.25 -0.75,-7.25 -0.25,-7.25 0.25,-7.25 0.75,-7.75 1.25,-8.25 1.75,-8.75 2.25,-9.25 2.75,-9.75 2.75,-10.25 2.75,-10.75 3.25,-11.25 3.25,-11.75 3.25,-12.25 3.25,-12.75 3.25,-13.25 3.75,-13.75 3.75,-14.25 3.75,-14.75 3.75,-15.25 3.75,-15.75 3.75,-16.25" stroke="#54f0d2" stroke-width=".31" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline fill="none" points="23.75,-0.25 23.25,-0.75 22.75,-1.25 22.25,-1.75 21.75,-2.25 21.25,-2.75 20.75,-3.25 20.75,-3.75 20.75,-4.25 20.75,-4.75 20.75,-5.25 20.25,-5.75 19.75,-6.25 19.25,-6.75 18.75,-6.75 18.25,-6.75 17.75,-6.75 17.25,-6.75 16.75,-7.25 16.25,-7.25 15.75,-7.25 15.25,-7.25 14.75,-7.25 14.25,-7.25 13.75,-7.25 13.25,-7.25 12.75,-7.25 12.25,-7.25 11.75,-7.25 11.25,-7.25 10.75,-7.25 10.25,-7.25 9.75,-7.25 9.25,-7.25 8.75,-7.25 8.25,-7.25 7.75,-7.25 7.25,-7.25 6.75,-7.25 6.25,-7.25 6.25,-7.75 6.25,-8.25 6.25,-8.75 6.25,-9.25 6.25,-9.75 6.25,-10.25 6.25,-10.75 5.75,-11.25 5.75,-11.75 5.75,-12.25 5.75,-12.75 5.75,-13.25 5.25,-13.75 5.25,-14.25 5.25,-14.75 5.25,-15.25 5.25,-15.75 5.25,-16.25" stroke="#ff9f56" stroke-width=".31" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline fill="none" points="-23.75,-0.25 -23.25,0.25 -22.75,0.75 -22.25,1.25 -21.75,1.75 -21.25,2.25 -20.75,2.75 -20.25,3.25 -19.75,3.75 -19.25,4.25 -18.75,4.75 -18.25,5.25 -17.75,5.75 -17.25,6.25 -16.75,6.25 -16.25,6.25 -15.75,6.25 -15.25,6.25 -14.75,6.25 -14.25,6.25 -13.75,6.25 -13.25,6.25 -12.75,6.25 -12.25,6.25 -11.75,6.25 -11.25,6.25 -10.75,6.25 -10.25,6.25 -9.75,6.25 -9.25,6.25 -8.75,6.25 -8.25,6.25 -7.75,6.25 -7.25,6.25 -6.75,6.25 -6.25,6.75 -5.75,7.25 -5.25,7.75 -5.25,8.25 -5.25,8.75 -5.25,9.25 -5.25,9.75 -5.25,10.25 -5.25,10.75 -5.25,11.25 -4.75,11.75 -4.25,12.25 -3.75,12.75 -3.25,13.25 -2.75,13.75 -2.25,14.25 -1.75,14.75 -1.25,15.25 -1.25,15.75 -1.25,16.25 -0.75,16.75 -0.75,17.25 -0.75,17.75 -0.75,18.25 -0.25,18.75 0.25,19.25" stroke="#54f0d2" stroke-width=".31" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline fill="none" points="23.75,-0.25 23.25,0.25 22.75,0.75 22.25,1.25 21.75,1.75 21.25,2.25 20.75,2.75 20.75,3.25 20.25,3.75 19.75,4.25 19.25,4.75 18.75,5.25 18.25,5.75 17.75,6.25 17.75,6.75 17.75,7.25 17.75,7.75 17.75,8.25 17.75,8.75 17.75,9.25 17.75,9.75 17.75,10.25 17.75,10.75 17.75,11.25 17.75,11.75 17.25,12.25 16.75,12.75 16.25,13.25 15.75,13.75 15.25,13.75 14.75,13.75 14.25,13.75 13.75,13.75 13.25,13.75 12.75,13.75 12.25,14.25 11.75,14.25 11.25,14.25 10.75,14.25 10.25,14.25 9.75,14.25 9.25,14.25 8.75,14.25 8.25,14.75 7.75,15.25 7.25,15.75 6.75,16.25" stroke="#ff9f56" stroke-width=".31" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-23.8" cy="0" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#54f0d2"/>
+<circle cx="-24.86" cy="2" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#54f0d2"/>
+<circle cx="-24.86" cy="-2" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#54f0d2"/>
+<circle cx="-25.92" cy="4" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#54f0d2"/>
+<circle cx="-25.92" cy="-4" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#54f0d2"/>
+<circle cx="23.8" cy="0" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#ff9f56"/>
+<circle cx="24.86" cy="2" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#ff9f56"/>
+<circle cx="24.86" cy="-2" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#ff9f56"/>
+<circle cx="25.92" cy="4" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#ff9f56"/>
+<circle cx="25.92" cy="-4" r=".47" stroke="#0c1c25" stroke-width=".12" fill="#ff9f56"/>
+</g>
+<text x="449.2" y="234" font-size="31" fill="#eaf5f1" font-weight="700" text-anchor="middle">A</text>
+<text x="449.8" y="712.2" font-size="31" fill="#eaf5f1" font-weight="700" text-anchor="middle">B</text>
+<text x="778" y="174" font-size="19" fill="#eaf5f1" font-weight="700" text-anchor="start">A   Радар</text>
+<text x="778" y="198" font-size="14" fill="#a7c0cd" font-weight="500" text-anchor="start">+1,44 м</text>
+<text x="778" y="237" font-size="15" fill="#54f0d2" font-weight="500" text-anchor="start">Атака</text>
+<text x="943" y="237" font-size="15" fill="#eaf5f1" font-weight="600" text-anchor="end">37,9 м</text>
+<text x="778" y="263" font-size="15" fill="#ff9f56" font-weight="500" text-anchor="start">Защита</text>
+<text x="943" y="263" font-size="15" fill="#eaf5f1" font-weight="600" text-anchor="end">31,3 м</text>
+<text x="778" y="645" font-size="19" fill="#eaf5f1" font-weight="700" text-anchor="start">B   Терминал</text>
+<text x="778" y="669" font-size="14" fill="#a7c0cd" font-weight="500" text-anchor="start">Под навесом</text>
+<text x="778" y="708" font-size="15" fill="#54f0d2" font-weight="500" text-anchor="start">Атака</text>
+<text x="943" y="708" font-size="15" fill="#eaf5f1" font-weight="600" text-anchor="end">35,6 м</text>
+<text x="778" y="734" font-size="15" fill="#ff9f56" font-weight="500" text-anchor="start">Защита</text>
+<text x="943" y="734" font-size="15" fill="#eaf5f1" font-weight="600" text-anchor="end">27,3 м</text>
+<text x="778" y="372" font-size="16" fill="#eaf5f1" font-weight="700" text-anchor="start">Маршруты</text>
+<path d="M778 401h28" stroke="#eaf5f1" stroke-width="2.5" stroke-dasharray="28"/>
+<text x="816" y="406" font-size="14" fill="#eaf5f1" font-weight="500" text-anchor="start">Кратчайший</text>
+<path d="M778 433h28" stroke="#eaf5f1" stroke-width="2.5" stroke-dasharray="5 3"/>
+<text x="816" y="438" font-size="14" fill="#eaf5f1" font-weight="500" text-anchor="start">Обход</text>
+<text x="778" y="480" font-size="14" fill="#b2c9d2" font-weight="500" text-anchor="start">Первые позиции</text>
+<text x="778" y="500" font-size="14" fill="#b2c9d2" font-weight="500" text-anchor="start">обеих команд.</text>
+<text x="778" y="520" font-size="14" fill="#b2c9d2" font-weight="500" text-anchor="start">Обход рассчитан</text>
+<text x="778" y="540" font-size="14" fill="#b2c9d2" font-weight="500" text-anchor="start">при перекрытии</text>
+<text x="778" y="560" font-size="14" fill="#b2c9d2" font-weight="500" text-anchor="start">участка длиной 8 м.</text>
+<path d="M794 810v6h120v-6" fill="none" stroke="#eaf5f1" stroke-width="2"/>
+<text x="854" y="803" font-size="14" fill="#eaf5f1" font-weight="500" text-anchor="middle">10 м</text>
+</g></svg>
