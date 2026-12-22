@@ -6,6 +6,9 @@ os.chdir(root)
 sys.path.insert(0,str(root/'blender/scripts'))
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 def wants(name): return not args or name in args or 'all' in args
+if wants('fjell-blockout'):
+    import fjell
+    fjell.blockout()
 if wants('slipway'):
     import slipway
     slipway.build()
