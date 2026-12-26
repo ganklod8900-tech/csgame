@@ -26,6 +26,7 @@ async fn main() -> Result<()> {
                 return Ok(());
             }
             "--config" => config = serde_json::from_slice(&std::fs::read(value()?)?)?,
+            "--map" => config.map = value()?.parse()?,
             "--bind" => config.bind = value()?.parse()?,
             "--name" => config.name = value()?,
             "--tickrate" => config.rules.hz = value()?.parse()?,
@@ -53,7 +54,7 @@ async fn main() -> Result<()> {
             }
             "--help" => {
                 println!(
-                    "breakwater-server [--version] [--config FILE] [--bind IP:PORT] [--tickrate 64|128] [--mode relay|dm|tdm] [--wait N] [--no-bots] [--difficulty recruit|operator|veteran] [--record FILE] [--reports FILE] [--once] [--ticks N] [--metrics FILE] [--write-config FILE]"
+                    "breakwater-server [--version] [--config FILE] [--map caldera|fjell] [--bind IP:PORT] [--tickrate 64|128] [--mode relay|dm|tdm] [--wait N] [--no-bots] [--difficulty recruit|operator|veteran] [--record FILE] [--reports FILE] [--once] [--ticks N] [--metrics FILE] [--write-config FILE]"
                 );
                 return Ok(());
             }

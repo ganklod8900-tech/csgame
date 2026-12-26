@@ -56,6 +56,61 @@ struct Brain {
     smoke: screen::Plan,
     last_look: Look,
 }
+/// Offsets in the attacker's frame of reference. Both squads swap roles
+/// between halves, while the physical deployment lines stay in place.
+#[derive(Clone, Copy)]
+struct Approach {
+    mid: Vec3,
+    back: Vec3,
+    right: Vec3,
+    patrol: [Vec3; 4],
+}
+impl Approach {
+    fn new(l: &Level) -> Self {
+        let map = &l.world.map;
+        let center = |side| {
+            let mut n = 0;
+            let mut sum = Vec3::ZERO;
+            for s in &map.spawns {
+                if s.side == side {
+                    sum += s.center;
+                    n += 1;
+                }
+            }
+            flat(sum) / n as f32
+        };
+        let (home, away) = (center(0), center(1));
+        let mid = (home + away) * 0.5;
+        let back = (home - away).normalize_or(Vec3::Z);
+        let right = Vec3::Y.cross(back);
+        let patrol = [
+            map.sites[0].center + back * 2.,
+            mid - right * 2. - back,
+            map.sites[1].center + back * 8.,
+            home.lerp(mid, 0.32),
+        ];
+        Self {
+            mid,
+            back,
+            right,
+            patrol,
+        }
+    }
+    fn offset(&self, x: f32, z: f32) -> Vec3 {
+        self.right * x + self.back * z
+    }
+    fn approach(&self, level: &Level, site: usize, member: usize) -> (Vec3, f32) {
+        let s = level.world.map.sites[site];
+        let sign = if (s.center - self.mid).dot(self.right) < 0. {
+            -1.
+        } else {
+            1.
+        };
+        let offset = self.offset(sign * (member as f32 - 2.) * 0.56, 2.5);
+        (s.center + offset.clamp_length_max(s.radius * 0.75), sign)
+    }
+}
+
 pub struct Squad {
     agents: [Brain; 10],
     seen: [Option<Sighting>; 2],
@@ -89,6 +144,7 @@ impl Squad {
             self.guards = Default::default();
             self.screen_until = [0.; 2];
         }
+        let lanes = Approach::new(l);
         self.guards.update(&a.frame, l, nav);
         for (i, brain) in self.agents.iter_mut().enumerate() {
             let p = &a.frame.players[i];
@@ -147,9 +203,7 @@ impl Squad {
             } else {
                 member % 2
             };
-            let sign = if site == 0 { -1. } else { 1. };
-            let objective = l.world.map.sites[site].center
-                + Vec3::new(sign * (member as f32 - 2.) * 0.56, 0., 2.5);
+            let (objective, sign) = lanes.approach(l, site, member);
             let can = relay && a.frame.can_interact(l, i);
             if can && (status.actor.is_none() || status.actor == Some(i as u8)) {
                 brain.smoke.cancel();
@@ -209,18 +263,18 @@ impl Squad {
             let mut goal = if relay {
                 if let Some(device) = status.device {
                     if attack {
-                        device + Vec3::new(sign * (member as f32 - 1.) * 1.5, 0., 4.6)
+                        device + lanes.offset(sign * (member as f32 - 1.) * 1.5, 4.6)
                     } else {
-                        device + Vec3::Z * 0.68
+                        device + lanes.back * 0.68
                     }
                 } else if !attack {
                     let anchor = if member == 2 {
-                        Vec3::new(1., 0., -4.)
+                        lanes.mid + lanes.offset(1., -4.)
                     } else {
-                        objective + Vec3::new(sign * 1.1, 0., -3.6)
+                        objective + lanes.offset(sign * 1.1, -3.6)
                     };
                     if clock % 24. > 18. && member < 2 {
-                        objective + Vec3::Z * 7.
+                        objective + lanes.back * 7.
                     } else {
                         anchor
                     }
@@ -228,13 +282,7 @@ impl Squad {
                     objective
                 }
             } else {
-                let patrol = [
-                    Vec3::new(-22., 0., -3.),
-                    Vec3::new(-2., 0., -1.),
-                    Vec3::new(21., 0., 3.),
-                    Vec3::new(0., 0., 20.),
-                ];
-                patrol[(member + (clock * 0.11) as usize + team * 2) % 4]
+                lanes.patrol[(member + (clock * 0.11) as usize + team * 2) % 4]
             };
             if !ffa
                 && !attack
@@ -423,8 +471,41 @@ mod tests {
     use std::path::Path;
     #[test]
     fn play_out_round() {
-        let l = Level::load(Path::new("../../assets")).unwrap();
-        let n = NavMesh::load("../../assets/maps/caldera.nav", &l.world).unwrap();
+        for venue in bw_shared::Venue::ALL {
+            play_round(venue);
+        }
+    }
+
+    #[test]
+    fn both_squads_can_route_to_both_sites_along_the_map_axes() {
+        let root = Path::new("../../assets");
+        for venue in bw_shared::Venue::ALL {
+            let l = Level::load_at(root, venue).unwrap();
+            let nav = NavMesh::load(venue.file(root, "nav"), &l.world).unwrap();
+            let axes = Approach::new(&l);
+            assert!(axes.back.dot(l.spawn(0, 0).1.forward()) < -0.99);
+            let mut search = Search::default();
+            for s in 0..2 {
+                for member in 0..5 {
+                    let (goal, _) = axes.approach(&l, s, member);
+                    for side in 0..2 {
+                        let start = l.spawn(side, member).0.feet;
+                        let projected = nav.project_from(start, goal).unwrap();
+                        assert!(
+                            l.world.map.sites[s].contains(projected),
+                            "{venue:?} {s} {member} at {projected:?}"
+                        );
+                        assert!(!nav.route(start, goal, &mut search).is_empty());
+                    }
+                }
+            }
+        }
+    }
+
+    fn play_round(venue: bw_shared::Venue) {
+        let root = Path::new("../../assets");
+        let l = Level::load_at(root, venue).unwrap();
+        let n = NavMesh::load(venue.file(root, "nav"), &l.world).unwrap();
         let mut s = Squad::new(Default::default());
         let mut a = Arena::new(
             &l,

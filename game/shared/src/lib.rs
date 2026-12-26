@@ -4,6 +4,8 @@ pub mod practice;
 pub mod replay;
 mod spawns;
 mod validation;
+mod venue;
+pub use venue::Venue;
 pub mod wire;
 use anyhow::{Result, ensure};
 use bw_movement::{Body, Motion};
@@ -15,19 +17,27 @@ use tide_core::Look;
 use tide_physics::{Map, Surface, World};
 
 pub struct Level {
+    pub venue: Venue,
     pub world: World,
     pub catalog: Catalog,
     pub boxes: Hitboxes,
 }
 impl Level {
     pub fn load(root: &Path) -> Result<Self> {
-        Self::from_data(
-            Map::load(root.join("maps/caldera.json"))?,
+        Self::load_at(root, Venue::default())
+    }
+    pub fn load_at(root: &Path, venue: Venue) -> Result<Self> {
+        Self::from_data_at(
+            venue,
+            Map::load(venue.file(root, "json"))?,
             Catalog::load(root)?,
             Hitboxes::load(root)?,
         )
     }
     pub fn from_data(map: Map, catalog: Catalog, boxes: Hitboxes) -> Result<Self> {
+        Self::from_data_at(Venue::default(), map, catalog, boxes)
+    }
+    pub fn from_data_at(venue: Venue, map: Map, catalog: Catalog, boxes: Hitboxes) -> Result<Self> {
         map.validate()?;
         boxes.validate()?;
         ensure!(
@@ -41,10 +51,11 @@ impl Level {
         ensure!(
             map.sites.len() == 2
                 && (0..2).all(|side| map.spawns.iter().filter(|s| s.side == side).count() >= 5),
-            "Caldera requires two sites and five spawns per team"
+            "An arena requires two sites and five spawns per team"
         );
         ensure!(map.props.len() <= 32, "Prop mask overflow");
         Ok(Self {
+            venue,
             world: World::new(map),
             catalog,
             boxes,

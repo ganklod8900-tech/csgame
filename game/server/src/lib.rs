@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use bw_bots::{Difficulty, Squad};
 use bw_modes::{Mode, Phase, Rules};
 use bw_shared::{
-    Command, Event, Level,
+    Command, Event, Level, Venue,
     arena::{Arena, CALLSIGNS},
     replay,
     wire::*,
@@ -32,6 +32,7 @@ use tracing::{info, warn};
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(default)]
 pub struct Config {
+    pub map: Venue,
     pub name: String,
     pub bind: SocketAddr,
     pub rules: Rules,
@@ -47,6 +48,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            map: Venue::default(),
             name: "Caldera / Open".into(),
             bind: SocketAddr::from(([0, 0, 0, 0], PORT)),
             rules: Rules::default(),
@@ -346,9 +348,13 @@ impl Host {
             "Use breakwater --range for private training"
         );
         config.name = clean(&config.name, 48);
-        let level = Level::load(root)?;
+        if config.map == Venue::Fjell && config.name == "Caldera / Open" {
+            config.name = "Fjell / Open".into();
+        }
+        let level = Level::load_at(root, config.map)?;
+        info!(map = %level.world.map.name, "loaded arena");
         let content = content_id(&level);
-        let nav = NavMesh::load(root.join("maps/caldera.nav"), &level.world)
+        let nav = NavMesh::load(config.map.file(root, "nav"), &level.world)
             .unwrap_or_else(|_| NavMesh::bake(&level.world));
         let mut arena = Arena::new(&level, config.rules);
         arena.match_seed = rand::random();

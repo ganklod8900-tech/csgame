@@ -6,7 +6,7 @@ use anyhow::Result;
 use bw_bots::{Difficulty, Squad};
 use bw_modes::{Phase, Rules};
 use bw_shared::{
-    Command, Level,
+    Command, Level, Venue,
     arena::{Arena, Frame},
     wire::{Action, Notice},
 };
@@ -135,6 +135,14 @@ impl Live {
         name: String,
         audio: Option<tide_voice::Output>,
     ) -> Result<Self> {
+        Self::launch_at(Venue::default(), kind, name, audio)
+    }
+    pub fn launch_at(
+        venue: Venue,
+        kind: MatchKind,
+        name: String,
+        audio: Option<tide_voice::Output>,
+    ) -> Result<Self> {
         let (radio, relay) = if let (MatchKind::Remote(_), Some(out)) = (kind, audio) {
             let (radio, relay) = Radio::connect(out);
             (Some(radio), Some(relay))
@@ -146,7 +154,7 @@ impl Live {
         let status = state.clone();
         let end = stop.clone();
         let worker = thread::Builder::new().name("match".into()).spawn(move || {
-            if let Err(e) = run(kind, name, &status, &end, relay) {
+            if let Err(e) = run(venue, kind, name, &status, &end, relay) {
                 status.lock().unwrap().error = Some(format!("{e:#}"))
             }
         })?;
@@ -190,6 +198,7 @@ impl Drop for Live {
     }
 }
 fn run(
+    venue: Venue,
     kind: MatchKind,
     name: String,
     state: &Mutex<Exchange>,
@@ -197,7 +206,7 @@ fn run(
     mut relay: Option<radio::Relay>,
 ) -> Result<()> {
     let root = asset_dir();
-    let level = Level::load(&root)?;
+    let level = Level::load_at(&root, venue)?;
     let mut remote = None;
     let mut local = None;
     let mut owner = 0;
@@ -207,7 +216,7 @@ fn run(
         MatchKind::Local(rules, difficulty, faction) => {
             anyhow::ensure!(faction < 2, "Bad team");
             owner = faction * 5;
-            let nav = NavMesh::load(root.join("maps/caldera.nav"), &level.world)
+            let nav = NavMesh::load(venue.file(&root, "nav"), &level.world)
                 .unwrap_or_else(|_| NavMesh::bake(&level.world));
             let mut arena = Arena::new(&level, rules.validate()?);
             arena.frame.players[owner].bot = false;

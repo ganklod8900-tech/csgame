@@ -93,14 +93,23 @@ pub struct Reader {
     catalog: Catalog,
 }
 impl Reader {
-    pub fn open(path: &Path, l: &Level) -> Result<Self> {
-        let mut input = BufReader::new(File::open(path)?);
+    fn header(input: &mut BufReader<File>) -> Result<Header> {
         let mut magic = [0; 8];
         input.read_exact(&mut magic)?;
         ensure!(&magic == b"TIDEPLAY", "Unknown recording");
-        let head: Header = read_record(&mut input)?;
+        let head: Header = read_record(input)?;
+        ensure!(head.version == FORMAT, "Unsupported recording version");
+        Ok(head)
+    }
+    pub fn venue(path: &Path, root: &Path) -> Result<Venue> {
+        let head = Self::header(&mut BufReader::new(File::open(path)?))?;
+        Venue::matching(root, head.content)
+    }
+    pub fn open(path: &Path, l: &Level) -> Result<Self> {
+        let mut input = BufReader::new(File::open(path)?);
+        let head = Self::header(&mut input)?;
         ensure!(
-            head.version == FORMAT && head.content == content_id(l),
+            head.content == content_id(l),
             "Recording requires matching game data"
         );
         let mut offsets = vec![];
