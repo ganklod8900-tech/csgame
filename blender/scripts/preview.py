@@ -35,8 +35,8 @@ def preview(path,tag,eye,look,lens=32,orth=0,film=(1024,576),samples=4,is_map=Fa
                 for track in part.animation_data.nla_tracks:
                     track.mute=track.name!='Pair'
         scene.frame_set(frame)
-    if path=='maps/caldera':
-        with bpy.data.libraries.load(output('blender/props/caldera_drive.blend'),link=False) as (src,dst):
+    if path in ('maps/caldera','maps/fjell'):
+        with bpy.data.libraries.load(output('blender/props/'+path.split('/')[-1]+'_drive.blend'),link=False) as (src,dst):
             dst.objects=list(src.objects)
         for part in dst.objects:
             scene.collection.objects.link(part)

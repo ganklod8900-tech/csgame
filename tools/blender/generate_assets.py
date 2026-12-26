@@ -9,6 +9,13 @@ def wants(name): return not args or name in args or 'all' in args
 if wants('fjell-blockout'):
     import fjell
     fjell.blockout()
+if wants('fjell'):
+    import fjell_detail
+    fjell_detail.build()
+if 'fjell-preview' in args:
+    from preview import preview
+    preview('maps/fjell','fjell-air',(-53.5,-40.,48.),(0,0,2.3),35,
+            film=(1376,860),samples=48,is_map=True,frame=48)
 if wants('slipway'):
     import slipway
     slipway.build()

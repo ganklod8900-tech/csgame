@@ -17,6 +17,23 @@
     "skin_bindings": 0
   },
   {
+    "file": "maps/fjell.glb",
+    "checksum": "97f5c35c32fc183b",
+    "size": 15450776,
+    "triangles": 193762,
+    "vertices": 442956,
+    "sphere": [
+      3.3051987,
+      43.209698,
+      -1.2637863,
+      344.42035
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
     "file": "maps/fjell_blockout.glb",
     "checksum": "f508cb695182271d",
     "size": 78108,
@@ -478,6 +495,28 @@
     "clips": [],
     "original_keys": 0,
     "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
+    "file": "models/fjell_drive.glb",
+    "checksum": "e978be7e4d56506f",
+    "size": 398200,
+    "triangles": 5416,
+    "vertices": 9118,
+    "sphere": [
+      -16.40588,
+      10.128336,
+      6.877618,
+      36.780327
+    ],
+    "clips": [
+      [
+        "Current",
+        24.0
+      ]
+    ],
+    "original_keys": 3605,
+    "baked_keys": 3605,
     "skin_bindings": 0
   },
   {

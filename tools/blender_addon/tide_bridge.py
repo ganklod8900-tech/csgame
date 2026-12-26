@@ -36,7 +36,8 @@ def role(obj):
 
 
 def point(v):
-    return [round(v[0], 4), round(v[2], 4), round(-v[1], 4)]
+    # Signed zero serializes differently and changes the game fingerprint.
+    return [round(component, 4) or 0.0 for component in (v[0], v[2], -v[1])]
 
 
 def bounds(obj):
@@ -112,7 +113,7 @@ def gameplay(scene):
             forward=obj.matrix_world.to_quaternion() @ Vector((0,1,0))
             side=int(obj.get('side',0))
             ensure(side in (0,1) and abs(forward.z)<.01,"Проверьте команду и наклон старта")
-            data[tag].append(dict(center=p,side=side,yaw=round(atan2(forward.x,forward.y),5)))
+            data[tag].append(dict(center=p,side=side,yaw=round(atan2(forward.x,forward.y),6) or 0.0))
         elif tag=='sites':
             radius=float(obj.get('radius',4.6))
             ensure(0<radius<100,"Проверьте радиус игровой зоны")
