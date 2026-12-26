@@ -1092,7 +1092,7 @@ impl Game {
             self.assets
                 .world(&mut scene, &self.level, &self.range.objects);
             if self.live.is_none() && args.tour.is_none() {
-                content::targets(&mut scene, &self.assets, &self.level, &self.range.targets)
+                content::targets(&mut scene, &self.assets, &self.range)
             }
         }
         let link = self

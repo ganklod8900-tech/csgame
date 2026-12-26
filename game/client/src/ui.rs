@@ -324,7 +324,16 @@ pub fn range(ctx: &Context, r: &Range, l: &Level) {
         &p,
         center - vec2(125., 0.) * u,
         Align2::LEFT_CENTER,
-        "CALDERA  /  RANGE",
+        format!(
+            "{}  /  RANGE",
+            l.world
+                .map
+                .name
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_uppercase()
+        ),
         title(18. * u),
         PAPER,
     );
@@ -338,7 +347,7 @@ pub fn range(ctx: &Context, r: &Range, l: &Level) {
     );
     for (i, &(hp, _)) in r.targets.iter().enumerate() {
         if hp == 0 {
-            let center = l.world.map.targets[i] + Vec3::Y * 1.8;
+            let center = r.stand(i) + Vec3::Y * 1.8;
             if center.distance(r.player.body.eye()) < 2. {
                 text(
                     &p,

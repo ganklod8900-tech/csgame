@@ -1,5 +1,5 @@
 use anyhow::Result;
-use bw_shared::{Event, Level, Objects, Player};
+use bw_shared::{Event, Level, Objects, Player, Range};
 use bw_weapons::{Catalog, Kind};
 use glam::{Mat4, Quat, Vec3, Vec4};
 use std::path::{Path, PathBuf};
@@ -368,15 +368,15 @@ impl Feedback {
         self.flash = (self.flash - dt).max(0.)
     }
 }
-pub fn targets(scene: &mut Scene<'_>, assets: &Assets, l: &Level, targets: &[(u16, f32)]) {
-    for (i, &(hp, t)) in targets.iter().enumerate() {
+pub fn targets(scene: &mut Scene<'_>, assets: &Assets, range: &Range) {
+    for (i, &(hp, t)) in range.targets.iter().enumerate() {
         let scale = if hp == 0 {
             ((t - 1.74) * 3.84).clamp(0., 1.)
         } else {
             1.
         };
         if scale > 0.01 {
-            let pos = l.world.map.targets[i];
+            let pos = range.stand(i);
             scene.draws.push(
                 Draw::new(
                     assets.target,

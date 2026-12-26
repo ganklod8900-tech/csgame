@@ -394,6 +394,7 @@ impl Objects {
 pub struct Range {
     pub player: Player,
     pub targets: Vec<(u16, f32)>,
+    stands: Vec<Vec3>,
     pub objects: Objects,
     pub events: Vec<Event>,
     pub shots: u32,
@@ -407,6 +408,7 @@ impl Range {
         Self {
             player: Player::new(l, 0, 0, true),
             targets: vec![(100, 0.); l.world.map.targets.len()],
+            stands: Self::place_stands(&l.world),
             objects: Default::default(),
             events: vec![],
             shots: 0,
@@ -415,6 +417,51 @@ impl Range {
             active: Vec::with_capacity(l.world.map.targets.len()),
             injuries: Vec::with_capacity(16),
         }
+    }
+    // Keep the serialized map and the content IDs of recordings intact.
+    // A legacy marker can be embedded in a corner. Relocate only blocked
+    // stands on the same floor, once when starting the range.
+    fn place_stands(world: &World) -> Vec<Vec3> {
+        let mut stands = world.map.targets.clone();
+        for (i, &marker) in world.map.targets.iter().enumerate() {
+            if !world.blocked(marker, 0.36, 1.8) {
+                continue;
+            }
+            'search: for step in 1..=8 {
+                for (dx, dz) in [
+                    (1, 0),
+                    (-1, 0),
+                    (0, 1),
+                    (0, -1),
+                    (1, 1),
+                    (1, -1),
+                    (-1, 1),
+                    (-1, -1),
+                ] {
+                    let p = marker + Vec3::new(dx as f32, 0., dz as f32) * (step as f32 * 0.25);
+                    if world.blocked(p, 0.36, 1.8)
+                        || stands
+                            .iter()
+                            .enumerate()
+                            .any(|(j, t)| i != j && t.distance(p) <= 0.8)
+                        || world.map.props.iter().any(|t| t.distance(p) <= 0.8)
+                    {
+                        continue;
+                    }
+                    if let Some(hit) = world.ray(p + Vec3::Y * 0.10, Vec3::NEG_Y, 0.11)
+                        && (hit.point.y - marker.y).abs() < 0.01
+                        && !world.blocked(hit.point, 0.36, 1.8)
+                    {
+                        stands[i] = hit.point;
+                        break 'search;
+                    }
+                }
+            }
+        }
+        stands
+    }
+    pub fn stand(&self, index: usize) -> Vec3 {
+        self.stands[index]
     }
     pub fn equip(&mut self, l: &Level, kind: Kind) {
         self.player.kit.give(&l.catalog[kind]);
@@ -436,7 +483,7 @@ impl Range {
                     }
                     Some(Target {
                         id: i as u8,
-                        feet: l.world.map.targets[i],
+                        feet: self.stands[i],
                         crouch: false,
                     })
                 }),
@@ -507,6 +554,36 @@ impl Range {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_range_stand_keeps_collision_and_drawing_in_sync() {
+        let l = Level::load(Path::new("../../assets")).unwrap();
+        let id = wire::content_id(&l);
+        let mut r = Range::new(&l);
+        r.step(&l, Command::default(), 1. / 64.);
+        assert_eq!(wire::content_id(&l), id);
+        assert_eq!(&r.stands[..8], &l.world.map.targets[..8]);
+        assert!(r.stand(8).distance(Vec3::new(-11., 0., -4.)) < 0.001);
+        assert_eq!(r.active.len(), r.targets.len());
+        for t in &r.active {
+            assert_eq!(t.feet, r.stand(t.id as usize));
+            assert!(!l.world.blocked(t.feet, 0.36, 1.8));
+            assert!(
+                l.world
+                    .ray(t.feet + Vec3::Y * 0.1, Vec3::NEG_Y, 0.11)
+                    .is_some()
+            );
+        }
+        r.player.body = Body::at(Vec3::new(-11., 0., -7.));
+        let mut shot = Command::idle(Look {
+            yaw: std::f32::consts::PI,
+            pitch: 0.,
+        });
+        shot.trigger.fire = true;
+        r.step(&l, shot, 1. / 64.);
+        assert_eq!(r.targets[8].0, 0);
+        assert_eq!(r.kills, 1);
+    }
+
     #[test]
     fn range_cycle() {
         let l = Level::load(Path::new("../../assets")).unwrap();
