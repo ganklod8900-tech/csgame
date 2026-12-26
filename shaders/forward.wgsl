@@ -22,7 +22,7 @@ struct Clusters { lights: array<Light,32>, masks: array<u32,1024> };
 @group(0) @binding(3) var<storage,read> grid: Clusters;
 @group(1) @binding(0) var albedo: texture_2d_array<f32>;
 @group(1) @binding(1) var detail: texture_2d_array<f32>;
-@group(1) @binding(2) var lightmap: texture_2d<f32>;
+@group(1) @binding(2) var lightmap: texture_2d_array<f32>;
 @group(1) @binding(3) var probe: texture_cube<f32>;
 @group(1) @binding(4) var sun_z: texture_depth_2d_array;
 @group(1) @binding(5) var tri: sampler;
@@ -149,8 +149,8 @@ fn brdf(base:vec3<f32>, n:vec3<f32>, v:vec3<f32>, l:vec3<f32>, metal:f32, rough:
     // across the distant backdrop and sample the bake only on the playable apron.
     let first=i.flags.x==1u;
     var baked=vec3(1.);
-    if !first&&max(abs(i.w.x),abs(i.w.z))<35.9 {
-        let lm=textureSampleLevel(lightmap,tri,i.w.xz*vec2(1.,-1.)/72.+vec2(.5),0.);
+    if !first&&frame.sun.w>=0.&&max(abs(i.w.x),abs(i.w.z))<35.9 {
+        let lm=textureSampleLevel(lightmap,tri,i.w.xz*vec2(1.,-1.)/72.+vec2(.5),i32(frame.sun.w),0.);
         baked=lm.rgb;
         // Derivative-filtered expansion joints, in metres. No coincident
         // geometry at grazing angles. Coverage decays below a pixel.
@@ -163,10 +163,18 @@ fn brdf(base:vec3<f32>, n:vec3<f32>, v:vec3<f32>, l:vec3<f32>, metal:f32, rough:
             let joint=saturate(max(lines.x,lines.y));
             let tile=floor(i.w.xz/size);
             let tone=fract(52.982*fract(dot(tile,vec2(.06711,.00583))));
-            let wear=.67+.40*lm.a;
-            base*=mix(vec3(.75,.70,.61),vec3(1.),smoothstep(.19,.65,lm.a));
-            base*=(.94+tone*.085)*wear*(1.-.54*joint);
-            rough=clamp(rough-.24*(.67-lm.a)+.15*joint,.26,1.);
+            if frame.sun.w<.5 {
+                let wear=.67+.40*lm.a;
+                base*=mix(vec3(.75,.70,.61),vec3(1.),smoothstep(.19,.65,lm.a));
+                base*=(.94+tone*.085)*wear*(1.-.54*joint);
+                rough=clamp(rough-.24*(.67-lm.a)+.15*joint,.26,1.);
+            } else {
+                // Packed snow softens slab joints. Wheel tracks expose damp stone.
+                let snow=smoothstep(.28,.69,lm.a+.09*(bump.r-.5));
+                let wet=base*vec3(.64,.69,.74)*(.94+tone*.11)*(1.-.53*joint);
+                base=mix(wet,vec3(.72,.81,.88)*(.85+.16*lm.a),snow);
+                rough=mix(.43,.96,snow);
+            }
         }
         if layer==1 || layer==2 {
             let coarse=textureSampleLevel(weather,tri,vec2(i.w.x+i.w.z,i.w.y)*vec2(.053,.042),1.).a;

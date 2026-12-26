@@ -72,10 +72,27 @@ def build():
         m.asset_mark()
     bpy.ops.file.pack_all()
     save('materials/caldera')
-def bake():
+def drift(x, z, occ):
+    """Ground snow coverage. Swept traffic lanes, paired tracks and wind scour."""
+    from clouds import fields
+    noise=fields(x.shape[0], 1288)
+    # Long gusts follow the east-west pass. Fresh snow collects along windbreaks.
+    grain=noise(9,42)*.14+noise(34,112)*.06+noise(175,357)*.025
+    drift=.42+grain+.18*noise(13,11)+.46*np.tanh(occ*1.7)
+    wear=np.zeros_like(x)
+    for sign in (-1,1):
+        lane=z-sign*(5.46+.51*np.sin(x*.26))
+        tracks=np.maximum(np.exp(-((abs(lane)-.78)/.23)**2), np.exp(-(lane/1.92)**4)*.3)
+        bend=np.hypot(x+sign*6.8, abs(z)-13.4)-8.3
+        wear+=tracks*.56+np.exp(-((abs(bend)-.78)/.22)**2)*.39
+    # Keep the platform and the covered tram terminus clear.
+    roof=np.maximum(np.abs(x-5.)-8.7,np.abs(z-20.65)-6.1)
+    return np.clip((drift-wear)*np.clip(roof+.38,.11,1.),0,1)
+
+def bake(name="caldera"):
     # Analytic diffuse sky visibility over the apron. Each elevated volume
     # subtracts its approximate hemispherical solid angle. Stored in world XZ.
-    data=json.loads(Path(output('assets/maps/caldera.json')).read_text())
+    data=json.loads(Path(output(f'assets/maps/{name}.json')).read_text())
     z,x=np.mgrid[0:1024,0:1024]/1024*72-36
     occ=np.zeros_like(x)
     for s in data['solids']:
@@ -87,4 +104,7 @@ def bake():
     occlusion=np.clip(np.exp(-occ),.19,1.)
     from clouds import apron
     # The RGB bake stays linear. Alpha stores lane wear in the same world UVs.
-    write('caldera_light',np.dstack([occlusion*.97,occlusion,occlusion**.8,apron(x,z,occ)]))
+    if name=="fjell":
+        write("fjell_light",np.dstack([occlusion**1.08,occlusion,occlusion**.79,drift(x,z,occ)]))
+    else:
+        write('caldera_light',np.dstack([occlusion*.97,occlusion,occlusion**.8,apron(x,z,occ)]))

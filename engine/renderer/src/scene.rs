@@ -68,6 +68,8 @@ pub struct Scene<'a> {
     pub lights: Vec<PointLight>,
     pub smoke: Vec<Vec4>,
     pub sun: Vec3,
+    /// Optional slice of the world-space diffuse visibility atlas.
+    pub lightmap: Option<usize>,
     /// Aerial perspective strength. Independent of gameplay smoke.
     pub haze: f32,
 }
@@ -81,6 +83,7 @@ impl<'a> Scene<'a> {
             smoke: vec![],
             sun: Vec3::new(-0.54, 0.84, 0.39).normalize(),
             haze: 1.,
+            lightmap: None,
         }
     }
 }
@@ -172,7 +175,12 @@ impl Frame {
             near_light: light(eye + scene.camera.look.forward() * 4., 16.),
             far_light: light(Vec3::ZERO, 58.),
             eye_time: eye.extend(scene.time),
-            sun: sun.extend(0.),
+            sun: sun.extend(
+                scene
+                    .lightmap
+                    .filter(|&i| i < tide_assets::surface::BAKES.len())
+                    .map_or(-1., |i| i as f32),
+            ),
             options: Vec4::new(
                 quality.preset as u8 as f32,
                 quality.flags() as f32,

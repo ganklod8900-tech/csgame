@@ -45,7 +45,7 @@ impl Pipelines {
             &[
                 (f, tex(D2Array, false)),
                 (f, tex(D2Array, false)),
-                (f, tex(D2, false)),
+                (f, tex(D2Array, false)),
                 (f, tex(Cube, false)),
                 (f, tex(D2Array, true)),
                 (f, sampler),

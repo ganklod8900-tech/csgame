@@ -48,7 +48,7 @@ fn views(storage: &[Texture; 4], full: bool) -> [TextureView; 4] {
         tex.create_view(&TextureViewDescriptor {
             base_mip_level,
             mip_level_count: Some(tex.mip_level_count() - base_mip_level),
-            dimension: Some(if i >= 2 {
+            dimension: Some(if i == 3 {
                 TextureViewDimension::D2
             } else {
                 TextureViewDimension::D2Array
@@ -70,7 +70,7 @@ impl Materials {
         let storage = [
             ("Albedo", SIDE, LAYERS),
             ("Packed NM/R/M", SIDE, LAYERS),
-            ("Baked sky visibility", LIGHT_SIDE, 1),
+            ("Baked sky visibility", LIGHT_SIDE, surface::BAKES.len()),
             ("Cloud density and sunlight", SIDE, 1),
         ]
         .map(|(label, side, count)| {
@@ -117,8 +117,10 @@ impl Materials {
     }
     fn publish(&mut self, q: &Queue, id: usize, prepared: Prepared) {
         for (index, pyramid) in prepared.levels().enumerate() {
-            let (texture, slice) = if id >= LIGHT {
-                (&self.storage[2 + id - LIGHT], 0)
+            let (texture, slice) = if id == surface::SKY {
+                (&self.storage[3], 0)
+            } else if id >= LIGHT {
+                (&self.storage[2], (id - LIGHT) as u32)
             } else {
                 (&self.storage[index], id as u32)
             };

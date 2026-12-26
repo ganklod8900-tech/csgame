@@ -17,6 +17,23 @@
     "skin_bindings": 0
   },
   {
+    "file": "maps/fjell_blockout.glb",
+    "checksum": "f508cb695182271d",
+    "size": 78108,
+    "triangles": 936,
+    "vertices": 1872,
+    "sphere": [
+      0.0,
+      3.035,
+      0.0,
+      43.158092
+    ],
+    "clips": [],
+    "original_keys": 0,
+    "baked_keys": 0,
+    "skin_bindings": 0
+  },
+  {
     "file": "maps/greybox.glb",
     "checksum": "918acb2150bb4238",
     "size": 66136,

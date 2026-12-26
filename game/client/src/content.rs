@@ -137,6 +137,14 @@ impl Assets {
         }
     }
     pub fn world(&self, scene: &mut Scene<'_>, l: &Level, o: &Objects) {
+        match l.venue {
+            bw_shared::Venue::Caldera => scene.lightmap = Some(0),
+            bw_shared::Venue::Fjell => {
+                scene.lightmap = Some(1);
+                scene.sun = Vec3::new(-0.41, 0.71, -0.56).normalize();
+                scene.haze = 0.83;
+            }
+        }
         scene.draws.push(Draw::new(self.map, Mat4::IDENTITY));
         scene.draws.push(
             Draw::new(self.machinery, Mat4::IDENTITY)

@@ -48,6 +48,9 @@ if wants('textures'):
 if wants('textures') or 'lightmap' in args:
     import surfaces
     surfaces.bake()
+if wants('textures') or 'fjell-light' in args or 'fjell' in args:
+    import surfaces
+    surfaces.bake('fjell')
 if wants('textures') or 'sky' in args:
     import clouds
     clouds.build()
