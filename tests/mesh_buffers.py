@@ -31,7 +31,7 @@ def run(exe, view, flags, name, frames):
             "--benchmark", bench
         ], cwd=root, stdout=log, stderr=sp.STDOUT, check=True, timeout=150, env=env)
     meta = json.loads(bench.read_text())
-    assert meta["textures"] == [9, 9] and not meta["texture_errors"], meta
+    assert meta["textures"][0] == meta["textures"][1] >= 9 and not meta["texture_errors"], meta
     assert meta["size"] == [960, 540] and meta["fixed_step"]
     return image, meta
 
@@ -47,6 +47,7 @@ report = []
 for label, flags, frames in cases:
     left, a = run(args.reference, label, flags, "before", frames)
     right, b = run(args.candidate, label, flags, "after", frames)
+    assert a["textures"] == b["textures"]
     assert a["adapter"] == b["adapter"]
     result = sp.run(["compare", "-metric", "AE", left, right, "null:"], text=True, stderr=sp.PIPE)
     if result.returncode > 1:

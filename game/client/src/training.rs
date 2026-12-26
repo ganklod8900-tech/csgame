@@ -1,4 +1,4 @@
-//! Slipway owns a temporary collision world. Restore Caldera before opening
+//! Slipway owns a temporary collision world. Restore the selected arena before opening
 //! another screen that can start a match, join a server or play a replay.
 use crate::{front::action, performance::scale, ui::*};
 use anyhow::{Context as _, Result, ensure};

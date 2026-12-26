@@ -49,6 +49,8 @@ with tempfile.TemporaryDirectory() as tmp:
             expect('updated texture pair id=3')
             shutil.copyfile('assets/textures/caldera_light.png',copy/'textures/caldera_light.png')
             expect('updated texture pair id=7')
+            shutil.copyfile('assets/textures/fjell_light.png',copy/'textures/fjell_light.png')
+            expect('updated texture pair id=8')
             expect("loaded development shaders")
             wgsl=shader/'resolve.wgsl'
             wgsl.write_text('this is not WGSL')

@@ -68,7 +68,7 @@ def check_rounds(metrics, expected, hz):
         assert sum(r[k] for r in rounds) <= metrics[k], k
 
 
-def run(hz,half,out,stall_ms=0,host_bin=None,wine=False):
+def run(hz,half,out,stall_ms=0,host_bin=None,wine=False,venue="caldera"):
     rounds=half*2
     with socket.socket(type=socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1",0))
@@ -81,7 +81,7 @@ def run(hz,half,out,stall_ms=0,host_bin=None,wine=False):
     rules={"mode":"Relay","half":half,"buy":2.5,"live":18.,"fuse":6.,"intermission":2.,
            "hz":hz,"plant":1.,"disarm":2.}
     max_secs=30+rounds*30
-    conf.write_text(json.dumps({"rules":rules,"bots":False,"wait_for_players":10,
+    conf.write_text(json.dumps({"map":venue,"rules":rules,"bots":False,"wait_for_players":10,
                                 "bind":addr,"stop_after":max_secs*hz}))
     player_env=dict(os.environ,BREAKWATER_ASSETS=str(root/"assets"))
     env=player_env.copy()
@@ -142,7 +142,7 @@ def run(hz,half,out,stall_ms=0,host_bin=None,wine=False):
     if "rounds" in metrics:
         check_rounds(metrics,result["rounds"],hz)
         print("Validated every server round against all 10 clients and the replay",flush=True)
-    result.update(server=metrics,replay=verified,rules=rules,host="Win64/Wine" if wine else os.name)
+    result.update(venue=venue,server=metrics,replay=verified,rules=rules,host="Win64/Wine" if wine else os.name)
     data=json.dumps(result,indent=2)+"\n"
     (folder/"summary.json").write_text(data)
     if out:
@@ -153,6 +153,7 @@ def run(hz,half,out,stall_ms=0,host_bin=None,wine=False):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--map",choices=("caldera","fjell"),default="caldera")
     p.add_argument("--hz",type=int,default=128,choices=[64,128])
     p.add_argument("--half",type=int,default=2,choices=range(2,13))
     p.add_argument("--out",type=Path)
@@ -164,4 +165,4 @@ if __name__=="__main__":
         p.error("--stall-ms requires POSIX and a duration from 0 to 500 ms")
     if args.wine and (os.name!="posix" or args.stall_ms):
         p.error("--wine requires POSIX and cannot suspend the Wine launcher")
-    run(args.hz,args.half,args.out,args.stall_ms,args.server,args.wine)
+    run(args.hz,args.half,args.out,args.stall_ms,args.server,args.wine,args.map)

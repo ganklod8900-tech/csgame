@@ -74,12 +74,15 @@ impl Pilot {
             // Keep the supporting clients active and exercise ordinary
             // recoil, firing and reload replication into the outer wall.
             let secs = f.tick as f32 / r.hz as f32;
+            let spawn = l
+                .world
+                .map
+                .spawns
+                .iter()
+                .find(|spt| spt.side == (p.side ^ s.attack))
+                .expect("validated team spawn");
             cmd.look = Look {
-                yaw: if p.side == s.attack {
-                    std::f32::consts::PI
-                } else {
-                    0.
-                },
+                yaw: spawn.yaw - std::f32::consts::PI,
                 pitch: 0.,
             };
             cmd.motion.axis.x = (secs * 2. + id as f32).cos() * 0.4;
@@ -387,8 +390,15 @@ mod tests {
     #[test]
     fn both_objectives_reachable_with_only_movement_commands() -> Result<()> {
         let root = Path::new("../assets");
-        let l = Level::load(root)?;
-        let nav = NavMesh::load(root.join("maps/caldera.nav"), &l.world)?;
+        for venue in bw_shared::Venue::ALL {
+            exercise(root, venue).with_context(|| venue.title())?;
+        }
+        Ok(())
+    }
+
+    fn exercise(root: &Path, venue: bw_shared::Venue) -> Result<()> {
+        let l = Level::load_at(root, venue)?;
+        let nav = NavMesh::load(venue.file(root, "nav"), &l.world)?;
         for hz in [64, 128] {
             let r = Rules {
                 hz,
