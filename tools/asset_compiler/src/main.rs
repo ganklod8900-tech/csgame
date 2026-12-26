@@ -154,6 +154,28 @@ fn main() -> Result<()> {
             .find(|e| e.file == format!("models/{stem}.glb"))
             .with_context(|| format!("Missing model {stem}"))
     };
+    for venue in bw_shared::Venue::ALL {
+        let map = Level::load_at(&root, venue)?;
+        let name = venue.key();
+        ensure!(
+            entries.iter().any(|e| e.file == format!("maps/{name}.glb")),
+            "Missing {name} geometry"
+        );
+        ensure!(
+            item(&format!("{name}_drive"))?
+                .clips
+                .iter()
+                .any(|(id, duration)| id == "Current" && *duration > 0. && duration.is_finite()),
+            "Missing {name} moving scenery"
+        );
+        tide_nav::NavMesh::load(venue.file(&root, "nav"), &map.world)
+            .with_context(|| format!("Rebake navigation for {name}"))?;
+        println!(
+            "{}: content {:08x}",
+            venue.title(),
+            bw_shared::wire::content_id(&map)
+        );
+    }
     bw_shared::practice::load_world(&root)?;
     ensure!(
         entries.iter().any(|e| e.file == "maps/slipway.glb"),

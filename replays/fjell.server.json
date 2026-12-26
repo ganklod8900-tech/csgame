@@ -1,0 +1,26 @@
+{
+  "name": "Fjell 12 / Northbound",
+  "bind": "127.0.0.1:0",
+  "rules": {
+    "mode": "Relay",
+    "hz": 128,
+    "buy": 3.0,
+    "live": 44.0,
+    "fuse": 18.0,
+    "plant": 2.5,
+    "disarm": 5.0,
+    "intermission": 2.0,
+    "half": 3,
+    "limit": 40,
+    "respawn": 2.5,
+    "speed": 1.0,
+    "friendly_fire": false
+  },
+  "bots": true,
+  "difficulty": "Operator",
+  "record": null,
+  "reports": "user/reports.jsonl",
+  "stop_after": null,
+  "wait_for_players": 0,
+  "map": "fjell"
+}

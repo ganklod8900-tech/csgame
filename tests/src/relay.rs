@@ -236,7 +236,7 @@ impl Ledger {
 
 pub async fn play(l: &Level, addr: SocketAddr, hz: u16) -> Result<()> {
     ensure!(addr.ip().is_loopback(), "Match benchmark requires loopback");
-    let nav = NavMesh::load(tide_core::asset_dir().join("maps/caldera.nav"), &l.world)?;
+    let nav = NavMesh::load(l.venue.file(&tide_core::asset_dir(), "nav"), &l.world)?;
     let mut pilots = (0..10)
         .map(|i| {
             Ok((

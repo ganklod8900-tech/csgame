@@ -22,7 +22,8 @@ fn main() -> Result<()> {
         .next()
         .map(|v| v.to_string_lossy().parse())
         .transpose()?;
-    let level = Level::load(&tide_core::asset_dir())?;
+    let root = tide_core::asset_dir();
+    let level = Level::load_at(&root, Reader::venue(Path::new(&file), &root)?)?;
     let mut reader = Reader::open(Path::new(&file), &level)?;
     let mut out = BufWriter::new(io::stdout().lock());
     writeln!(

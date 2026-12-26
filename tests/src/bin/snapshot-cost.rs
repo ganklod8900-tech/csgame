@@ -29,7 +29,8 @@ fn main() -> Result<()> {
         .map(File::create_new)
         .transpose()?
         .map(BufWriter::new);
-    let level = Level::load(&tide_core::asset_dir())?;
+    let root = tide_core::asset_dir();
+    let level = Level::load_at(&root, Reader::venue(Path::new(&filename), &root)?)?;
     let mut reader = Reader::open(Path::new(&filename), &level)?;
     let mode = reader.rules.mode;
     let count = reader.count();

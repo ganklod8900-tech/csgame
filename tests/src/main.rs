@@ -16,12 +16,15 @@ use std::{
 };
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
-    let level = Level::load(&tide_core::asset_dir())?;
+    let root = tide_core::asset_dir();
+    let recording =
+        |path: &str| Level::load_at(&root, replay::Reader::venue(Path::new(path), &root)?);
     let args: Vec<_> = std::env::args().collect();
     if let Some(path) = args.get(1).and_then(|s| s.strip_prefix("relay-replay=")) {
-        return relay::review(&level, Path::new(path));
+        return relay::review(&recording(path)?, Path::new(path));
     }
     if let Some(path) = args.get(1).and_then(|s| s.strip_prefix("replay=")) {
+        let level = recording(path)?;
         let mut r = replay::Reader::open(Path::new(path), &level)?;
         if args.get(2).is_some_and(|s| s == "--highlights") {
             // The same lead times used in the client event browser, with
@@ -83,8 +86,14 @@ async fn main() -> Result<()> {
     }
     let addr: SocketAddr = args.get(1).context("Expected server IP:PORT")?.parse()?;
     let info = probe(&[addr], Duration::from_millis(180))?;
-    ensure!(!info.is_empty(), "No UDP discovery response");
-    let hz = info[0].1.hz;
+    let server = &info
+        .iter()
+        .find(|(a, _, _)| *a == addr)
+        .context("No UDP discovery response")?
+        .1;
+    let hz = server.hz;
+    let venue = bw_shared::Venue::matching(&root, server.content)?;
+    let level = Level::load_at(&root, venue)?;
     if args.get(2).is_some_and(|arg| arg == "--relay") {
         return relay::play(&level, addr, hz).await;
     }

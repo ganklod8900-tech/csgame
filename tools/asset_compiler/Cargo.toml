@@ -7,6 +7,7 @@ rust-version.workspace = true
 [dependencies]
 tide-assets.workspace = true
 tide-core.workspace = true
+tide-nav.workspace = true
 tide-animation.workspace = true
 tide-audio.workspace = true
 bw-shared.workspace = true
