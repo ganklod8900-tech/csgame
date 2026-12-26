@@ -5,11 +5,19 @@ set "ERRORLEVEL="
 set "RANDOM="
 set "SIZE="
 set "PRESET="
+set "VENUE="
 pushd "%ROOT%" || exit /b 1
 if not exist "breakwater.exe" goto missing
 if not exist "assets\catalog.json" goto missing
-echo BREAKWATER  /  CALDERA 07  /  FRAME LAB
+echo BREAKWATER  /  FRAME LAB
 echo 12 warm-up frames and 1440 measured frames. Close other games before starting.
+echo.
+choice /c 12Q /n /m "Map [1] Caldera 07  [2] Fjell 12  [Q] Quit: "
+if errorlevel 3 goto quit
+if not errorlevel 1 goto quit
+if "%ERRORLEVEL%"=="1" set "VENUE=caldera"
+if "%ERRORLEVEL%"=="2" set "VENUE=fjell"
+if not defined VENUE goto failed
 echo.
 echo Select an explicit render size. Choose one that fits your display.
 echo [1] 1280x720  [2] 1600x900  [3] 1920x1080  [4] 2560x1440  [5] 3440x1440  [6] 3840x2160
@@ -45,15 +53,15 @@ if "%SELECTION%"=="1" set "WGPU_BACKEND="
 if "%SELECTION%"=="2" set "WGPU_BACKEND=vulkan"
 if "%SELECTION%"=="3" set "WGPU_BACKEND=dx12"
 set "BREAKWATER_ASSETS=%ROOT%assets"
-set "FOLDER=user\bench\%PRESET%-%SIZE%-%RANDOM%-%RANDOM%"
+set "FOLDER=user\bench\%VENUE%-%PRESET%-%SIZE%-%RANDOM%-%RANDOM%"
 mkdir "%FOLDER%" || goto failed
 pushd "%FOLDER%" || goto failed
-echo Running Caldera at %SIZE% / %PRESET%...
+echo Running %VENUE% at %SIZE% / %PRESET%...
 ver >system.txt
 if defined PROCESSOR_IDENTIFIER set PROCESSOR_IDENTIFIER>>system.txt
 reg query "HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0" /v ProcessorNameString >>system.txt 2>nul
-echo Requested %SIZE% / %PRESET% >>system.txt
-start "" /b /wait "%ROOT%breakwater.exe" --tour 0 --clean --frames 1452 --warmup 12 --size %SIZE% --preset %PRESET% --benchmark timing.json >client.txt 2>&1
+echo Requested %VENUE% / %SIZE% / %PRESET% >>system.txt
+start "" /b /wait "%ROOT%breakwater.exe" --map %VENUE% --tour 0 --clean --frames 1452 --warmup 12 --size %SIZE% --preset %PRESET% --benchmark timing.json >client.txt 2>&1
 set "STATUS=%ERRORLEVEL%"
 popd
 if not "%STATUS%"=="0" goto failed

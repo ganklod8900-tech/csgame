@@ -118,7 +118,7 @@ footer{margin-top:18px}
  <summary>Как читать показатели</summary>
  <p>FPS равен 1000, делённым на среднее время кадра в мс. 1% Low и 0,1% Low используют среднюю длительность самых медленных 1% и 0,1% кадров с округлением количества вверх. Для этих показателей требуется минимум 100 и 1000 отсчётов соответственно. P99 показывает время, за которое уложились 99% кадров.</p>
  <p>Цель меняет только линию на графике и подсчёт пропусков. При 144 FPS бюджет кадра составляет примерно 6,94 мс. Пунктирная линия на графике показывает бюджет, превышения считаются по исходным значениям. Выделенный участок включает обе границы. Отсчёт начинается с 1 после прогрева.</p>
- <p>Маршрут Caldera 07 проходит восемь планов по 180 кадров. Скрипт даёт 12 кадров прогрева и записывает 1440. Для сравнения используйте один компьютер, одинаковые настройки ОС и драйвера. Отчёт не содержит точной модели процессора. Она записывается отдельно в system.txt.</p>
+ <p>Для Caldera 07 и Fjell 12 доступны отдельные маршруты по восемь планов длиной 180 кадров. Сравнивайте прогоны одной карты. Скрипт даёт 12 кадров прогрева и записывает 1440. Для сравнения используйте один компьютер, одинаковые настройки ОС и драйвера. Отчёт не содержит точной модели процессора. Она записывается отдельно в system.txt.</p>
  <p>CPU Wall включает ожидание внутри обработки и отправки кадра. CPU Thread показывает время работы основного потока на процессоре. На Windows счётчик потока может обновляться реже одного раза за кадр. Смотрите среднее за длинный интервал. Рабочие потоки в это время не входят.</p>
  <p>CPU и GPU работают параллельно. Показания GPU приходят с задержкой и могут быть доступны лишь для части кадров. Память и число вызовов отрисовки относятся ко всему прогону, без привязки к выбранному участку. Прочерк означает отсутствие измерения. Профайлер хранит до 2400 последних кадров.</p>
 </details>
@@ -186,14 +186,18 @@ const Timings = (() => {
         Math.abs(actual-value) <= Math.max(1e-6,Math.abs(actual)*.0001),
         'Итоги движка не совпадают с отсчётами для '+key+'.');
     }
+    // Legacy reports predate map selection and always ran on Caldera.
+    const map=data.map===undefined?'caldera':data.map;
+    check(['caldera','fjell'].includes(map),'Неизвестная карта.');
+    const title=map==='caldera'?'Caldera 07':'Fjell 12';
     const meta=data.settings;
     const flags=[meta.preset,meta.gpu_culling?'GPU culling':'без GPU culling',
       meta.cache_shadows?'кэш теней':'без кэша теней',meta.vsync?'VSync':'без VSync'];
     for (const [key,label] of [['aa','AA'],['ao','AO'],['bloom','Bloom'],['reflections','SSR']]) {
       if (meta[key]===true) flags.push(label);
     }
-    return { raw:data, samples, summary, flags, size:data.size.join('×'),
-      kind:data.tour_start!=null?'Маршрут Caldera':data.fixed_step?'Фиксированный шаг':'Свободная камера' };
+    return { raw:data, map, title, samples, summary, flags, size:data.size.join('×'),
+      kind:data.tour_start!=null?'Маршрут '+title:title+' · '+(data.fixed_step?'Фиксированный шаг':'Свободная камера') };
   }
   function budget(samples,rate) {
     check([60,120,144,165,240,360].includes(rate),'Выберите частоту из списка.');
@@ -207,6 +211,7 @@ const Timings = (() => {
     return { misses,longest,within:(samples.length-misses)*100/samples.length,limit };
   }
   function compare(a,b) {
+    if(a.map!==b.map) return {reason:'Разные карты. Выберите два прогона одной карты.'};
     if(a.size!==b.size) return {reason:'Разное разрешение. Сравните прогоны с одинаковым размером окна.'};
     if(a.raw.adapter!==b.raw.adapter || a.raw.os!==b.raw.os ||
        a.raw.processors!==b.raw.processors) return {reason:'Различаются сведения об оборудовании, системе или графическом API.'};
@@ -214,7 +219,7 @@ const Timings = (() => {
        a.raw.fixed_step!==b.raw.fixed_step || a.raw.warmup_frames!==b.raw.warmup_frames ||
        a.summary.frames!==b.summary.frames) return {reason:'Параметры прогона различаются. Проверьте маршрут, прогрев и число кадров.'};
     if(a.raw.texture_errors || b.raw.texture_errors) return {reason:'Сравнение отключено из-за ошибок загрузки текстур.'};
-    if(a.raw.tour_start==null) return {reason:'Для относительного сравнения запишите два прогона маршрута Caldera.'};
+    if(a.raw.tour_start==null) return {reason:'Для относительного сравнения запишите два прогона маршрута '+a.title+'.'};
     if(a.summary.frames===2400 && (a.raw.first_sample==null || b.raw.first_sample==null))
       return {reason:'Профайлер хранит 2400 последних кадров. Смещение полного окна неизвестно.'};
     if((a.raw.first_sample??a.raw.warmup_frames)!==(b.raw.first_sample??b.raw.warmup_frames))

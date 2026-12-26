@@ -5,9 +5,11 @@ import {runInNewContext} from 'node:vm';
 const getBytes = path => readFileSync(new URL('../'+path,import.meta.url));
 const read = path => getBytes(path).toString('utf8');
 const html = read('tools/windows/ReplayDesk.html');
-const raw = ['caldera','riptide'].map(k=>new Uint8Array(getBytes('replays/'+k+'.replay')));
+const raw = ['caldera','riptide','fjell'].map(k=>new Uint8Array(getBytes('replays/'+k+'.replay')));
 const show = JSON.parse(read('replays/riptide.shots.json'));
-const level = JSON.parse(read('assets/maps/caldera.json'));
+const diagrams={};
+for(const key of ['caldera','fjell']) {
+const level = JSON.parse(read('assets/maps/'+key+'.json'));
 const expectedMap = {
   bounds: level.bounds,
   spawns:level.spawns.map(s=>[s.center[0],s.center[2],s.side]),
@@ -17,13 +19,15 @@ const expectedMap = {
   ladders:level.ladders.map(l=>[l.center[0],l.center[2]]),
   props:level.props.map(p=>[p[0],p[2]]),
 };
+const geometry=html.split('id="'+key+'">')[1].split('</script>')[0];
+if(JSON.stringify(expectedMap)!==geometry)throw Error('Collision data and overhead map diverge for '+key);
+diagrams[key]=geometry;
+}
 const expectedWeapons=['rift','aster','kestrel','flux','quarry','fin','mist','pulse'].map((slug,i)=>{
   const {name,clip,reserve}=JSON.parse(read('assets/config/weapons/'+slug+'.json'));
   return {name,slot:[0,1,0,0,0,2,3,3][i],clip,reserve};
 });
 const script=id=>html.split('<script id="'+id+'">')[1].split('</script>')[0];
-const geometry=html.split('id="caldera">')[1].split('</script>')[0];
-if(JSON.stringify(expectedMap)!==geometry)throw Error('Caldera collision data and overhead map diverge');
 if(/innerHTML|fetch\(|XMLHttpRequest|\.eval\(|new Function/.test(html)||!html.includes("connect-src 'none'"))throw Error('offline boundary');
 const checks = String.raw`function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -66,14 +70,17 @@ function verifyZip(bytes, files) {
 
 check(JSON.stringify(Tape.weapons)===JSON.stringify(expectedWeapons),'catalogue');
 const cal=Tape.parse(raw[0]), rip=Tape.parse(raw[1]);
-const tapes=[cal,rip];
+const snow=Tape.parse(raw[2]);
+const tapes=[cal,rip,snow];
 const plain=x=>JSON.stringify(x);
 let packages=0, views=0;
 for(const [i,t] of tapes.entries()){
   const good=[
     {source:'caldera',rows:992,rounds:2,score:[1,1],count:20,events:[280,191,50,14,654,15,1,0,2,0]},
-    {source:'riptide',rows:1708,rounds:4,score:[4,0],count:38,events:[522,322,93,25,1147,19,0,0,4,1]}
+    {source:'riptide',rows:1708,rounds:4,score:[4,0],count:38,events:[522,322,93,25,1147,19,0,0,4,1]},
+    {source:'fjell',rows:2304,rounds:5,score:[1,4],count:53,events:[1138,745,160,36,989,42,2,4,5,2]}
   ][i];
+  check(t.rules.venue.id===(i===2?'fjell':'caldera'),'content-based selection');
   check(t.done&&!t.tail&&Deck.source(t)===good.source,'source');
   check(t.rows.length===good.rows&&t.duration===(good.rows-1)/16,'presentation times');
   check(t.rounds.length===good.rounds&&t.marks.length===good.count,'marker count');
@@ -224,7 +231,7 @@ document.createElementNS=(_,t)=>new Element(t);
 function allText(n){return n.textContent+' '+n.children.map(allText).join(' ');}
 function setVal(name,value){elem(name).value=String(value);}
 for(const [k,v] of Object.entries({speed:1,rate:24,camera:'player',filter:'all'}))setVal(k,v);
-elem('caldera').textContent=geometry;
+for(const key of ['caldera','fjell'])elem(key).textContent=diagrams[key];
 elem('names').checked=elem('trails').checked=true;
 function click(name){return elem(name).click();}
 function key(code){return document.emit('keydown',{code});}
@@ -319,13 +326,20 @@ const events=String.raw`
   check(elem('seek').value==='115'&&elem('from').value==='4.6875','first Caldera lead');
   setVal('from',11);setVal('to',2);click('add');
   check(!elem('clipList').children.length&&elem('cutNote').textContent.length>0,'reject reversed marks');
+  const port=new XMLSerializer().serializeToString(elem('floor'));
+  await open('replay',rec(2,'changed-name.replay'));
+  check(elem('summary').textContent.includes('Fjell 12')&&elem('strip').children.length===53,'snow markers');
+  check(new XMLSerializer().serializeToString(elem('floor'))!==port&&elem('seek').max==='2303','new floor');
+  click('snapshot');
+  check(downloads.at(-1)[0].startsWith('Fjell-R')&&downloads.at(-1)[1].data.includes('FJELL 12'),'Fjell SVG');
   await open('replay',{name:'interrupted.replay',size:broken.length,arrayBuffer:async()=>broken.buffer});
   check(elem('status').textContent.includes('оборван')&&elem('instructions').textContent.includes('input.replay'),'partial file');
-  return {views,packages,downloads:downloads.length,markers:rip.marks.length+cal.marks.length,
+  check(new XMLSerializer().serializeToString(elem('floor'))===port,'restore Caldera after Fjell');
+  return {views,packages,downloads:downloads.length,markers:rip.marks.length+cal.marks.length+snow.marks.length,
     badRecords:invalid.length,badCuts:badCuts.length,originalFrames:original.total};
 })()
 `;
 const program = [script('tape'),script('deck'),script('zip'),checks,fixture,script('view'),events].join('\n');
-const result=await runInNewContext(program,{html,geometry,raw,show,expectedWeapons},{timeout:120000});
-if(result.packages!==348||result.views!==2700)throw Error('Incomplete verification');
+const result=await runInNewContext(program,{html,diagrams,raw,show,expectedWeapons},{timeout:120000});
+if(result.packages!==666||result.views!==5004)throw Error('Incomplete verification');
 console.log('PASS',result);

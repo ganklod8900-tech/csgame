@@ -12,7 +12,7 @@ const script = id => html.split('<script id="'+id+'">')[1].split('</script>')[0]
 function check(v,reason){if(!v)throw Error(reason);}
 check(!/innerHTML|https?:\/\/[^w]|\beval\(|fetch\(/.test(html),'unexpected HTML execution or remote dependencies');
 check(html.includes("connect-src 'none'"),'viewer must work offline');
-check(batch.includes('--tour 0 --clean --frames 1452 --warmup 12 --size %SIZE% --preset %PRESET% --benchmark timing.json'),
+check(batch.includes('--map %VENUE% --tour 0 --clean --frames 1452 --warmup 12 --size %SIZE% --preset %PRESET% --benchmark timing.json'),
   'benchmark configuration');
 check(batch.includes('if defined PROCESSOR_IDENTIFIER set PROCESSOR_IDENTIFIER>>system.txt'),
   'no trailing space on the SET prefix under cmd.exe');
@@ -81,7 +81,7 @@ const assertions = String.raw`
   const mutations=[
     d=>d.report.frames++,d=>d.report.fps+=1,d=>d.report.low_01=0,d=>d.samples_ms[0].gpu=-1,
     d=>d.samples_ms[0].cpu=null,d=>d.samples_ms[0].frame=0,d=>d.samples_ms[0].frame=Infinity,
-    d=>d.adapter=null,d=>d.size[1]=0,d=>d.warmup_frames=-1,d=>d.tour_start=-5,
+    d=>d.adapter=null,d=>d.size[1]=0,d=>d.warmup_frames=-1,d=>d.tour_start=-5,d=>d.map="port",d=>d.map=null,
     d=>d.settings.vsync='false',d=>d.report.ram_mib=-1,d=>d.settings=null,
     d=>{d.report.frames=2401;d.samples_ms=Array(2401).fill(d.samples_ms[0]);}
   ];
@@ -107,6 +107,10 @@ const assertions = String.raw`
       {tour_start:1},{warmup_frames:4},{clean:false},{fixed_step:false},{texture_errors:1}]) {
     check(Timings.compare(a,Timings.parse({...tour[1],...diff})).reason,'disallow '+JSON.stringify(diff));
   }
+  const snow=Timings.parse({...tour[0],map:'fjell'});
+  check(snow.kind.includes('Fjell 12')&&Timings.compare(snow,c).reason,'prevent cross-map comparisons');
+  check(Timings.compare(snow,Timings.parse({...tour[1],map:'fjell'})).delta!=null,'Fjell pair');
+  check(Timings.compare(Timings.parse({...tour[0],map:'caldera'}),c).delta!=null,'legacy Caldera');
   const noGPU=copy(tour[0]);noGPU.samples_ms.forEach(s=>s.gpu=null);noGPU.report.gpu_ms=null;
   check(Timings.parse(noGPU).summary.gpu_ms===null,'gpu unavailable');
   const file=(d,name='timing.json')=>({name,size:100,text:async()=>JSON.stringify(d)});

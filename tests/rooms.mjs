@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const html = read('tools/windows/MatchSetup.html');
-const map = JSON.parse(read('assets/maps/caldera.json'));
+for(const key of ['caldera','fjell']) {
+const map = JSON.parse(read('assets/maps/'+key+'.json'));
 const want = {
   bounds:map.bounds,
   spawns:map.spawns.map(s=>[s.center[0],s.center[2],s.side]),
@@ -15,8 +16,9 @@ const want = {
   ladders:map.ladders.map(s=>[s.center[0],s.center[2]]),
   props:map.props.map(p=>[p[0],p[2]])
 };
-const staticMap = html.split('id="caldera">')[1].split('</script>')[0];
-if (JSON.stringify(want)!==staticMap) throw Error('Room diagram is out of date');
+const staticMap = html.split('id="'+key+'">')[1].split('</script>')[0];
+if (JSON.stringify(want)!==staticMap) throw Error('Room diagram is out of date for '+key);
+}
 const script = id=>html.split('<script id="'+id+'">')[1].split('</script>')[0];
 const checks = String.raw`function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -63,6 +65,7 @@ function testRooms() {
   const bools=[true,false];
   const risky='Реле #7 ⚓ " & exit /b 5 & %PATH% !';
   let count=0;
+  for (const map of ['caldera','fjell'])
   for (const mode of Object.keys(Room.presets))
   for (const bots of bools)
   for (const difficulty of ['Recruit','Operator','Veteran'])
@@ -72,12 +75,13 @@ function testRooms() {
   for (const record of bools)
   for (const lan of bools)
   for (const speed of [45,145]) {
-    const input={...Room.presets[mode],mode,bots,difficulty,hz,friendly,once,record,lan,
+    const input={...Room.presets[mode],map,mode,bots,difficulty,hz,friendly,once,record,lan,
                  ip:'192.168.23.9',speed,name:risky,port:55212};
     const files=Room.files(input);
     const server=JSON.parse(files['Room/server.json']);
     const host=files['Room/Host.cmd'],join=files['Room/Join.cmd'];
     const address=lan?'192.168.23.9:55212':'127.0.0.1:55212';
+    check(server.map===map && host.includes('ID='+map+'-') && join.includes(Room.maps[map]),'venue');
     check(server.name===risky && server.bind===address && server.once===once,'server data');
     check(server.rules.mode===mode && server.rules.hz===hz && server.rules.speed===speed/100,'rules');
     check(server.rules.friendly_fire===(mode!=='Deathmatch' && friendly),'teams');
@@ -98,7 +102,7 @@ function testRooms() {
   for(const ip of ['10.33.9.1','172.16.0.1','172.31.25.5','192.168.0.8']) {
     check(Room.build({lan:true,ip}).config.bind === ip+':29370','LAN range');
   }
-  for(const opts of [{mode:'Training'},{mode:'__proto__'},{wait:0},{wait:11},{hz:32},{speed:146},
+  for(const opts of [{map:'../fjell'},{map:'constructor'},{map:['fjell']},{map:'port & exit'},{mode:'Training'},{mode:'__proto__'},{wait:0},{wait:11},{hz:32},{speed:146},
       {disarm:2.2},{name:' '},{name:'r\u200ble'},{name:'X'.repeat(49)},{port:65536},{half:0},
       {port:'29370 & quit'},{difficulty:'Pro'},{bots:'false'},{live:NaN},{buy:Infinity}]) {
     rejects(()=>Room.build(opts),'bad option was accepted '+JSON.stringify(opts));
@@ -123,7 +127,7 @@ for(const [,id] of html.matchAll(/\bid="([^"]+)"/g)){
   if(fields.has(id)) throw Error('Duplicate HTML id '+id);
   fields.set(id,mock(id));
 }
-fields.get('caldera').textContent=html.split('id="caldera">')[1].split('</script>')[0];
+for(const key of ['caldera','fjell'])fields.get(key).textContent=html.split('id="'+key+'">')[1].split('</script>')[0];
 const buttons=[...html.matchAll(/data-mode="(\w+)"/g)].map(([,mode])=>({...mock(),dataset:{mode}}));
 const downloads=[];
 const document={
@@ -143,6 +147,20 @@ check(field('chart').children.length===mapped+46,'cover markers');
 listeners['chart:click']({clientX:-22,clientY:-5});
 listeners['chart:click']({clientX:22,clientY:-5});
 check(field('ruler').textContent==='44,0 м','site distance');
+field('map').value='fjell';field('map').oninput();
+check(!pins.length && field('name').value==='Fjell 12' && field('venue').textContent==='FJELL','map switch');
+const snow=field('chart').children.length;
+field('cover').checked=false; field('cover').oninput();
+check(field('chart').children.length===snow-50,'Fjell cover markers');
+listeners['chart:click']({clientX:4.35,clientY:-20.25});
+listeners['chart:click']({clientX:4.4,clientY:19.6});
+check(field('ruler').textContent==='39,9 м','Fjell site distance');
+field('bundle').onclick();
+check(downloads.at(-1)[0]==='Fjell-Room.zip','zip naming');
+verifyZip(downloads.at(-1)[1].bytes,Room.files(readValues()));
+field('name').value='Northbound';
+field('map').value='caldera';field('map').oninput();
+check(field('name').value==='Northbound','custom room name');
 field('clear').onclick();
 check(pins.length===0,'clear ruler');
 for(const el of buttons){
@@ -158,11 +176,11 @@ for(const el of buttons){
   check(JSON.parse(downloads.at(-1)[1].bytes).rules.mode===el.dataset.mode,'downloaded JSON');
   field('reset').onclick();
 }
-check(downloads.length===6,'download count');
+check(downloads.length===7,'download count');
 check(field("addr").textContent==='127.0.0.1:29370','safe reset');
 ({ids:fields.size,mapped,buttons:buttons.length,downloads:downloads.length})`;
 const program = [fixture, script('core'), checks, 'const count = testRooms();', script('view'),
   handlers, ';({configurations:count,downloads:downloads.length});'].join('\n');
 const result = runInNewContext(program, { html }, { timeout:120000 });
-if (result.configurations!==1152 || result.downloads!==6) throw Error('Incomplete test matrix');
+if (result.configurations!==2304 || result.downloads!==7) throw Error('Incomplete test matrix');
 console.log('PASS', result);

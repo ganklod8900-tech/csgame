@@ -74,7 +74,7 @@ details{margin-top:18px}summary{cursor:pointer;user-select:none}pre{overflow:aut
 </div></header>
 <main>
 <div class="hero">
-  <div><h1>Настройка матча</h1><p>Соберите свой матч для Caldera 07. Нужна распакованная игра.</p></div>
+  <div><h1>Настройка матча</h1><p>Выберите карту и правила. Для запуска распакуйте игру.</p></div>
   <div class="modes" role="group" aria-label="Игровой режим">
     <button type="button" data-mode="Relay" aria-pressed="true">Реле<b>5 × 5</b></button>
     <button type="button" data-mode="TeamDeathmatch" aria-pressed="false">Командный бой<b>5 × 5</b></button>
@@ -84,6 +84,7 @@ details{margin-top:18px}summary{cursor:pointer;user-select:none}pre{overflow:aut
 <div class="layout">
   <section class="panel">
     <div class="row"><h2>Правила</h2><button id="reset" type="button">Сбросить</button></div>
+    <label>Карта<select id="map"><option value="caldera">Caldera 07 · Порт</option><option value="fjell">Fjell 12 · Снежная станция</option></select></label>
     <label>Название матча<input id="name" type="text" autocomplete="off" maxlength="48" spellcheck="false"></label>
     <div class="pair">
       <label>Частота сервера<select id="hz"><option value="64">64 Гц</option><option value="128">128 Гц</option></select></label>
@@ -107,7 +108,7 @@ details{margin-top:18px}summary{cursor:pointer;user-select:none}pre{overflow:aut
     <div class="data"><span class="over">УСЛОВИЯ ПОБЕДЫ</span><strong id="summary">Реле</strong><small id="detail"></small></div>
   </section>
   <figure class="panel plan">
-    <figcaption class="row"><div><span class="id">СТАНЦИЯ　/　07</span><h2>CALDERA</h2></div><small>Схема укрытий<br>Вид сверху</small></figcaption>
+    <figcaption class="row"><div><span class="id" id="number">ПОРТ　/　07</span><h2 id="venue">CALDERA</h2></div><small>Схема укрытий<br>Вид сверху</small></figcaption>
     <svg id="chart" viewBox="-38 -37 76 74" role="img" aria-label="Схема Caldera 07. Выберите две точки для измерения расстояния." xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="legend">
       <label class="check"><input type="checkbox" id="cover">Укрытия</label>
@@ -153,6 +154,7 @@ details{margin-top:18px}summary{cursor:pointer;user-select:none}pre{overflow:aut
 <pre id="json"></pre></details>
 </main>
 <script type="application/json" id="caldera">{"bounds":[30,33],"spawns":[[0,28,0],[-2,29.04,0],[2,29.04,0],[-4,30.08,0],[4,30.08,0],[0,-28,1],[-2,-29.04,1],[2,-29.04,1],[-4,-30.08,1],[4,-30.08,1]],"sites":[[-22,-5,4.6],[22,-5,4.6]],"walls":[[0,33.5,62,1,4.7],[-30.5,0,1,66,1.2],[-29,24,2,11,5.4],[-29,-19,2,11,5.4],[-12,15,11,14,8.9],[-12,-15,11,14,7.2],[-18.9,12,1.8,3,3.7],[-27.1,12,1.8,3,3.7],[-12,0,2,7,2.9],[-15,2.7,4,1.6,1.6],[-9,-2.7,4,1.6,1.3],[-20,-26,3,7,4.3],[0,-33.5,62,1,4.7],[30.5,0,1,66,1.2],[29,24,2,11,5.4],[29,-19,2,11,5.4],[12,15,11,14,7.2],[12,-15,11,14,8.9],[18.9,12,1.8,3,3.7],[27.1,12,1.8,3,3.7],[12,0,2,7,2.9],[15,2.7,4,1.6,1.6],[9,-2.7,4,1.6,1.3],[20,-26,3,7,4.3],[-23.8,-5,12.4,10,1.3],[-23.8,2.47,8.4,0.38,0.2],[-23.8,2.09,8.4,0.38,0.4],[-23.8,1.71,8.4,0.38,0.5],[-23.8,1.33,8.4,0.38,0.7],[-23.8,0.95,8.4,0.38,0.9],[-23.8,0.57,8.4,0.38,1.1],[-23.8,0.19,8.4,0.38,1.3],[-23.8,-12.47,8.4,0.38,0.2],[-23.8,-12.09,8.4,0.38,0.4],[-23.8,-11.71,8.4,0.38,0.5],[-23.8,-11.33,8.4,0.38,0.7],[-23.8,-10.95,8.4,0.38,0.9],[-23.8,-10.57,8.4,0.38,1.1],[-23.8,-10.19,8.4,0.38,1.3],[1.75,6,6.7,1.8,3.1],[-1.75,-8,6.7,1.8,3.1],[-4.8,10,3.4,1.4,1.2],[4.8,-11.5,3.4,1.4,1.2],[-3,23,2.25,1.7,1.3],[5.1,17,2.5,3.6,1.7],[-5.3,3.3,2,2,2.3],[3,-1.7,3,2.1,1.3],[-2,-14,3.3,2,1.6],[4,-23,3.5,1.8,1.4],[-8,29,3.3,2.5,1.8],[10,26,3.4,2.1,1.3],[-10,-26,3.4,2,1.5],[14,-28,4.1,2,2.1],[-22,22,2.5,4.5,1.3],[23,20,3.5,2,1.4],[-25,5,2.4,4,2.2],[20,4,3.9,2,2.6],[26,1,2,2,1.3],[-21,-5,2.8,2.4,2.5],[-26,-7,2.5,3,3.8],[22,-6,3,2.4,1.4],[26,-4,2.4,3.2,2.5],[23,-16,3.5,2,1.4],[-24,-18,2.6,4,2.5],[-13,-5.6,2.8,1.5,1.3],[14,-5,2.5,2,1.3]],"cover":[[-3,24.57],[-3,21.43],[5.1,19.52],[5.1,14.48],[-5.3,5.02],[-5.3,1.58],[3,0.07],[3,-3.47],[-2,-12.28],[-2,-15.72],[4,-21.38],[4,-24.62],[-8,30.97],[-8,27.03],[10,27.77],[10,24.23],[-10,-24.28],[-10,-27.72],[14,-26.28],[14,-29.72],[-22,24.97],[-22,19.03],[23,21.72],[23,18.28],[-25,7.72],[-25,2.28],[20,5.72],[20,2.28],[26,2.72],[26,-0.72],[-21,-3.08],[-21,-6.92],[-26,-4.78],[-26,-9.22],[22,-4.08],[22,-7.92],[26,-1.68],[26,-6.32],[23,-14.28],[23,-17.72],[-24,-15.28],[-24,-20.72],[-13,-4.13],[-13,-7.07],[14,-3.28],[14,-6.72]],"ladders":[[-17.35,-5]],"props":[[-6,22.7],[6,9],[6,-22.7],[-6,-8.7],[-23,13.85],[23,13.85]]}</script>
+<script type="application/json" id="fjell">{"bounds":[29,30],"spawns":[[-23.8,0,0],[-24.86,2,0],[-24.86,-2,0],[-25.92,4,0],[-25.92,-4,0],[23.8,0,1],[24.86,2,1],[24.86,-2,1],[25.92,4,1],[25.92,-4,1]],"sites":[[4.35,-20.25,4.35],[4.4,19.6,4.42]],"walls":[[-29.45,0,0.9,61,3.6],[0,30.45,58,0.9,2.4],[29.45,0,0.9,61,3.6],[0,-30.45,58,0.9,2.4],[-16,-0.5,5.6,7.8,5.1],[-11.3,-11.1,11.4,6.4,5.9],[-15,-16.2,4,3.8,4.4],[-22.7,-17.1,3.6,6.2,4],[-11.5,10.8,8.7,7.4,5.6],[-7.7,16.2,4.6,3.4,3.8],[-21.5,18.8,5.3,6.7,4.3],[17.1,-1,5.6,7.2,5.6],[11.6,-10.3,9.6,5.1,5.2],[19,-16.8,4.6,8,4.8],[11.85,8.3,10.4,5.2,5.6],[19.2,18.8,5.2,6.2,4.2],[-0.3,-2.2,5.4,4.4,3.7],[2.7,5,4.5,3.2,3.9],[-8.7,-27,6.6,6,4.2],[5.1,27.25,8.2,5.5,5.8],[-22,-7.8,3.4,1.9,1.2],[-20.5,7,2.4,2.8,2.2],[-8.4,-3.5,2.8,1.8,1.4],[-6.8,2.5,2.4,2.7,2.3],[-3,9.7,3.3,1.7,1.2],[-1.7,-8.8,2.2,2,2.2],[5.3,-4.7,2.3,1.5,1.2],[9.5,0.85,2.9,2.2,2.5],[19.65,-8.2,3.9,1.55,1.3],[21.2,9.2,2.6,3.4,1.5],[-16.8,-23.75,3.4,2.6,2.5],[-8.6,-18.1,2.4,2.7,1.3],[-0.2,-23.7,2.4,2.5,2.7],[1,-18.25,2.6,1.88,2.8],[7,-22.25,3.1,3.1,4],[9.1,-16.8,2.2,2,2.6],[17.6,-25,3.8,2.4,1.6],[-15.2,22.5,2.7,4.1,1.5],[-7.7,26,4.15,2.25,2.3],[-2.3,20.5,2.05,3.1,2.1],[1.4,16.7,2.85,2.1,1.3],[6.6,21.85,3.65,2.55,1.5],[10.8,16.7,2.4,3.42,2.4],[14.2,25,2.8,1.8,1.4],[22.9,25.65,3.6,2,2.1],[4.75,-20.5,13.5,12,1.4],[-5.15,-20.5,0.42,7.55,0.2],[-4.73,-20.5,0.42,7.55,0.4],[-4.31,-20.5,0.42,7.55,0.5],[-3.89,-20.5,0.42,7.55,0.7],[-3.47,-20.5,0.42,7.55,0.9],[-3.05,-20.5,0.42,7.55,1.1],[-2.63,-20.5,0.42,7.55,1.3],[-2.21,-20.5,0.42,7.55,1.4],[14.65,-20.5,0.42,7.55,0.2],[14.23,-20.5,0.42,7.55,0.4],[13.81,-20.5,0.42,7.55,0.5],[13.39,-20.5,0.42,7.55,0.7],[12.97,-20.5,0.42,7.55,0.9],[12.55,-20.5,0.42,7.55,1.1],[12.13,-20.5,0.42,7.55,1.3],[11.71,-20.5,0.42,7.55,1.4],[4.6,-11.35,3.65,0.42,0.2],[4.6,-11.77,3.65,0.42,0.4],[4.6,-12.19,3.65,0.42,0.5],[4.6,-12.61,3.65,0.42,0.7],[4.6,-13.03,3.65,0.42,0.9],[4.6,-13.45,3.65,0.42,1.1],[4.6,-13.87,3.65,0.42,1.3],[4.6,-14.29,3.65,0.42,1.4],[-3.55,14.8,0.86,0.86,5.7],[-3.55,26.55,0.86,0.86,5.7],[13.55,14.8,0.86,0.86,5.7],[13.55,26.55,0.86,0.86,5.7]],"cover":[[-24.35,-7.8],[-19.65,-7.8],[-22.35,7],[-18.65,7],[-10.45,-3.5],[-6.35,-3.5],[-8.65,2.5],[-4.95,2.5],[-5.3,9.7],[-0.7,9.7],[-3.45,-8.8],[0.05,-8.8],[3.5,-4.7],[7.1,-4.7],[7.4,0.85],[11.6,0.85],[17.05,-8.2],[22.25,-8.2],[19.25,9.2],[23.15,9.2],[-19.15,-23.75],[-14.45,-23.75],[-10.45,-18.1],[-6.75,-18.1],[-2.05,-23.7],[1.65,-23.7],[-0.95,-18.25],[2.95,-18.25],[4.8,-22.25],[9.2,-22.25],[7.35,-16.8],[10.85,-16.8],[15.05,-25],[20.15,-25],[-17.2,22.5],[-13.2,22.5],[-10.425,26],[-4.975,26],[-3.975,20.5],[-0.625,20.5],[-0.675,16.7],[3.475,16.7],[4.125,21.85],[9.075,21.85],[8.95,16.7],[12.65,16.7],[12.15,25],[16.25,25],[20.45,25.65],[25.35,25.65]],"ladders":[[3.5,-26.74]],"props":[[-12.2,-2.8],[-21,4.7],[-15.4,-20.2],[-13,16],[16.8,11.8],[13.55,-6.7],[12.64,-24.9],[8,15.3]]}</script>
 <script id="core">
 // Uncompressed ZIP for the three tiny match files and instructions. No network
 // requests, external libraries, compression streams or browser extensions.
@@ -208,7 +210,9 @@ const RoomZip = (() => {
   return { make, utf8, checksum };
 })();
 const Room = (() => {
+  const maps = Object.freeze({caldera:'Caldera 07',fjell:'Fjell 12'});
   const defaults = {
+    map: 'caldera',
     name: 'Caldera 07', mode: 'Relay', hz: 128, half: 3, limit: 30, buy: 12,
     live: 95, fuse: 36, plant: 3, disarm: 8, intermission: 5, respawn: 2.5,
     speed: 100, friendly: false, bots: true, difficulty: 'Operator', wait: 1,
@@ -241,6 +245,7 @@ const Room = (() => {
   }
   function build(input) {
     const s = { ...defaults, ...input };
+    validate(typeof s.map==='string' && Object.hasOwn(maps,s.map),'Выберите карту.');
     validate(Object.hasOwn(presets, s.mode) && typeof s.mode === 'string', 'Выберите режим.');
     const relay = s.mode === 'Relay';
     const solo = s.mode === 'Deathmatch';
@@ -255,7 +260,7 @@ const Room = (() => {
     }
     const bind = address(s) + ':' + num(s.port, 1024, 65535, 'Порт');
     const config = {
-      name, bind,
+      name, bind, map: s.map,
       rules: {
         mode: s.mode,
         hz: s.hz,
@@ -280,15 +285,15 @@ const Room = (() => {
   function files(input) {
     const { config, record } = build(input);
     const addr = config.bind;
-    // Only the validated numeric IP and port reach the shell. Titles and
-    // options stay in JSON. Start in the game root, even with spaces or '!'.
+    // The numeric address and fixed map keys are validated. Custom titles
+    // stay in JSON. Start in the game root, even with spaces or '!'.
     const cmd = (exe, args, head) => [
       '@echo off', 'setlocal EnableExtensions DisableDelayedExpansion',
       'pushd "%~dp0.." || exit /b 1',
       'if not exist ".\\' + exe + '" (',
       '  echo Extract the Room folder next to ' + exe + ' and try again.',
       '  pause', '  popd', '  exit /b 1', ')',
-      'echo Caldera 07  /  ' + addr, ...head, '".\\' + exe + '" ' + args,
+      'echo ' + maps[config.map] + '  /  ' + addr, ...head, '".\\' + exe + '" ' + args,
       'set "STATUS=%ERRORLEVEL%"', 'popd',
       'if not "%STATUS%"=="0" pause', 'exit /b %STATUS%', ''
     ].join('\r\n');
@@ -297,14 +302,14 @@ const Room = (() => {
     return {
       'Room/server.json': JSON.stringify(config, null, 2) + '\n',
       'Room/Host.cmd': cmd('breakwater-server.exe', server, [
-        ':chooseId', 'set "ID=caldera-%RANDOM%-%RANDOM%"',
+        ':chooseId', 'set "ID=' + config.map + '-%RANDOM%-%RANDOM%"',
         'if exist "user\\replays\\%ID%.replay" goto chooseId',
         'if exist "user\\checks\\%ID%.json" goto chooseId',
         'echo When the server is ready, open Join.cmd. Press Ctrl+C to stop.'
       ]),
       'Room/Join.cmd': cmd('breakwater.exe', '--connect ' + addr, []),
       'Room/Readme.txt': '\ufeff' + [
-        'BREAKWATER    /    CALDERA 07', '',
+        'BREAKWATER    /    ' + maps[config.map].toUpperCase(), '',
         '1. Положите папку Room рядом с breakwater-server.exe в распакованной игре.',
         '2. Выполните Host.cmd и дождитесь строки Breakwater server ready.',
         '3. На компьютере с игрой откройте Join.cmd или введите адрес ' + addr + ' в меню «Сетевая игра».',
@@ -318,14 +323,16 @@ const Room = (() => {
       ].join('\r\n')
     };
   }
-  return { defaults, presets, build, files };
+  return { maps, defaults, presets, build, files };
 })();
 </script>
 <script id="view">
 const field = id => document.getElementById(id);
 const setText = (id, value) => { field(id).textContent = value; };
 const modes = [...document.querySelectorAll('[data-mode]')];
-const siteMap = JSON.parse(field('caldera').textContent);
+const diagrams = Object.fromEntries(Object.keys(Room.maps).map(k=>[k,JSON.parse(field(k).textContent)]));
+let venue = Room.defaults.map;
+let siteMap = diagrams[venue];
 let mode = 'Relay';
 let pins = [];
 
@@ -385,8 +392,13 @@ function plan() {
     for (const [x,z,team] of siteMap.spawns) {
       draw('circle',{cx:x,cy:z,r:.7,fill:team?'#ff996a':'#68efcd',stroke:'#001f27'});
     }
-    draw('text',{x:0,y:-34.5},'CINDER');
-    draw('text',{x:0,y:36.1},'SOUNDER');
+    if (venue==='fjell') {
+      draw('text',{x:0,y:0,transform:'translate(-32 0) rotate(-90)'},'SOUNDER');
+      draw('text',{x:0,y:0,transform:'translate(32 0) rotate(90)'},'CINDER');
+    } else {
+      draw('text',{x:0,y:-34.5},'CINDER');
+      draw('text',{x:0,y:36.1},'SOUNDER');
+    }
   }
   if (pins.length === 2) {
     const [a,b] = pins;
@@ -464,7 +476,7 @@ function download(pack) {
     const url=URL.createObjectURL(new Blob([bytes],{type}));
     const link=document.createElement('a');
     link.href=url;
-    link.download=pack?'Caldera-Room.zip':'server.json';
+    link.download=pack?Room.maps[venue].split(' ')[0]+'-Room.zip':'server.json';
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -477,6 +489,21 @@ function download(pack) {
 for (const id of Object.keys(Room.defaults)) {
   if (id!=='mode') field(id).oninput=refresh;
 }
+function selectMap() {
+  const key=field('map').value;
+  if (Object.hasOwn(Room.maps,key)) {
+    if (field('name').value===Room.maps[venue]) field('name').value=Room.maps[key];
+    venue=key;
+    siteMap=diagrams[key];
+    pins=[];
+    setText('number',key==='fjell'?'СТАНЦИЯ　/　12':'ПОРТ　/　07');
+    setText('venue',key.toUpperCase());
+    field('chart').setAttribute('aria-label','Схема '+Room.maps[key]+'. Выберите две точки для измерения расстояния.');
+    plan();
+  }
+  refresh();
+}
+field('map').oninput=selectMap;
 for (const el of modes) el.onclick=()=>{
   if (mode===el.dataset.mode) return;
   mode=el.dataset.mode;
@@ -490,9 +517,7 @@ function reset() {
   writeValues(Room.defaults);
   field('cover').checked=false;
   field('bases').checked=true;
-  pins=[];
-  refresh();
-  plan();
+  selectMap();
 }
 field('reset').onclick=reset;
 reset();

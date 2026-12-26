@@ -113,7 +113,7 @@ summary{cursor:pointer;font-weight:600}
 <p id="status" class="soft" role="status">Можно перетащить файл .replay прямо в окно</p>
 <noscript>Для разбора записи нужен JavaScript.</noscript>
 <div id="topline" class="row">
-  <div><h1>Разбор матча</h1><p id="summary" class="soft">Caldera 07 · Breakwater · формат записи 7</p></div>
+  <div><h1>Разбор матча</h1><p id="summary" class="soft">Caldera 07 / Fjell 12 · Breakwater · формат записи 7</p></div>
   <div id="liveTools" class="tools" hidden>
     <label>Раунд <select id="round" aria-label="Перейти к раунду"></select></label>
     <label><input type="checkbox" id="trails" checked> Следы 3 с</label>
@@ -144,7 +144,7 @@ summary{cursor:pointer;font-weight:600}
     <p class="eyebrow accent">Видео и тактика</p>
     <h2>Выберите момент матча для разбора</h2>
     <ol>
-      <li>Нажмите «Открыть повтор». В папке игры выберите <code>replays\riptide.replay</code> или <code>replays\caldera.replay</code>. Подойдут и свои серверные записи с теми же данными.</li>
+      <li>Нажмите «Открыть повтор». В папке игры выберите <code>replays\fjell.replay</code>, <code>replays\riptide.replay</code> или <code>replays\caldera.replay</code>. Подойдут и свои серверные записи с теми же данными.</li>
       <li>Перейдите к раунду, устранению или установке. Выберите игрока на схеме, чтобы увидеть его маршрут, оружие и запас патронов.</li>
       <li>Поставьте метки начала и конца. Выберите камеру и добавьте план. Для рендера MP4 используйте клиент игры с FFmpeg.</li>
     </ol>
@@ -205,17 +205,22 @@ summary{cursor:pointer;font-weight:600}
     <p>При обрыве записи можно просмотреть полностью записанные снимки с корректными контрольными суммами. Повреждённые данные и несовместимые версии отклоняются. Проверка целостности не подтверждает происхождение файла. Используйте доверенные записи и командные файлы.</p>
   </div>
 </details>
-<footer>BREAKWATER  /  TIDE ENGINE · Локальный просмотр · Версия каталога e55fea1c</footer>
+<footer>BREAKWATER  /  TIDE ENGINE · Локальный просмотр · Caldera 07 · Fjell 12</footer>
 </main>
 <div id="drag" hidden>Открыть файл .replay</div>
 <script type="application/json" id="caldera">{"bounds":[30,33],"spawns":[[0,28,0],[-2,29.04,0],[2,29.04,0],[-4,30.08,0],[4,30.08,0],[0,-28,1],[-2,-29.04,1],[2,-29.04,1],[-4,-30.08,1],[4,-30.08,1]],"sites":[[-22,-5,4.6],[22,-5,4.6]],"walls":[[0,33.5,62,1,4.7],[-30.5,0,1,66,1.2],[-29,24,2,11,5.4],[-29,-19,2,11,5.4],[-12,15,11,14,8.9],[-12,-15,11,14,7.2],[-18.9,12,1.8,3,3.7],[-27.1,12,1.8,3,3.7],[-12,0,2,7,2.9],[-15,2.7,4,1.6,1.6],[-9,-2.7,4,1.6,1.3],[-20,-26,3,7,4.3],[0,-33.5,62,1,4.7],[30.5,0,1,66,1.2],[29,24,2,11,5.4],[29,-19,2,11,5.4],[12,15,11,14,7.2],[12,-15,11,14,8.9],[18.9,12,1.8,3,3.7],[27.1,12,1.8,3,3.7],[12,0,2,7,2.9],[15,2.7,4,1.6,1.6],[9,-2.7,4,1.6,1.3],[20,-26,3,7,4.3],[-23.8,-5,12.4,10,1.3],[-23.8,2.47,8.4,0.38,0.2],[-23.8,2.09,8.4,0.38,0.4],[-23.8,1.71,8.4,0.38,0.5],[-23.8,1.33,8.4,0.38,0.7],[-23.8,0.95,8.4,0.38,0.9],[-23.8,0.57,8.4,0.38,1.1],[-23.8,0.19,8.4,0.38,1.3],[-23.8,-12.47,8.4,0.38,0.2],[-23.8,-12.09,8.4,0.38,0.4],[-23.8,-11.71,8.4,0.38,0.5],[-23.8,-11.33,8.4,0.38,0.7],[-23.8,-10.95,8.4,0.38,0.9],[-23.8,-10.57,8.4,0.38,1.1],[-23.8,-10.19,8.4,0.38,1.3],[1.75,6,6.7,1.8,3.1],[-1.75,-8,6.7,1.8,3.1],[-4.8,10,3.4,1.4,1.2],[4.8,-11.5,3.4,1.4,1.2],[-3,23,2.25,1.7,1.3],[5.1,17,2.5,3.6,1.7],[-5.3,3.3,2,2,2.3],[3,-1.7,3,2.1,1.3],[-2,-14,3.3,2,1.6],[4,-23,3.5,1.8,1.4],[-8,29,3.3,2.5,1.8],[10,26,3.4,2.1,1.3],[-10,-26,3.4,2,1.5],[14,-28,4.1,2,2.1],[-22,22,2.5,4.5,1.3],[23,20,3.5,2,1.4],[-25,5,2.4,4,2.2],[20,4,3.9,2,2.6],[26,1,2,2,1.3],[-21,-5,2.8,2.4,2.5],[-26,-7,2.5,3,3.8],[22,-6,3,2.4,1.4],[26,-4,2.4,3.2,2.5],[23,-16,3.5,2,1.4],[-24,-18,2.6,4,2.5],[-13,-5.6,2.8,1.5,1.3],[14,-5,2.5,2,1.3]],"ladders":[[-17.35,-5]],"props":[[-6,22.7],[6,9],[6,-22.7],[-6,-8.7],[-23,13.85],[23,13.85]]}</script>
+<script type="application/json" id="fjell">{"bounds":[29,30],"spawns":[[-23.8,0,0],[-24.86,2,0],[-24.86,-2,0],[-25.92,4,0],[-25.92,-4,0],[23.8,0,1],[24.86,2,1],[24.86,-2,1],[25.92,4,1],[25.92,-4,1]],"sites":[[4.35,-20.25,4.35],[4.4,19.6,4.42]],"walls":[[-29.45,0,0.9,61,3.6],[0,30.45,58,0.9,2.4],[29.45,0,0.9,61,3.6],[0,-30.45,58,0.9,2.4],[-16,-0.5,5.6,7.8,5.1],[-11.3,-11.1,11.4,6.4,5.9],[-15,-16.2,4,3.8,4.4],[-22.7,-17.1,3.6,6.2,4],[-11.5,10.8,8.7,7.4,5.6],[-7.7,16.2,4.6,3.4,3.8],[-21.5,18.8,5.3,6.7,4.3],[17.1,-1,5.6,7.2,5.6],[11.6,-10.3,9.6,5.1,5.2],[19,-16.8,4.6,8,4.8],[11.85,8.3,10.4,5.2,5.6],[19.2,18.8,5.2,6.2,4.2],[-0.3,-2.2,5.4,4.4,3.7],[2.7,5,4.5,3.2,3.9],[-8.7,-27,6.6,6,4.2],[5.1,27.25,8.2,5.5,5.8],[-22,-7.8,3.4,1.9,1.2],[-20.5,7,2.4,2.8,2.2],[-8.4,-3.5,2.8,1.8,1.4],[-6.8,2.5,2.4,2.7,2.3],[-3,9.7,3.3,1.7,1.2],[-1.7,-8.8,2.2,2,2.2],[5.3,-4.7,2.3,1.5,1.2],[9.5,0.85,2.9,2.2,2.5],[19.65,-8.2,3.9,1.55,1.3],[21.2,9.2,2.6,3.4,1.5],[-16.8,-23.75,3.4,2.6,2.5],[-8.6,-18.1,2.4,2.7,1.3],[-0.2,-23.7,2.4,2.5,2.7],[1,-18.25,2.6,1.88,2.8],[7,-22.25,3.1,3.1,4],[9.1,-16.8,2.2,2,2.6],[17.6,-25,3.8,2.4,1.6],[-15.2,22.5,2.7,4.1,1.5],[-7.7,26,4.15,2.25,2.3],[-2.3,20.5,2.05,3.1,2.1],[1.4,16.7,2.85,2.1,1.3],[6.6,21.85,3.65,2.55,1.5],[10.8,16.7,2.4,3.42,2.4],[14.2,25,2.8,1.8,1.4],[22.9,25.65,3.6,2,2.1],[4.75,-20.5,13.5,12,1.4],[-5.15,-20.5,0.42,7.55,0.2],[-4.73,-20.5,0.42,7.55,0.4],[-4.31,-20.5,0.42,7.55,0.5],[-3.89,-20.5,0.42,7.55,0.7],[-3.47,-20.5,0.42,7.55,0.9],[-3.05,-20.5,0.42,7.55,1.1],[-2.63,-20.5,0.42,7.55,1.3],[-2.21,-20.5,0.42,7.55,1.4],[14.65,-20.5,0.42,7.55,0.2],[14.23,-20.5,0.42,7.55,0.4],[13.81,-20.5,0.42,7.55,0.5],[13.39,-20.5,0.42,7.55,0.7],[12.97,-20.5,0.42,7.55,0.9],[12.55,-20.5,0.42,7.55,1.1],[12.13,-20.5,0.42,7.55,1.3],[11.71,-20.5,0.42,7.55,1.4],[4.6,-11.35,3.65,0.42,0.2],[4.6,-11.77,3.65,0.42,0.4],[4.6,-12.19,3.65,0.42,0.5],[4.6,-12.61,3.65,0.42,0.7],[4.6,-13.03,3.65,0.42,0.9],[4.6,-13.45,3.65,0.42,1.1],[4.6,-13.87,3.65,0.42,1.3],[4.6,-14.29,3.65,0.42,1.4],[-3.55,14.8,0.86,0.86,5.7],[-3.55,26.55,0.86,0.86,5.7],[13.55,14.8,0.86,0.86,5.7],[13.55,26.55,0.86,0.86,5.7]],"ladders":[[3.5,-26.74]],"props":[[-12.2,-2.8],[-21,4.7],[-15.4,-20.2],[-13,16],[16.8,11.8],[13.55,-6.7],[12.64,-24.9],[8,15.3]]}</script>
 <script id="tape">
 // TIDEPLAY v7. Keep this reader in sync with game/shared/src/replay.rs,
-// game/shared/src/validation.rs and the versioned Caldera catalogue.
+// game/shared/src/validation.rs and versioned gameplay catalogues.
 // This is for recorded files only. It has no connection to a running match.
 const Tape = (() => {
   'use strict';
-  const CONTENT=0xe55fea1c, MAX_RECORD=(1180-16)*8, HZ=16;
+  const maps=new Map([
+    [0xe55fea1c,{id:'caldera',title:'Caldera 07'}],
+    [0x5748aad1,{id:'fjell',title:'Fjell 12'}]
+  ]);
+  const MAX_RECORD=(1180-16)*8, HZ=16;
   const MAX_BYTES=96*1024*1024, MAX_SAMPLES=100000, MAX_MARKERS=65536;
   const weapons=[{"name":"Rift 27","slot":0,"clip":28,"reserve":84},{"name":"Aster 9","slot":1,"clip":14,"reserve":42},{"name":"Kestrel 1","slot":0,"clip":6,"reserve":24},{"name":"Flux 4","slot":0,"clip":34,"reserve":102},{"name":"Quarry 6","slot":0,"clip":6,"reserve":30},{"name":"Fin 8","slot":2,"clip":1,"reserve":0},{"name":"Mist 2","slot":3,"clip":1,"reserve":0},{"name":"Pulse 3","slot":3,"clip":1,"reserve":0}];
   const modeNames=['Реле','Deathmatch','Team Deathmatch','Тренировка'];
@@ -293,7 +298,8 @@ const Tape = (() => {
     }
     header(){
       check(this.integer()===7,'Нужна запись Breakwater формата 7.');
-      check(this.integer()===CONTENT,'Нужна запись Caldera 07 с набором данных e55fea1c.');
+      const venue=maps.get(this.integer());
+      check(venue,'Нужна совместимая запись Caldera 07 или Fjell 12.');
       const mode=this.byte(3),hz=this.word();
       const sec=()=>this.f(.1,3600);
       const buy=sec(),live=sec(),fuse=sec(),plant=sec(),disarm=sec(),intermission=sec();
@@ -301,7 +307,7 @@ const Tape = (() => {
       const speed=this.f(Math.fround(.45),Math.fround(1.45)),friendly=this.bool();
       check((hz===64||hz===128)&&half>0&&limit>0,'Недопустимые параметры матча.');
       this.finish();
-      return {mode,hz,buy,live,fuse,plant,disarm,intermission,half,limit,respawn,speed,friendly};
+      return {venue,mode,hz,buy,live,fuse,plant,disarm,intermission,half,limit,respawn,speed,friendly};
     }
     status(){
       const phase=this.byte(4),remaining=this.f(0,3600),round=this.word();
@@ -665,6 +671,7 @@ const Deck = (() => {
     let name='input';
     if(b.length===1087552&&Tape.fingerprint(b)===0x67650428)name='caldera';
     if(b.length===1892177&&Tape.fingerprint(b)===0x8545ba98)name='riptide';
+    if(b.length===2587408&&Tape.fingerprint(b)===0xdda1eb20)name='fjell';
     kinds.set(tape,name);
     return name;
   }
@@ -723,7 +730,8 @@ const Deck = (() => {
 'use strict';
 (() => {
   const $=id=>document.getElementById(id);
-  const map=JSON.parse($('caldera').textContent), H=Tape.HZ;
+  const H=Tape.HZ;
+  let map=JSON.parse($('caldera').textContent);
   const colors=['#68efce','#ff986a'],views={player:'Игрок',follow:'За спиной',map:'Карта',free:'Свободная'};
   const rowEls=[], eventEls=new Map();
   let tape=null, at=0, playing=false, stamp=0, request=0, until=null;
@@ -772,8 +780,8 @@ const Deck = (() => {
     p.replaceChildren();
     svg(p,'rect',{x:-width,y:-height,width:width*2,height:height*2,fill:'#102a38'});
     for(let x=-30;x<=30;x+=5) {
-      line(p,x,-33,x,33,'#1d3d4d');
-      line(p,-30,x,30,x,'#1d3d4d');
+      if(Math.abs(x)<=width)line(p,x,-height,x,height,'#1d3d4d');
+      if(Math.abs(x)<=height)line(p,-width,x,width,x,'#1d3d4d');
       if(x%10===0) {
         text(p,x,35,x,'#7194a8',1.02);
         text(p,-33,x,x,'#7194a8',1.02);
@@ -847,7 +855,7 @@ const Deck = (() => {
         if(best&&step>best.cost+1.5)break;
         for(const [x,y] of [[a,b+step],[a,b-step],[a+w+step-1,b],[a-w-step+1,b],
             [a+w,b+step],[a-w,b+step],[a+w,b-step],[a-w,b-step]]){
-          if(Math.abs(x)+w>30||Math.abs(y)+h>33)continue;
+          if(Math.abs(x)+w>map.bounds[0]||Math.abs(y)+h>map.bounds[1])continue;
           if(occupied.some(o=>Math.abs(o.x-x)<o.w+w+.12&&Math.abs(o.y-y)<o.h+h+.1))continue;
           const cost=Math.hypot(x-a,y-b);
           if(!best||best.cost>cost)best={x,y,w,h,cost};
@@ -1139,11 +1147,15 @@ const Deck = (() => {
       }
       stop();
       tape=work;at=0;ri=-1;slot=0;selected=null;lastPaths='';
+      const venue=tape.rules.venue;
+      map=JSON.parse($(venue.id).textContent);
+      $('arena').setAttribute('aria-label',venue.title+'. Игроков можно выбрать в таблице рядом с картой.');
+      floor();
       const first=tape.at(0).players.find(p=>p.name);
       slot=first?.id??0;
       $('intro').hidden=$('key').hidden=true;
       for(const id of ['stats','transport','editor','liveTools'])$(id).hidden=false;
-      $('summary').textContent=[file.name,Tape.modeNames[tape.rules.mode],tape.rules.hz+' Гц',
+      $('summary').textContent=[file.name,venue.title,Tape.modeNames[tape.rules.mode],tape.rules.hz+' Гц',
         tape.rows.length+' снимков',tape.marks.length+' событий'].join(' · ');
       $('seek').max=String(tape.rows.length-1);
       $('round').replaceChildren();$('filter').value='all';
@@ -1228,7 +1240,7 @@ const Deck = (() => {
     root.setAttribute('height','1365');
     root.setAttribute('font-family','Segoe UI,Arial,sans-serif');
     svg(root,'rect',{x:-36,y:-46,width:72,height:91,fill:'#0b1c28'});
-    text(root,0,-43.3,'BREAKWATER   /   CALDERA 07','#9fbfce',1.4,{'letter-spacing':.25});
+    text(root,0,-43.3,'BREAKWATER   /   '+tape.rules.venue.title.toUpperCase(),'#9fbfce',1.4,{'letter-spacing':.25});
     text(root,-20,-39.4,'SOUNDER',colors[0],2.15);
     text(root,0,-39.4,$('score').textContent,'#eff3f6',2.65);
     text(root,20,-39.4,'CINDER',colors[1],2.15);
@@ -1238,7 +1250,7 @@ const Deck = (() => {
     text(root,0,42.5,clock(at,true)+'  /  '+clock(tape.duration,true)+
       ($('trails').checked?'    ·    Следы 3 с':''),'#9fbfce',1.35);
     const data=new XMLSerializer().serializeToString(root);
-    download('Caldera-R'+tape.rounds[ri].round+'-'+Math.floor(at*H)+'.svg',data,'image/svg+xml');
+    download(tape.rules.venue.title.split(' ')[0]+'-R'+tape.rounds[ri].round+'-'+Math.floor(at*H)+'.svg',data,'image/svg+xml');
     status('Схема сохранена '+($('names').checked?'с именами игроков.':'без имён игроков.'));
   });
   action('json',()=>{

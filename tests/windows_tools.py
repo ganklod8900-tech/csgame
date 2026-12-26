@@ -58,6 +58,11 @@ def run(browser):
     expect(page.locator("#addr")).to_have_text("127.0.0.1:29370")
     page.locator("#cover").check()
     widths(page, "room")
+    page.locator("#map").select_option("fjell")
+    expect(page.locator("#name")).to_have_value("Fjell 12")
+    expect(page.locator("#venue")).to_have_text("FJELL")
+    expect(page.locator("#chart circle")).to_have_count(62)
+    widths(page, "room-fjell")
     page.locator("#lan").check()
     page.locator("#ip").fill("8.8.8.8")
     expect(page.locator("#bundle")).to_be_disabled()
@@ -69,6 +74,7 @@ def run(browser):
         rules = json.loads(room.read("Room/server.json"))
         assert rules["bind"] == "127.0.0.1:29370" and rules["rules"]["hz"] == 128
         assert b"breakwater-server.exe" in room.read("Room/Host.cmd")
+        assert rules["map"] == "fjell" and b"ID=fjell-" in room.read("Room/Host.cmd")
     print("PASS Match Setup", flush=True)
 
     display(tools / "FrameLab.html")
@@ -146,6 +152,13 @@ def run(browser):
     source = redacted.read_text(encoding="utf-8")
     assert "Reef" not in source and "Mako" not in source
     assert ElementTree.fromstring(source).tag == "{http://www.w3.org/2000/svg}svg"
+    page.locator("#replay").set_input_files(replays / "fjell.replay")
+    expect(page.locator("#summary")).to_contain_text("Fjell 12")
+    expect(page.locator("#summary")).to_contain_text("2304")
+    expect(page.locator("#round option")).to_have_count(5)
+    page.locator("#marks button.plant").first.click()
+    assert "FJELL 12" in download(page, "#snapshot", "fjell.svg").read_text(encoding="utf-8")
+    widths(page, "desk-fjell")
     display(svg)
     page.locator("svg").screenshot(path=out/"round.png")
     assert not errors, errors
