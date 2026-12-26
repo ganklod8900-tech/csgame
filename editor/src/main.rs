@@ -46,6 +46,7 @@ enum Tool {
 }
 #[derive(Default)]
 struct Args {
+    venue: bw_shared::Venue,
     capture: Option<PathBuf>,
     frames: u32,
     asset: Option<String>,
@@ -87,6 +88,7 @@ impl Args {
         while let Some(arg) = it.next() {
             let mut val = || it.next().with_context(|| format!("missing argument {arg}"));
             match arg.as_str() {
+                "--map" => r.venue = val()?.parse()?,
                 "--capture" => r.capture = Some(val()?.into()),
                 "--frames" => r.frames = val()?.parse()?,
                 "--asset" => {
@@ -231,9 +233,9 @@ struct Studio {
 }
 impl Studio {
     fn new(g: &mut Graphics, root: &Path, args: &Args) -> Result<Self> {
-        let doc = Document::load(root)?;
+        let doc = Document::load(root, args.venue)?;
         let (level, bake) = doc.data.snapshot()?;
-        let assets = Assets::load(g, root, &doc.data.weapons)?;
+        let assets = Assets::load_at(g, root, &doc.data.weapons, args.venue)?;
         let effects = Fx::new(root, assets.effects)?;
         let mut entries: Vec<Entry> = serde_json::from_slice(
             &std::fs::read(root.join("catalog.json"))
@@ -270,7 +272,7 @@ impl Studio {
             effects,
             entries,
             preview,
-            tasks: Tasks::default(),
+            tasks: Tasks::new(args.venue),
             console,
             play: None,
             pick: Node(tide_scene::Kind::Site, 0),
@@ -345,7 +347,7 @@ impl Studio {
                 g.replace(p.model, model);
             }
             Action::Reload => {
-                let doc = Document::load(&self.doc.root)?;
+                let doc = Document::load(&self.doc.root, self.doc.data.venue)?;
                 let (level, bake) = doc.data.snapshot()?;
                 self.doc = doc;
                 self.level = level;

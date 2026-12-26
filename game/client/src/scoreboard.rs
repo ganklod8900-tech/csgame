@@ -2,7 +2,7 @@
 use crate::match_ui::{color, mode_label, side};
 use bw_modes::{Mode, Phase};
 use bw_session::View;
-use bw_shared::Player;
+use bw_shared::{Player, Venue};
 use egui::*;
 use std::cmp::Reverse;
 use tide_ui::*;
@@ -22,7 +22,7 @@ fn field(rect: Rect, column: usize) -> Pos2 {
 fn line(p: &Painter, r: Rect, height: f32, c: Color32) {
     p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), height)), 0., c);
 }
-fn banner(ui: &mut Ui, v: &View, u: f32) {
+fn banner(ui: &mut Ui, v: &View, u: f32, venue: Venue) {
     let r = row(ui, 50. * u);
     let p = ui.painter();
     let mid = r.center().y;
@@ -35,7 +35,10 @@ fn banner(ui: &mut Ui, v: &View, u: f32) {
         if final_score {
             "ИТОГИ МАТЧА"
         } else {
-            "CALDERA  /  07"
+            match venue {
+                Venue::Caldera => "CALDERA  /  07",
+                Venue::Fjell => "FJELL  /  12",
+            }
         },
         title(27. * u),
         PAPER,
@@ -259,7 +262,7 @@ fn person(ui: &mut Ui, v: &View, player: &Player, index: usize, selectable: bool
     clicked
 }
 
-pub fn table(ui: &mut Ui, v: &View, selectable: bool, room: Vec2) -> Option<u8> {
+pub fn table(ui: &mut Ui, v: &View, selectable: bool, room: Vec2, venue: Venue) -> Option<u8> {
     let solo = v.rules.mode == Mode::Deathmatch;
     let width = (room.x - 66.).clamp(355., 792.);
     let u = ((room.y - if selectable { 153. } else { 128. }) / if solo { 418. } else { 486. })
@@ -269,7 +272,7 @@ pub fn table(ui: &mut Ui, v: &View, selectable: bool, room: Vec2) -> Option<u8> 
     let mut selected = None;
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
-        banner(ui, v, u);
+        banner(ui, v, u, venue);
         let mut order: [usize; 10] = std::array::from_fn(|i| i);
         order.sort_unstable_by_key(|&i| {
             let p = &v.frame.players[i];

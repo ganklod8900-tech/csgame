@@ -74,6 +74,10 @@ mod tests {
                 }
             }
             let mut range = Range::new(&level);
+            for i in 0..range.targets.len() {
+                let normal = glam::Quat::from_rotation_y(range.stand_yaw(i)) * glam::Vec3::Z;
+                assert!(normal.dot(range.player.body.feet - range.stand(i)) > 0.);
+            }
             let mut shot = Command::idle(range.player.look);
             shot.trigger.fire = true;
             range.step(&level, shot, 1. / 64.);

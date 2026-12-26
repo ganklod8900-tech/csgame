@@ -406,6 +406,7 @@ pub struct Range {
     pub player: Player,
     pub targets: Vec<(u16, f32)>,
     stands: Vec<Vec3>,
+    firing_line: Vec3,
     pub objects: Objects,
     pub events: Vec<Event>,
     pub shots: u32,
@@ -420,6 +421,7 @@ impl Range {
             player: Player::new(l, 0, 0, true),
             targets: vec![(100, 0.); l.world.map.targets.len()],
             stands: Self::place_stands(&l.world),
+            firing_line: l.spawn(0, 0).0.feet,
             objects: Default::default(),
             events: vec![],
             shots: 0,
@@ -473,6 +475,11 @@ impl Range {
     }
     pub fn stand(&self, index: usize) -> Vec3 {
         self.stands[index]
+    }
+    /// Face the firing line, not the moving player. Target geometry is +Z forward.
+    pub fn stand_yaw(&self, index: usize) -> f32 {
+        let v = self.firing_line - self.stands[index];
+        v.x.atan2(v.z)
     }
     pub fn equip(&mut self, l: &Level, kind: Kind) {
         self.player.kit.give(&l.catalog[kind]);

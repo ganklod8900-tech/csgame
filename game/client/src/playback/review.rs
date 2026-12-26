@@ -195,7 +195,7 @@ impl Review {
             .show(ctx, |ui| {
                 ui.set_width(w);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("CALDERA").font(title(30.)).color(MINT));
+                    ui.label(RichText::new(l.venue.key().to_uppercase()).font(title(30.)).color(MINT));
                     ui.label(RichText::new(" /   СОБЫТИЯ МАТЧА").font(title(28.)).color(PAPER));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.button("К повтору    T").clicked() {

@@ -29,10 +29,19 @@ struct Sections {
 }
 fn split(model: &mut Model) -> Option<Sections> {
     if model.opaque < 75_000
-        || model.rig.nodes.len() != 1
+        || model.rig.nodes.is_empty()
         || !model.rig.clips.is_empty()
-        || model.rig.bindings.len() != 1
-        || model.rig.nodes[0].rest.matrix() != Mat4::IDENTITY
+        || model.rig.bindings.len() != model.rig.nodes.len()
+        || model
+            .rig
+            .nodes
+            .iter()
+            .any(|node| node.rest.matrix() != Mat4::IDENTITY)
+        || model
+            .rig
+            .bindings
+            .iter()
+            .any(|(_, inverse)| *inverse != Mat4::IDENTITY)
     {
         return None;
     }
@@ -307,7 +316,21 @@ mod tests {
     use super::*;
     #[test]
     fn partitions_keep_the_complete_index_stream() {
-        let mut map = Model::load("../../assets/maps/caldera.glb").unwrap();
+        for name in ["caldera", "fjell"] {
+            let map = Model::load(format!("../../assets/maps/{name}.glb")).unwrap();
+            verify_partitions(map);
+        }
+    }
+
+    #[test]
+    fn individual_layer_transforms_disable_static_partitioning() {
+        let mut map = Model::load("../../assets/maps/fjell.glb").unwrap();
+        assert!(map.rig.nodes.len() > 1);
+        map.rig.nodes[1].rest.translation.x = 0.25;
+        assert!(split(&mut map).is_none());
+    }
+
+    fn verify_partitions(mut map: Model) {
         let mut original = map.indices.clone();
         let s = split(&mut map).unwrap();
         assert!(s.cells.len() > 50);

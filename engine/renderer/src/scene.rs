@@ -368,10 +368,14 @@ impl Lists {
             && b.end == 1
             && !b.transparent
             && m.opaque >= 75_000
-            && m.rig.bindings.len() == 1
-            && m.rig.nodes.len() == 1
+            && !m.rig.bindings.is_empty()
+            && m.rig.bindings.len() == m.rig.nodes.len()
             && m.rig.clips.is_empty()
-            && self.palette.first() == Some(&Mat4::IDENTITY)
+            // Blender keeps editable building, mountain and ground layers.
+            // The prepass uses their vertices in world space. Check the
+            // entire uploaded palette, including external pose overrides.
+            && self.palette.get(..m.rig.bindings.len()).is_some_and(|group|
+                group.iter().all(|matrix| *matrix == Mat4::IDENTITY))
             && self.objects[0].info[1] == 0)
             .then_some(b.id)
     }

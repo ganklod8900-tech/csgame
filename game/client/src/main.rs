@@ -25,7 +25,7 @@ use playback::{Lens, Playback};
 mod ui;
 use anyhow::{Context, Result};
 use bw_movement::Motion;
-use bw_shared::{Command, Level, Range};
+use bw_shared::{Command, Level, Range, Venue};
 use bw_weapons::Trigger;
 use content::{Assets, Feedback, Hands};
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,7 @@ use winit::{
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct Prefs {
+    venue: Venue,
     graphics: Settings,
     reticle: sights::Reticle,
     controls: controls::Controls,
@@ -66,6 +67,7 @@ struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            venue: Venue::default(),
             graphics: Settings::default(),
             reticle: Default::default(),
             controls: Default::default(),
@@ -100,6 +102,7 @@ enum Page {
 }
 #[derive(Default)]
 struct Args {
+    venue: Option<Venue>,
     capture: Option<PathBuf>,
     frames: u32,
     size: (u32, u32),
@@ -188,6 +191,7 @@ impl Args {
                     out.aim = true;
                     out.range = true;
                 }
+                "--map" => out.venue = Some(val()?.parse()?),
                 "--range" => out.range = true,
                 "--drills" => out.tab = Tab::Drills,
                 "--drill" => {
@@ -400,7 +404,17 @@ impl Game {
         );
         let mut g = Graphics::new(window, &root, prefs.graphics)?;
         ui::configure(&g.gui, &root)?;
-        let mut level = Level::load(&root)?;
+        let venue = if let Some(explicit) = args.venue {
+            explicit
+        } else if let Some(path) = &args.replay {
+            bw_shared::replay::Reader::venue(path, &root)?
+        } else if let Some(addr) = args.address {
+            front::venue_at(addr).unwrap_or(prefs.venue)
+        } else {
+            prefs.venue
+        };
+        let mut level = Level::load_at(&root, venue)?;
+        tracing::info!(map = venue.key(), "loaded arena");
         let (sound, sink) = if args.movie.is_some() {
             prefs.profile = false;
             let (sound, sink) = sound::Sound::offline(&root, prefs.audio)?;
@@ -413,7 +427,7 @@ impl Game {
                 None,
             )
         };
-        let mut assets = Assets::load(&mut g, &root, &level.catalog)?;
+        let mut assets = Assets::load_at(&mut g, &root, &level.catalog, venue)?;
         if args.capture.is_some() || args.benchmark.is_some() || args.movie.is_some() {
             g.prewarm()?;
         }
@@ -474,7 +488,8 @@ impl Game {
         };
         let live = game
             .map(|game| {
-                Live::launch_with_audio(
+                Live::launch_at(
+                    venue,
                     game,
                     prefs.name.clone(),
                     sound.as_ref().map(sound::Sound::radio),
@@ -508,7 +523,7 @@ impl Game {
             notes: vec![],
             assets,
             effects,
-            changes: reload::Changes::new(&root),
+            changes: reload::Changes::new(&root, venue),
             console: Default::default(),
             range,
             drill,
@@ -575,6 +590,29 @@ impl Game {
             tracing::warn!("preferences: {e:#}")
         }
     }
+    fn select_venue(&mut self, venue: Venue) -> Result<()> {
+        if self.level.venue == venue {
+            return Ok(());
+        }
+        let root = asset_dir();
+        let level = Level::load_at(&root, venue)?;
+        let range = Range::new(&level);
+        let changes = reload::Changes::new(&root, venue);
+        let effects = fx::Fx::new(&root, self.assets.effects)?;
+        self.assets.switch(&mut self.g, &root, venue)?;
+        self.level = level;
+        self.range = range;
+        self.look = self.range.player.look;
+        self.effects = effects;
+        self.changes = changes;
+        self.actors = Default::default();
+        self.feedback = Default::default();
+        self.hands = Default::default();
+        self.front.message.clear();
+        self.now = Instant::now();
+        tracing::info!(map = venue.key(), "switched arena");
+        Ok(())
+    }
     fn enter(&mut self, choice: Choice) -> Result<()> {
         self.prefs.name = bw_shared::wire::clean(&self.prefs.name, 18);
         if self.prefs.name.is_empty() {
@@ -582,6 +620,12 @@ impl Game {
         }
         self.save();
         match choice {
+            Choice::Select(venue) => {
+                self.select_venue(venue)?;
+                self.prefs.venue = venue;
+                self.save();
+                return Ok(());
+            }
             Choice::Quit => {
                 self.quit = true;
                 return Ok(());
@@ -598,9 +642,14 @@ impl Game {
                 self.clock = Clock::new(128);
                 self.now = Instant::now();
             }
-            Choice::Record(file) => self.replay = Some(Playback::new(&file, &self.level)?),
-            Choice::Join(kind) => {
-                self.live = Some(Live::launch_with_audio(
+            Choice::Record(file) => {
+                self.select_venue(bw_shared::replay::Reader::venue(&file, &asset_dir())?)?;
+                self.replay = Some(Playback::new(&file, &self.level)?);
+            }
+            Choice::Join(kind, venue) => {
+                self.select_venue(venue)?;
+                self.live = Some(Live::launch_at(
+                    self.level.venue,
                     kind,
                     self.prefs.name.clone(),
                     self.sound.as_ref().map(sound::Sound::radio),
@@ -1011,7 +1060,7 @@ impl Game {
         }
         let p = &player;
         let camera = match args.tour {
-            Some(first) => tour::sample(first.wrapping_add(self.frame)),
+            Some(first) => tour::sample(self.level.venue, first.wrapping_add(self.frame)),
             None => self.hands.camera(p, self.prefs.fov, dt),
         };
         let (camera, first) = if let Some(replay) = self.replay.as_mut() {
@@ -1302,7 +1351,7 @@ impl Game {
                     "vram_bytes":stats.local_bytes,"wgpu_bytes":stats.allocated_bytes,
                     "samples_ms":self.profiler.samples().collect::<Vec<_>>(),
                     "clean":args.clean,"fixed_step":args.script || args.tour.is_some(),
-                    "tour_start":args.tour,"warmup_frames":args.warmup,
+                    "map":self.level.venue.key(), "tour_start":args.tour,"warmup_frames":args.warmup,
                     "processors":std::thread::available_parallelism().ok().map(|n|n.get()),
                 });
                 tide_core::atomic_write(path, &serde_json::to_vec_pretty(&result)?)?;

@@ -115,7 +115,7 @@ impl Armory {
         pose: &mut Option<Arc<Pose>>,
     ) {
         let root = Mat4::from_rotation_translation(
-            Quat::from_rotation_y(2.48 + self.rotation),
+            Quat::from_rotation_y(2.535 - scene.camera.look.yaw + self.rotation),
             spot.with_y(0.),
         );
         let body = a.operators[faction][0];

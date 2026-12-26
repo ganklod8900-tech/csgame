@@ -390,9 +390,13 @@ pub fn overlay(
             .auto_sized()
             .show(ctx, |ui| {
                 let interactive = *page == Page::Score || match_over;
-                if let Some(id) =
-                    crate::scoreboard::table(ui, v, interactive && live.is_some(), screen.size())
-                {
+                if let Some(id) = crate::scoreboard::table(
+                    ui,
+                    v,
+                    interactive && live.is_some(),
+                    screen.size(),
+                    l.venue,
+                ) {
                     log.report = Some((id, frame.players[id as usize].name.clone()));
                 }
                 // Never keep the report/mute menu open for a new occupant.

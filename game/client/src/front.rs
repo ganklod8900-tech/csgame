@@ -5,7 +5,7 @@ use bw_bots::Difficulty;
 use bw_modes::{Mode, Rules};
 use bw_session::{MatchKind, connection::probe};
 use bw_shared::{
-    Level, Objects,
+    Level, Objects, Venue,
     wire::{self, ServerInfo},
 };
 use bw_weapons::Kind;
@@ -31,11 +31,54 @@ pub enum Tab {
 pub enum Choice {
     Range(Kind),
     Practice,
-    Join(MatchKind),
+    Select(Venue),
+    Join(MatchKind, Venue),
     Record(PathBuf),
     Quit,
 }
-type Found = Vec<(SocketAddr, ServerInfo, u32)>;
+type Found = Vec<(SocketAddr, ServerInfo, u32, Option<Venue>)>;
+
+fn installed(addresses: &[SocketAddr], timeout: Duration) -> anyhow::Result<Found> {
+    let discovered = probe(addresses, timeout)?;
+    let root = tide_core::asset_dir();
+    // Hash only installed data, once per scan, on the discovery worker.
+    let known = Venue::ALL.map(|venue| {
+        Level::load_at(&root, venue)
+            .ok()
+            .map(|l| (wire::content_id(&l), venue))
+    });
+    Ok(discovered
+        .into_iter()
+        .map(|(addr, info, ms)| {
+            let venue = known.iter().flatten().find_map(|&(key, venue)| {
+                (key == info.content && info.version == wire::VERSION).then_some(venue)
+            });
+            (addr, info, ms, venue)
+        })
+        .collect())
+}
+
+pub fn venue_at(addr: SocketAddr) -> Option<Venue> {
+    installed(&[addr], Duration::from_millis(240))
+        .ok()?
+        .into_iter()
+        .find(|x| x.0 == addr)?
+        .3
+}
+
+fn venue_select(ui: &mut Ui, active: Venue, next: &mut Option<Choice>) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Карта").color(DIM));
+        for venue in Venue::ALL {
+            if ui
+                .selectable_label(active == venue, venue.title())
+                .clicked()
+            {
+                *next = Some(Choice::Select(venue));
+            }
+        }
+    });
+}
 pub struct Front {
     pub tab: Tab,
     pub drills: crate::training::Selection,
@@ -129,6 +172,7 @@ impl Front {
         self.tab = Tab::Start;
         self.message.clear();
         self.quick = false;
+        self.pending = None;
     }
     fn records(&mut self) {
         self.tab = Tab::Records;
@@ -159,10 +203,20 @@ impl Front {
         {
             addresses.push(custom);
         }
+        self.scan(addresses, None);
+    }
+    fn scan(&mut self, addresses: Vec<SocketAddr>, direct: Option<SocketAddr>) {
         let (tx, rx) = mpsc::sync_channel(1);
         self.pending = Some(rx);
         std::thread::spawn(move || {
-            let _ = tx.send(probe(&addresses, Duration::from_millis(480)));
+            let _ = tx.send(
+                installed(&addresses, Duration::from_millis(480)).map(|mut list| {
+                    if let Some(target) = direct {
+                        list.retain(|x| x.0 == target);
+                    }
+                    list
+                }),
+            );
         });
     }
     pub fn scene(
@@ -185,10 +239,12 @@ impl Front {
         } else {
             1.92
         };
+        let spawn = level.world.map.spawns.iter().find(|s| s.side == 0).unwrap();
+        let turn = Quat::from_rotation_y(-spawn.yaw);
         let cam = Camera {
-            eye: Vec3::new(-0.64, 1.274, 27.93),
+            eye: spawn.center + turn * Vec3::new(-0.64, 1.259, -0.07),
             look: Look {
-                yaw: 0.055,
+                yaw: spawn.yaw + 0.055,
                 pitch: 0.023,
             },
             fov_y: 38_f32.to_radians(),
@@ -234,7 +290,7 @@ impl Front {
             ));
         } else {
             let root = Mat4::from_rotation_translation(
-                Quat::from_rotation_y(2.43 + 0.042 * (t * 0.38).sin()),
+                turn * Quat::from_rotation_y(2.43 + 0.042 * (t * 0.38).sin()),
                 spot.with_y(0.),
             );
             let body = a.operators[self.faction][0];
@@ -250,12 +306,12 @@ impl Front {
         }
         scene.lights.extend([
             PointLight {
-                center: spot + Vec3::new(0.65, 0.42, 0.8),
+                center: spot + turn * Vec3::new(0.65, 0.42, 0.8),
                 color: Vec3::new(1.1, 1.5, 1.75),
                 radius: 2.9,
             },
             PointLight {
-                center: spot + Vec3::new(-0.8, 0.46, -0.56),
+                center: spot + turn * Vec3::new(-0.8, 0.46, -0.56),
                 color: Vec3::new(0.04, 2.4, 2.3),
                 radius: 2.55,
             },
@@ -271,12 +327,13 @@ impl Front {
             match reply {
                 Ok(list) => {
                     self.found = list;
-                    let key = wire::content_id(level);
                     if self.quick && self.tab == Tab::Servers {
-                        if let Some(entry) = self.found.iter().find(|(_, s, _)| {
-                            s.content == key && s.version == wire::VERSION && s.humans < s.capacity
-                        }) {
-                            next = Some(Choice::Join(MatchKind::Remote(entry.0)));
+                        if let Some((addr, _, _, Some(venue))) = self
+                            .found
+                            .iter()
+                            .find(|(_, s, _, m)| m.is_some() && s.humans < s.capacity)
+                        {
+                            next = Some(Choice::Join(MatchKind::Remote(*addr), *venue));
                         } else {
                             self.message = "Свободных совместимых серверов в сети нет".into();
                         }
@@ -295,7 +352,8 @@ impl Front {
             let y=r.top()+r.height()*0.071;
             let w=(r.width()*0.335).clamp(308.,462.);
             logo(&p,pos2(x,y),29.,MINT);
-            text(&p,pos2(x+44.,y+12.),Align2::LEFT_CENTER,"T I D E    /    0 7",mono(13.),MINT);
+            let mountain=level.venue==Venue::Fjell;
+            text(&p,pos2(x+44.,y+12.),Align2::LEFT_CENTER,if mountain{"T I D E    /    1 2"}else{"T I D E    /    0 7"},mono(13.),MINT);
             let bottom=r.bottom()-r.height()*0.059;
             let right=r.right()-r.width()*0.046;
             let inventory=self.tab==Tab::Collection;
@@ -324,7 +382,15 @@ impl Front {
             let top=if start{ty+a+34.}else{ty+58.};
             if start{
                 p.rect_filled(Rect::from_min_size(pos2(x,top-14.),vec2(30.,2.)),0.,ORANGE);
-                text(&p,pos2(x+41.,top-14.),Align2::LEFT_CENTER,"CALDERA  07    /    ПРИБРЕЖНАЯ СТАНЦИЯ",mono(12.),DIM);
+                text(&p,pos2(x+41.,top-14.),Align2::LEFT_CENTER,if mountain {"FJELL  12    /    ГОРНАЯ СТАНЦИЯ"}else{"CALDERA  07    /    ПРИБРЕЖНАЯ СТАНЦИЯ"},mono(12.),DIM);
+                let area=Rect::from_min_size(pos2(right-178.,y-4.),vec2(178.,53.));
+                let response=ui.interact(area,Id::new("venue"),Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                block(&p,area,glass(if response.hovered(){234}else{197}));
+                block(&p,Rect::from_min_size(area.min,vec2(3.,area.height())),if mountain{ORANGE}else{MINT});
+                text(&p,area.left_top()+vec2(15.,9.),Align2::LEFT_TOP,"Сменить карту",FontId::proportional(12.),DIM);
+                text(&p,area.left_bottom()+vec2(15.,-5.),Align2::LEFT_BOTTOM,level.venue.title().to_uppercase(),title(21.),PAPER);
+                text(&p,area.right_center()-vec2(15.,0.),Align2::RIGHT_CENTER,"↔",FontId::proportional(22.),if response.hovered(){PAPER}else{MINT});
+                if response.clicked(){next=Some(Choice::Select(if mountain{Venue::Caldera}else{Venue::Fjell}));}
             }else if ui.put(Rect::from_min_size(pos2(x+w-82.,y-4.),vec2(82.,29.)),Button::new("Назад")).clicked(){
                 self.back();
             }
@@ -346,7 +412,7 @@ impl Front {
                             ui.horizontal(|ui|{
                                 let half=(ui.available_width()-ui.spacing().item_spacing.x)*0.5;
                                 ui.allocate_ui_with_layout(vec2(half,43.),Layout::top_down(Align::Min),|ui|{
-                                    if action(ui,"Полигон","07",false){next=Some(Choice::Range(Kind::Rifle))}
+                                    if action(ui,"Полигон",if mountain {"12"}else{"07"},false){next=Some(Choice::Range(Kind::Rifle))}
                                 });
                                 ui.allocate_ui_with_layout(vec2(half,43.),Layout::top_down(Align::Min),|ui|{
                                     if action(ui,"Упражнения","08",false){self.tab=Tab::Drills;}
@@ -368,6 +434,7 @@ impl Front {
                                 ui.label("Позывной");
                                 ui.add(TextEdit::singleline(&mut prefs.name).char_limit(18).desired_width(170.));
                             });
+                            venue_select(ui,level.venue,&mut next);
                             slider_label(ui,"РЕЖИМ");
                             ui.horizontal_wrapped(|ui|{
                                 ui.selectable_value(&mut prefs.rules.mode,Mode::Relay,"Реле 5×5");
@@ -401,7 +468,7 @@ impl Front {
                                 }else{ui.add(Slider::new(&mut m.limit,5..=180).text("Очки"));}
                                 if ui.button("Сбросить").clicked(){*m=Rules{mode:m.mode,..Default::default()}}
                             });
-                            if action(ui,"Начать матч","CALDERA  07",true){next=Some(Choice::Join(MatchKind::Local(prefs.rules,prefs.difficulty,self.faction)))}
+                            if action(ui,"Начать матч",if mountain{"FJELL  12"}else{"CALDERA  07"},true){next=Some(Choice::Join(MatchKind::Local(prefs.rules,prefs.difficulty,self.faction),level.venue))}
                         }
                         Tab::Servers=>{
                             ui.horizontal(|ui|{
@@ -410,9 +477,11 @@ impl Front {
                             });
                             ui.horizontal(|ui|{
                                 ui.add(TextEdit::singleline(&mut prefs.endpoint).desired_width(178.).char_limit(56).hint_text("IP:порт"));
-                                if ui.button("Подключиться").clicked(){
+                                if ui.add_enabled(self.pending.is_none(),Button::new("Подключиться")).clicked(){
                                     if let Ok(addr)=prefs.endpoint.trim().parse(){
-                                        next=Some(Choice::Join(MatchKind::Remote(addr)));
+                                        self.message.clear();
+                                        self.quick=true;
+                                        self.scan(vec![addr],Some(addr));
                                     }else{self.message="Введите адрес в формате 127.0.0.1:29370".into();}
                                 }
                             });
@@ -425,11 +494,11 @@ impl Front {
                             });
                             if self.pending.is_some(){ui.spinner();}
                             ui.label(RichText::new("Поиск в локальной сети и по указанному адресу. Быстрый матч выбирает доступный сервер с наименьшей задержкой.").color(DIM));
-                            for (addr,info,ping) in &self.found{
+                            for (addr,info,ping,venue) in &self.found{
                                 ui.separator();
-                                let compatible=info.content==wire::content_id(level)&&info.version==wire::VERSION;
+                                let compatible=venue.is_some();
                                 ui.horizontal(|ui|{
-                                    if ui.add_enabled(compatible&&info.humans<info.capacity,Button::new("Войти")).clicked(){prefs.endpoint=addr.to_string();next=Some(Choice::Join(MatchKind::Remote(*addr)))}
+                                    if ui.add_enabled(compatible&&info.humans<info.capacity,Button::new("Войти")).clicked(){prefs.endpoint=addr.to_string();next=Some(Choice::Join(MatchKind::Remote(*addr),venue.unwrap()))}
                                     ui.label(format!("{}  ·  {} / {}  ·  {} Гц  ·  {} мс",wire::clean(&info.name,32),info.humans,info.capacity,info.hz,ping));
                                 });
                                 ui.label(format!("{}   /   {:?}   /   {}  {}",addr,info.mode,wire::clean(&info.map,20),if compatible{""}else{"Другой набор данных"}));

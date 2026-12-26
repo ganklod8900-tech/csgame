@@ -24,6 +24,20 @@ impl<T: Send + 'static> Stream<T> {
             active: 0,
         }
     }
+    /// A lazily loaded model receives its own hot-reload slot.
+    pub fn register(&mut self) -> usize {
+        let id = self.versions.len();
+        self.versions.push(0);
+        id
+    }
+    /// A handle has been rebound to another file. A previous export may
+    /// finish on a worker but must never overwrite the newly selected map.
+    pub fn invalidate(&mut self, id: usize) {
+        if let Some(version) = self.versions.get_mut(id) {
+            *version = version.wrapping_add(1);
+            self.waiting.retain(|(slot, _)| *slot != id);
+        }
+    }
     /// At most one queued request per handle plus eight in-flight jobs.
     /// Jobs that completed but haven't been uploaded still occupy a slot.
     pub fn request(&mut self, id: usize, job: impl FnOnce() -> Result<T> + Send + 'static) -> bool {
@@ -84,6 +98,24 @@ impl<T: Send + 'static> Stream<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn changing_maps_discards_old_jobs_and_keeps_lazy_slots() {
+        let mut stream = Stream::new(12);
+        for i in 0..12 {
+            assert!(stream.request(i, move || Ok(i)));
+        }
+        stream.invalidate(0);
+        stream.invalidate(11);
+        let lazy = stream.register();
+        assert_eq!(lazy, 12);
+        assert!(stream.request(lazy, || Ok(99)));
+        let mut data = Vec::new();
+        while let Some((_, value)) = stream.wait_one() {
+            data.push(value.unwrap());
+        }
+        data.sort();
+        assert_eq!(data, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 99]);
+    }
     #[test]
     fn long_batch_deduplicates_queued_and_discards_in_flight_stale_results() {
         let mut jobs = Stream::new(40);

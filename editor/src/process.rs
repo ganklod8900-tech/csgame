@@ -16,10 +16,18 @@ fn binary(name: &str) -> Result<PathBuf> {
 }
 #[derive(Default)]
 pub struct Tasks {
+    venue: bw_shared::Venue,
     host: Option<Child>,
     build: Option<Receiver<String>>,
 }
 impl Tasks {
+    pub fn new(venue: bw_shared::Venue) -> Self {
+        Self {
+            venue,
+            host: None,
+            build: None,
+        }
+    }
     pub fn running(&self) -> bool {
         self.host.is_some()
     }
@@ -35,7 +43,7 @@ impl Tasks {
             Ok("Локальный сервер остановлен")
         } else {
             let p = Command::new(binary("breakwater-server")?)
-                .args(["--bind", "127.0.0.1:29370"])
+                .args(["--map", self.venue.key(), "--bind", "127.0.0.1:29370"])
                 .stdin(Stdio::null())
                 .spawn()?;
             self.host = Some(p);
@@ -44,6 +52,7 @@ impl Tasks {
     }
     pub fn client(&mut self) -> Result<()> {
         let mut cmd = Command::new(binary("breakwater")?);
+        cmd.args(["--map", self.venue.key()]);
         if self.running() {
             cmd.args(["--connect", "127.0.0.1:29370"]);
         } else {

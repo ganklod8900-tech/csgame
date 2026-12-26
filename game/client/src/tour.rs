@@ -48,8 +48,54 @@ const SHOTS: &[Cut] = &[
         at: [0., 4.4, -26.],
     },
 ];
-pub fn sample(frame: u32) -> Camera {
-    let shot = &SHOTS[(frame as usize / 180) % SHOTS.len()];
+const MOUNTAIN: &[Cut] = &[
+    Cut {
+        from: [-24.4, 1.64, 2.7],
+        to: [-21.3, 1.72, 4.8],
+        at: [-16., 2.18, -0.68],
+    },
+    Cut {
+        from: [-12.42, 1.83, -19.6],
+        to: [-4.43, 2.5, -20.25],
+        at: [4.3, 2.94, -20.5],
+    },
+    Cut {
+        from: [-9.58, 1.82, 18.66],
+        to: [-3.9, 2., 17.87],
+        at: [5., 2.25, 20.29],
+    },
+    Cut {
+        from: [6.52, 3.22, -17.57],
+        to: [2.83, 3.21, -15.8],
+        at: [-7.36, 6.3, -26.75],
+    },
+    Cut {
+        from: [-37., 21., -39.],
+        to: [-23., 10., -32.],
+        at: [1., 3., -12.],
+    },
+    Cut {
+        from: [24., 50., 31.],
+        to: [-23., 53., 47.],
+        at: [0., 0., 0.],
+    },
+    Cut {
+        from: [-7., 1.64, -4.98],
+        to: [0.1, 1.68, -6.5],
+        at: [6., 2.69, -3.48],
+    },
+    Cut {
+        from: [17., 3., 26.7],
+        to: [13., 8.66, 31.8],
+        at: [-18., 8., 37.],
+    },
+];
+pub fn sample(venue: bw_shared::Venue, frame: u32) -> Camera {
+    let shots = match venue {
+        bw_shared::Venue::Caldera => SHOTS,
+        bw_shared::Venue::Fjell => MOUNTAIN,
+    };
+    let shot = &shots[(frame as usize / 180) % shots.len()];
     let t = (frame % 180) as f32 / 179.;
     let eye = Vec3::from(shot.from).lerp(shot.to.into(), t);
     Camera {
@@ -60,8 +106,10 @@ pub fn sample(frame: u32) -> Camera {
 }
 #[test]
 fn no_singular_views() {
-    for frame in 0..SHOTS.len() as u32 * 180 {
-        let cam = sample(frame);
-        assert!(cam.look.valid() && cam.vp(16. / 9.).inverse().is_finite());
+    for venue in bw_shared::Venue::ALL {
+        for frame in 0..SHOTS.len().max(MOUNTAIN.len()) as u32 * 180 {
+            let cam = sample(venue, frame);
+            assert!(cam.look.valid() && cam.vp(16. / 9.).inverse().is_finite());
+        }
     }
 }

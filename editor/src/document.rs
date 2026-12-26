@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use bw_shared::Level;
+use bw_shared::{Level, Venue};
 use bw_weapons::{Catalog, Hitboxes};
 use std::{
     collections::VecDeque,
@@ -14,6 +14,7 @@ use tide_scene::Bake;
 
 #[derive(Clone)]
 pub struct Data {
+    pub venue: Venue,
     pub map: Map,
     pub boxes: Hitboxes,
     pub weapons: Catalog,
@@ -21,13 +22,14 @@ pub struct Data {
     pub effects: Tuning,
 }
 impl Data {
-    pub fn read(root: &Path) -> Result<Self> {
-        let level = Level::load(root)?;
+    pub fn read(root: &Path, venue: Venue) -> Result<Self> {
+        let level = Level::load_at(root, venue)?;
         let palette = Materials::load(&root.join("config/materials.json"))?;
         let effects =
             serde_json::from_slice::<Tuning>(&std::fs::read(root.join("config/particles.json"))?)?
                 .validate()?;
         Ok(Self {
+            venue,
             map: level.world.map,
             boxes: level.boxes,
             weapons: level.catalog,
@@ -38,7 +40,12 @@ impl Data {
     pub fn snapshot(&self) -> Result<(Level, Bake)> {
         self.palette.validate()?;
         self.effects.validate()?;
-        let level = Level::from_data(self.map.clone(), self.weapons.clone(), self.boxes)?;
+        let level = Level::from_data_at(
+            self.venue,
+            self.map.clone(),
+            self.weapons.clone(),
+            self.boxes,
+        )?;
         let bake = Bake::checked(&level.world)?;
         Ok((level, bake))
     }
@@ -55,17 +62,18 @@ pub struct Document {
     watches: Vec<Watch>,
 }
 impl Document {
-    pub fn load(root: &Path) -> Result<Self> {
-        let data = Data::read(root)?;
+    pub fn load(root: &Path, venue: Venue) -> Result<Self> {
+        let data = Data::read(root, venue)?;
         let mut paths: Vec<_> = [
             "config/materials.json",
             "config/hitboxes.json",
             "config/particles.json",
-            "maps/caldera.json",
         ]
         .iter()
         .map(|s| root.join(s))
         .collect();
+        paths.push(venue.file(root, "json"));
+        paths.push(venue.file(root, "nav"));
         paths.extend(
             Catalog::FILES
                 .iter()
@@ -140,9 +148,9 @@ impl Document {
         batch.json(&config.join("hitboxes.json"), &d.boxes)?;
         batch.json(&config.join("particles.json"), &d.effects)?;
         batch.json(&config.join("materials.json"), &d.palette)?;
-        let nav = self.root.join("maps/caldera.nav");
+        let nav = d.venue.file(&self.root, "nav");
         batch.stage(&nav, &serde_json::to_vec(&bake.nav)?)?;
-        batch.json(&self.root.join("maps/caldera.json"), &d.map)?;
+        batch.json(&d.venue.file(&self.root, "json"), &d.map)?;
         ensure!(!self.external(), "Файлы изменены в другом приложении");
         let count = batch.publish()?;
         tracing::info!(files = count, routes = bake.routes, "scene saved");
@@ -157,7 +165,7 @@ mod tests {
     use super::*;
     #[test]
     fn edits_undo_redo() {
-        let mut doc = Document::load(Path::new("../assets")).unwrap();
+        let mut doc = Document::load(Path::new("../assets"), Venue::Caldera).unwrap();
         let before = doc.data.weapons.0[0].clip;
         doc.data.weapons.0[0].clip = 11;
         doc.checkpoint(false);
@@ -174,40 +182,46 @@ mod tests {
         use std::fs;
         let source = Path::new("../assets");
         let root = std::env::temp_dir().join(format!("studio-project-{}", std::process::id()));
-        let original = Document::load(source)?;
-        for p in original
-            .watches
-            .iter()
-            .map(|w| w.file.clone())
-            .chain([source.join("maps/caldera.nav")])
-        {
-            let file = root.join(p.strip_prefix(source)?);
-            fs::create_dir_all(file.parent().unwrap())?;
-            fs::copy(p, file)?;
+        for venue in Venue::ALL {
+            let other = if venue == Venue::Caldera {
+                Venue::Fjell
+            } else {
+                Venue::Caldera
+            };
+            let original = Document::load(source, venue)?;
+            for p in original.watches.iter().map(|w| w.file.clone()) {
+                let file = root.join(p.strip_prefix(source)?);
+                fs::create_dir_all(file.parent().unwrap())?;
+                fs::copy(p, file)?;
+            }
+            let mut doc = Document::load(&root, venue)?;
+            let map = venue.file(&root, "json");
+            let nav = venue.file(&root, "nav");
+            let unrelated = other.file(&root, "json");
+            fs::write(&unrelated, b"leave intact")?;
+            let gun = root.join("config/weapons/rift.json");
+            let nav_original = fs::read(&nav)?;
+            let gun_original = fs::read(&gun)?;
+            let radius = doc.data.map.sites[0].radius;
+            doc.data.map.sites[0].radius += 0.1;
+            doc.checkpoint(false);
+            doc.save()?;
+            assert_eq!(Map::load(&map)?.sites[0].radius, radius + 0.1);
+            assert_eq!(fs::read(&nav)?, nav_original);
+            assert_eq!(fs::read(&gun)?, gun_original);
+            doc.undo(false);
+            doc.save()?;
+            assert_eq!(Map::load(&map)?.sites[0].radius, radius);
+            doc.data.map.sites[0].radius += 0.2;
+            doc.checkpoint(false);
+            fs::remove_file(&gun)?;
+            assert!(doc.save().is_err() && doc.conflict);
+            assert!(!gun.exists());
+            assert_eq!(Map::load(&map)?.sites[0].radius, radius);
+            assert_eq!(fs::read(unrelated)?, b"leave intact");
+            assert!(!other.file(&root, "nav").exists());
+            fs::remove_dir_all(&root)?;
         }
-        let mut doc = Document::load(&root)?;
-        let map = root.join("maps/caldera.json");
-        let nav = root.join("maps/caldera.nav");
-        let gun = root.join("config/weapons/rift.json");
-        let nav_original = fs::read(&nav)?;
-        let gun_original = fs::read(&gun)?;
-        let radius = doc.data.map.sites[0].radius;
-        doc.data.map.sites[0].radius += 0.1;
-        doc.checkpoint(false);
-        doc.save()?;
-        assert_eq!(Map::load(&map)?.sites[0].radius, radius + 0.1);
-        assert_eq!(fs::read(&nav)?, nav_original);
-        assert_eq!(fs::read(&gun)?, gun_original);
-        doc.undo(false);
-        doc.save()?;
-        assert_eq!(Map::load(&map)?.sites[0].radius, radius);
-        doc.data.map.sites[0].radius += 0.2;
-        doc.checkpoint(false);
-        fs::remove_file(&gun)?;
-        assert!(doc.save().is_err() && doc.conflict);
-        assert!(!gun.exists());
-        assert_eq!(Map::load(&map)?.sites[0].radius, radius);
-        fs::remove_dir_all(&root)?;
         Ok(())
     }
 }

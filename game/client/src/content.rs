@@ -1,5 +1,5 @@
 use anyhow::Result;
-use bw_shared::{Event, Level, Objects, Player, Range};
+use bw_shared::{Event, Level, Objects, Player, Range, Venue};
 use bw_weapons::{Catalog, Kind};
 use glam::{Mat4, Quat, Vec3, Vec4};
 use std::path::{Path, PathBuf};
@@ -27,13 +27,16 @@ pub struct Assets {
 }
 impl Assets {
     pub fn load(g: &mut Graphics, root: &Path, c: &Catalog) -> Result<Self> {
+        Self::load_at(g, root, c, Venue::default())
+    }
+    pub fn load_at(g: &mut Graphics, root: &Path, c: &Catalog, venue: Venue) -> Result<Self> {
         let mut files = Vec::<PathBuf>::new();
         let mut add = |name: &str| {
             files.push(root.join(format!("{name}.glb")));
             files.len() - 1
         };
-        let map = add("maps/caldera");
-        let machinery = add("models/caldera_drive");
+        let map = add(&format!("maps/{}", venue.key()));
+        let machinery = add(&format!("models/{}_drive", venue.key()));
         let effects = crate::fx::Models::load(&mut add);
         let target = add("models/target");
         let drum = add("models/drum");
@@ -66,6 +69,25 @@ impl Assets {
             check: 0.,
         })
     }
+    /// Decode both files before replacing either GPU mesh. The menu can stay
+    /// on the current arena if a build or hot export is incomplete.
+    pub fn switch(&mut self, g: &mut Graphics, root: &Path, venue: Venue) -> Result<()> {
+        let files = [
+            venue.file(root, "glb"),
+            root.join(format!("models/{}_drive.glb", venue.key())),
+        ];
+        let models = tide_assets::load_many(&files)?;
+        for ((id, path), model) in [self.map, self.machinery]
+            .into_iter()
+            .zip(files)
+            .zip(models)
+        {
+            self.stream.invalidate(id);
+            g.replace(id, model);
+            self.watch[id] = Watch::new(path);
+        }
+        Ok(())
+    }
     /// Keep the optional practice map out of the competitive working set.
     pub fn load_slipway(&mut self, g: &mut Graphics, root: &Path) -> Result<()> {
         if self.slipway.is_some() {
@@ -82,6 +104,7 @@ impl Assets {
         for ((slot, path), model) in ids.iter_mut().zip(paths).zip(models) {
             *slot = g.add(model);
             assert_eq!(*slot, self.watch.len());
+            assert_eq!(self.stream.register(), *slot);
             self.watch.push(Watch::new(path));
         }
         self.slipway = Some(ids);
@@ -138,8 +161,8 @@ impl Assets {
     }
     pub fn world(&self, scene: &mut Scene<'_>, l: &Level, o: &Objects) {
         match l.venue {
-            bw_shared::Venue::Caldera => scene.lightmap = Some(0),
-            bw_shared::Venue::Fjell => {
+            Venue::Caldera => scene.lightmap = Some(0),
+            Venue::Fjell => {
                 scene.lightmap = Some(1);
                 scene.sun = Vec3::new(-0.41, 0.71, -0.56).normalize();
                 scene.haze = 0.83;
@@ -390,7 +413,7 @@ pub fn targets(scene: &mut Scene<'_>, assets: &Assets, range: &Range) {
                     assets.target,
                     Mat4::from_scale_rotation_translation(
                         Vec3::new(1., scale, 1.),
-                        Quat::IDENTITY,
+                        Quat::from_rotation_y(range.stand_yaw(i)),
                         pos,
                     ),
                 )

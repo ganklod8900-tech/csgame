@@ -2,11 +2,12 @@
 //! A failed export leaves the previous valid rules, geometry and effects alive.
 use crate::fx;
 use anyhow::Result;
-use bw_shared::Level;
+use bw_shared::{Level, Venue};
 use bw_weapons::Catalog;
 use std::path::{Path, PathBuf};
 use tide_assets::{Stream, Watch};
 pub struct Changes {
+    venue: Venue,
     root: PathBuf,
     sources: Vec<Watch>,
     incoming: Stream<(Level, fx::Fx)>,
@@ -14,15 +15,12 @@ pub struct Changes {
     pending: bool,
 }
 impl Changes {
-    pub fn new(root: &Path) -> Self {
-        let mut sources: Vec<_> = [
-            "maps/caldera.json",
-            "config/particles.json",
-            "config/hitboxes.json",
-        ]
-        .into_iter()
-        .map(|p| Watch::new(root.join(p)))
-        .collect();
+    pub fn new(root: &Path, venue: Venue) -> Self {
+        let mut sources = vec![
+            Watch::new(venue.file(root, "json")),
+            Watch::new(root.join("config/particles.json")),
+            Watch::new(root.join("config/hitboxes.json")),
+        ];
         sources.extend(
             Catalog::FILES
                 .into_iter()
@@ -30,6 +28,7 @@ impl Changes {
         );
         Self {
             root: root.into(),
+            venue,
             sources,
             incoming: Stream::new(1),
             interval: 0.,
@@ -49,8 +48,9 @@ impl Changes {
             }
             if self.pending {
                 let root = self.root.clone();
+                let venue = self.venue;
                 self.pending = !self.incoming.request(0, move || {
-                    Ok((Level::load(&root)?, fx::Fx::new(&root, models)?))
+                    Ok((Level::load_at(&root, venue)?, fx::Fx::new(&root, models)?))
                 });
             }
         }
