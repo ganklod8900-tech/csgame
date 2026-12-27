@@ -76,6 +76,8 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             add('benchmarks/README.md')
         if win:
             add('tools/windows/MatchSetup.html', 'MatchSetup.html')
+            add('tools/windows/TickLab.html', 'TickLab.html')
+            add('docs/TICK_LAB.md')
             def batch(key,command):
                 lines = ['@echo off', 'setlocal EnableExtensions DisableDelayedExpansion',
                          'pushd "%~dp0" || exit /b 1', command, 'set "RESULT=%ERRORLEVEL%"',
