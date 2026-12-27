@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Breakwater — Tick Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#09151e;--panel:#11222e;--deep:#0c1d28;--line:#29404c;--mint:#64f1cb;--amber:#ffad73;--sky:#70b5ff;--fg:#edf4fa;--sub:#a5bac8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.48 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1200px;margin:auto;padding:22px clamp(16px,4vw,44px) 44px}
+header,.row,.tag,.actions,.legend,.caption,.time,.columns{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row,.caption,.time{justify-content:space-between}
+header{padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:26px}
+.tag,.status,.eyebrow{font-weight:750;font-size:12px;letter-spacing:.15em;text-transform:uppercase}
+.tag svg{width:34px;height:30px;color:var(--mint)}
+.status,.muted,.sub,footer,small,dt,.detail,.legend,summary{color:var(--sub)}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:clamp(31px,4.5vw,48px);line-height:1.12;letter-spacing:-.045em}
+h2{font-size:20px;letter-spacing:-.025em}
+h3{font-size:16px}
+p,dd,strong,span,b,button{overflow-wrap:anywhere}
+a,.mint,.eyebrow{color:var(--mint)}
+.amber{color:var(--amber)}
+.detail,small,dt,.legend,.sub,footer{font-size:13px}
+.actions{gap:9px}
+.file,button,summary{font:600 14px/1.42 "Segoe UI",Arial,sans-serif;cursor:pointer}
+.file,button{border:1px solid #3a586c;color:var(--fg);background:#182f3d;border-radius:7px;padding:10px 14px}
+.file{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:12px;background:var(--mint);border-color:var(--mint);color:var(--bg)}
+.file svg{width:18px;height:18px}
+.file input{position:absolute;width:100%;height:100%;inset:0;opacity:0;cursor:pointer}
+button:not(:disabled):hover{border-color:var(--mint)}
+.file:hover{background:#a1fae4}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible,.file:focus-within{outline:3px solid white;outline-offset:3px}
+.note{margin:18px 0;border:1px solid var(--line);background:var(--deep);border-radius:8px;padding:12px 16px}
+#source{color:var(--mint);font-weight:700}
+#message:not(:empty){border-left:3px solid var(--amber);padding:9px 14px;margin:14px 0;background:#3a2a24;color:#ffd4ad}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);border-radius:12px;border:1px solid var(--line);padding:18px 0}
+.stats>div{padding:0 clamp(12px,2.4vw,25px);border-left:1px solid var(--line)}
+.stats>div:first-child{border:0}
+.stats dt{font-weight:600}
+.stats dd{font-size:clamp(22px,2.65vw,34px);font-weight:680;line-height:1.28;margin:3px 0;letter-spacing:-.025em}
+.columns{margin-top:18px;align-items:stretch;gap:16px}
+.panel{min-width:0;border-radius:12px;background:var(--panel);border:1px solid var(--line);padding:clamp(14px,2.25vw,24px)}
+.columns>.panel{flex:1 1 398px}
+.timeline{margin-top:18px}
+.caption{gap:8px;margin-bottom:12px}
+.split{display:flex;height:11px;overflow:hidden;background:#213845;border-radius:4px;margin:12px 0 14px}
+.split span{display:block}
+.legend{gap:8px 14px}
+.dot{display:inline-block;vertical-align:1px;height:8px;width:8px;margin-right:7px;border-radius:2px}
+.times{margin:15px 0 8px}
+.time{padding:7px 0;border-top:1px solid var(--line);gap:4px 10px}
+.time dd{font-size:14px;font-weight:650}
+.time dt{display:flex;align-items:center}
+.yard{margin:16px 0}
+.track{position:relative;height:11px;margin:8px 0 2px;border-radius:3px;background:#253d4b}
+.track span{display:block;height:100%;background:var(--mint);border-radius:3px}
+.track .excess{background:var(--amber)}
+.tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:#f4fbff}
+.yard b{font-size:14px}
+#rounds{max-height:360px;overflow:auto;padding:3px;margin:12px -3px 0;scrollbar-color:#3b5967 transparent}
+.band{display:grid;grid-template-columns:90px 1fr 130px 124px;gap:14px;align-items:center;padding:10px 12px}
+.heading{font-size:12px;color:var(--sub);padding-top:0;padding-bottom:0}
+.round{width:100%;text-align:left;margin:4px 0;border-color:transparent;background:var(--deep);color:var(--fg)}
+.round .split{margin:0;height:14px}
+.round[aria-pressed="true"]{background:#193640;border-color:var(--mint)}
+#roundDetail{border-top:1px solid var(--line);padding-top:16px;margin-top:14px}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:14px;margin:14px 0}
+.chips dd{font-weight:660}
+details{margin-top:16px}
+summary{color:var(--mint)}
+details p{margin-top:10px}
+code{overflow-wrap:anywhere;color:#d5e6f3}
+footer{margin-top:22px}
+@media(max-width:810px){
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px}
+ .stats>div:nth-child(odd){border:0}
+ .band{grid-template-columns:68px 1fr 110px;gap:10px}
+ .band .reason{display:none}
+}
+@media(max-width:530px){
+ header{margin-bottom:18px}
+ .tag,.status{font-size:10px;gap:8px}
+ .file,button{padding:9px 11px;font-size:13px}
+ .stats dd{font-size:21px}
+ .detail,dt,small,.sub,.legend{font-size:12px}
+ .band{grid-template-columns:1fr auto;padding:8px}
+ .band .split{grid-row:2;grid-column:1/-1}
+ .band.heading{display:none}
+ .actions{gap:7px}
+ .status{display:none}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="tag"><svg viewBox="0 0 36 32" aria-hidden="true"><path fill="currentColor" d="M0 25 13 2h8L8 25zm13 0L26 2h8L21 25zm-10 3h27l-2 4H1z"/></svg>Breakwater <span class="sub">/</span> Tick Lab</div>
+  <span class="status">АНАЛИЗ СЕРВЕРА</span>
+</header>
+<div class="row">
+  <h1>Время тика</h1>
+  <div class="actions">
+    <label class="file"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V3M6 9l6-6 6 6M4 15v5h16v-5"/></svg>Открыть отчёт<input id="input" type="file" accept=".json,application/json"></label>
+    <button id="example" type="button">Пример</button>
+  </div>
+</div>
+<p id="message" role="alert"></p>
+<div class="note" role="status"><p id="source"></p><p id="context" class="sub"></p></div>
+<dl id="stats" class="stats"></dl>
+<div class="columns">
+  <section class="panel">
+    <div class="caption"><h2>Задержки сервера</h2><span id="target" class="detail"></span></div>
+    <div id="timing"></div>
+    <p class="detail" id="window"></p>
+    <dl id="clock" class="times"></dl>
+    <p class="detail">Опоздание старта измеряется до начала тика. Долгий тик определяется временем работы после старта. Один тик может попасть в обе группы.</p>
+  </section>
+  <section class="panel">
+    <div class="caption"><h2 id="peak"></h2><span id="peakContext" class="detail"></span></div>
+    <div id="breakdown"></div>
+    <h3>В среднем за тик</h3>
+    <div id="average"></div>
+    <p id="cpu" class="detail"></p>
+  </section>
+</div>
+<section class="timeline panel">
+  <div class="caption"><h2>Раунды</h2><div class="actions"><button type="button" id="jump">К пику</button><button type="button" id="save">Скачать CSV</button></div></div>
+  <p id="summary" class="sub"></p>
+  <div id="phaseKey" class="legend"></div>
+  <div id="rounds"></div>
+  <div id="roundDetail"></div>
+</section>
+<section class="panel timeline">
+  <h2>Обмен по UDP</h2>
+  <dl id="network" class="chips"></dl>
+  <p class="detail">Счётчики относятся ко всему серверу. Отклонённые сообщения и ошибки отправки не показывают долю потерь на пути к игроку. Пинг, джиттер и потери отдельного игрока доступны в игре по F3.</p>
+</section>
+<footer>
+  <p>Файлы открываются локально. Кнопка CSV сохраняет числовую сводку раундов без имён игроков и адресов.</p>
+  <details><summary>Как получить свой отчёт</summary>
+    <p>Создайте матч в <a href="./MatchSetup.html">Match Setup</a>, запустите Host.cmd и завершите сервер сочетанием Ctrl+C. В папке user/checks выберите сохранённый файл JSON с метриками сервера.</p>
+    <p>Другой вариант — откройте терминал в папке игры и выполните <code>.\breakwater-server.exe --bind 127.0.0.1:29370 --map fjell --metrics server-metrics.json</code>. После завершения процесса откройте server-metrics.json кнопкой вверху. Поддерживаются отчёты с разбивкой по раундам и сводки benchmarks/match.py.</p>
+    <p>В отчёте остаются последние 198 раундов. Если значение перцентиля раунда выходит за диапазон гистограммы, указана нижняя граница. Длительность фаз рассчитана по числу игровых тиков и заданной частоте симуляции.</p>
+  </details>
+</footer>
+</main>
+<!-- Server fields only, benchmarks/results/cadence-win64-2026-12-21/128-2-candidate.json -->
+<script type="application/json" id="fixture">{"tickrate":128,"mode":"Relay","snapshots":24205,"max_batch":3,"waiting_ticks":41,"final_ticks":257,"archived_ticks":0,"archived_rounds":0,"rounds":[{"match_id":1,"round":1,"attack":0,"score":[1,0],"reason":"Detonated","site":0,"first_tick":33,"last_tick":2602,"ticks":2570,"buy_ticks":320,"live_ticks":1226,"armed_ticks":768,"end_ticks":256,"received":25700,"sent":6425,"bytes":899161,"rejected":0,"joins":0,"snapshots":6425,"max_batch":3,"late_starts":4,"discarded_ticks":0,"over_budget":2,"receive_us":1776900,"simulation_us":67466,"replication_us":639410,"mean_tick_us":967.3326848249037,"peak_tick":935,"max_tick_us":25827,"p50_us":814,"p95_us":2056,"p99_us":3665,"overflow_samples":0},{"match_id":1,"round":2,"attack":0,"score":[1,1],"reason":"Disarmed","site":1,"first_tick":2603,"last_tick":4690,"ticks":2079,"buy_ticks":320,"live_ticks":1237,"armed_ticks":266,"end_ticks":256,"received":20726,"sent":5200,"bytes":728175,"rejected":0,"joins":0,"snapshots":5198,"max_batch":3,"late_starts":2,"discarded_ticks":0,"over_budget":1,"receive_us":1183259,"simulation_us":43923,"replication_us":410952,"mean_tick_us":788.8532948532934,"peak_tick":3501,"max_tick_us":19161,"p50_us":688,"p95_us":1809,"p99_us":3366,"overflow_samples":0},{"match_id":1,"round":3,"attack":1,"score":[2,1],"reason":"Disarmed","site":0,"first_tick":4691,"last_tick":6758,"ticks":2068,"buy_ticks":320,"live_ticks":1233,"armed_ticks":259,"end_ticks":256,"received":20680,"sent":5170,"bytes":723306,"rejected":0,"joins":0,"snapshots":5170,"max_batch":3,"late_starts":0,"discarded_ticks":0,"over_budget":1,"receive_us":1020273,"simulation_us":41804,"replication_us":368639,"mean_tick_us":692.7383945841392,"peak_tick":5400,"max_tick_us":10074,"p50_us":505,"p95_us":1757,"p99_us":3085,"overflow_samples":0},{"match_id":1,"round":4,"attack":1,"score":[3,1],"reason":"Timeout","site":null,"first_tick":6759,"last_tick":9638,"ticks":2880,"buy_ticks":320,"live_ticks":2304,"armed_ticks":0,"end_ticks":256,"received":28760,"sent":7200,"bytes":919448,"rejected":0,"joins":0,"snapshots":7200,"max_batch":3,"late_starts":4,"discarded_ticks":0,"over_budget":4,"receive_us":1629157,"simulation_us":70280,"replication_us":566009,"mean_tick_us":787.5180555555572,"peak_tick":7541,"max_tick_us":26374,"p50_us":495,"p95_us":1994,"p99_us":3579,"overflow_samples":0}],"ticks":9895,"rejected":0,"source_rejections":0,"shared_ip_inputs":0,"received":96755,"receive_yields":114,"continued_use_ticks":1,"expired_uses":0,"send_errors":0,"receive_us":5708539,"socket_read_us":5469678,"packet_handling_us":206129,"longest_read_us":26094,"longest_handler_us":2831,"simulation_us":224357,"replication_us":2004269,"sent":24229,"voice_frames":0,"voice_deliveries":0,"bytes":3289297,"full_bytes":9354203,"delta_bytes":1807818,"joins":11,"thread_cpu_us":4480000,"cpu_samples":9895,"peak_tick":7541,"peak_receive_us":26107,"peak_packets":1,"peak_socket_read_us":26094,"peak_packet_handling_us":11,"peak_simulation_us":22,"peak_replication_us":244,"peak_tick_cpu_us":20000,"peak_cpu_known":true,"max_tick_us":26374,"mean_tick_us":803.0402223345124,"p50_us":682,"p95_us":1905,"p99_us":3481,"over_budget":8,"late_starts":10,"discarded_ticks":0,"peak_lag_us":19687,"actual_hz":127.99835731560356}</script>
+<script id="logic">
+'use strict';
+const MODES = {Relay:'Реле', Deathmatch:'Каждый за себя', TeamDeathmatch:'Командный бой', Training:'Тренировка'};
+const OUTCOMES = {Elimination:'Устранение', Timeout:'Время', Disarmed:'Обезвреживание', Detonated:'Срабатывание', Score:'Лимит очков', Draw:'Ничья'};
+const PHASES = ['buy_ticks','live_ticks','armed_ticks','end_ticks'];
+const SPANS = ['receive_us','simulation_us','replication_us'];
+const PCTS = ['p50_us','p95_us','p99_us'];
+const SHARED = ['ticks','peak_tick','max_tick_us','late_starts','over_budget','discarded_ticks',
+    'received','sent','bytes','rejected','joins','snapshots','max_batch', ...SPANS];
+const ROUND = ['match_id','round','attack','first_tick','last_tick','overflow_samples',...PHASES];
+const GLOBAL = ['waiting_ticks','final_ticks','archived_ticks','archived_rounds','send_errors',
+    'socket_read_us','packet_handling_us','peak_packets','peak_socket_read_us','peak_packet_handling_us',
+    'peak_lag_us','peak_tick_cpu_us','thread_cpu_us','cpu_samples',...SPANS.map(k=>'peak_'+k)];
+const num = (n, places=0) => n.toLocaleString('ru-RU',{minimumFractionDigits:places,maximumFractionDigits:places});
+const ms = (us, places=3) => us===null ? '≥ 65,536' : num(us/1000,places);
+const sum = (o,keys) => keys.reduce((s,k)=>s+o[k],0);
+const nat = n => Number.isSafeInteger(n) && n>=0;
+const decimal = n => Number.isFinite(n) && n>=0;
+function ensure(test,where) {
+    if (!test) throw new Error('Проверьте формат отчёта. Ошибка в поле «'+where+'».');
+}
+function fields(o,keys) {
+    for (const k of keys) ensure(nat(o[k]),k);
+}
+function validateTimes(o,round) {
+    fields(o,SHARED);
+    ensure(o.ticks>0 && o.peak_tick>0 && o.over_budget<=o.ticks && o.late_starts<=o.ticks,'ticks');
+    ensure(decimal(o.mean_tick_us) && o.mean_tick_us<=o.max_tick_us+1e-6,'mean_tick_us');
+    let last = 0;
+    for (const k of PCTS) {
+        const v = o[k];
+        if (round && v===null) {
+            ensure(o.overflow_samples>0 && o.max_tick_us>=65536,k);
+            last=Infinity;
+        } else {
+            ensure(nat(v) && v>=last && v<=o.max_tick_us && (!round || v<65536),k);
+            last=v;
+        }
+    }
+}
+function decode(data) {
+    const m = data?.server ?? data;
+    if (!m || !Array.isArray(m.rounds) || m.rounds.length>198 || ![64,128].includes(m.tickrate)) {
+        throw new Error('Нужен JSON выделенного сервера с раундами или отчёт match.py. Выберите файл из user/checks.');
+    }
+    ensure(typeof m.mode==='string' && Object.hasOwn(MODES,m.mode),'mode');
+    ensure(decimal(m.actual_hz),'actual_hz');
+    fields(m,GLOBAL);
+    validateTimes(m,false);
+    ensure(m.cpu_samples<=m.ticks && typeof m.peak_cpu_known==='boolean','cpu_samples');
+    ensure(m.peak_tick<=m.ticks && m.max_batch<=10,'peak_tick');
+    // The host truncates each of its three phase times separately to whole microseconds.
+    const skew=m.max_tick_us-sum(m,SPANS.map(k=>'peak_'+k));
+    ensure((skew>=0 && skew<=2) || m.max_tick_us===4294967295,'peak_receive_us');
+    let end=0, accounted=m.waiting_ticks+m.final_ticks+m.archived_ticks;
+    for (const r of m.rounds) {
+        ensure(r && typeof r==='object','rounds');
+        fields(r,ROUND);
+        validateTimes(r,true);
+        ensure(r.attack<2 && [null,0,1].includes(r.site),'site');
+        ensure(r.reason===null || (typeof r.reason==='string' && Object.hasOwn(OUTCOMES,r.reason)),'reason');
+        ensure(Array.isArray(r.score) && r.score.length===2 && r.score.every(nat),'score');
+        ensure(r.first_tick>end && r.first_tick<=r.peak_tick && r.peak_tick<=r.last_tick &&
+               r.last_tick<=m.ticks && r.last_tick-r.first_tick+1>=r.ticks,'first_tick');
+        ensure(r.ticks===sum(r,PHASES) && r.max_tick_us<=m.max_tick_us &&
+               r.max_batch<=m.max_batch && r.overflow_samples<=r.ticks,'rounds');
+        accounted+=r.ticks;
+        end=r.last_tick;
+    }
+    ensure(accounted===m.ticks,'waiting_ticks');
+    for (const k of ['over_budget','discarded_ticks','late_starts','sent','received','snapshots','bytes',...SPANS]) {
+        ensure(m.rounds.reduce((total,r)=>total+r[k],0)<=m[k],k);
+    }
+    return m;
+}
+function parseText(text) {
+    let value;
+    try { value=JSON.parse(text.replace(/^\uFEFF/,'')); }
+    catch { throw new Error('Не удалось прочитать JSON. Проверьте, что сервер закончил сохранение файла.'); }
+    return decode(value);
+}
+function peakRound(m) {
+    return m.rounds.findIndex(r=>r.peak_tick===m.peak_tick);
+}
+function peakPhase(r) {
+    // Waiting ticks can interrupt a round. They have no position in the phase counters.
+    if (r.last_tick-r.first_tick+1!==r.ticks) return -1;
+    let at=r.peak_tick-r.first_tick;
+    for (const [index,key] of PHASES.entries()) {
+        if (at<r[key]) return index;
+        at-=r[key];
+    }
+    return -1;
+}
+function verdict(r) {
+    return r.reason===null ? 'Без итога' : OUTCOMES[r.reason];
+}
+function csv(m) {
+    // Only known numbers and fixed game enums. No file names, player names or arbitrary metadata.
+    const keys=['tickrate','mode','match_id','round','attack','site','reason','score0','score1',
+        'first_tick','last_tick',...PHASES,'mean_tick_us',...PCTS,'overflow_samples',...SHARED];
+    const rows=m.rounds.map(r=>{
+        const row={...r,tickrate:m.tickrate,mode:m.mode,score0:r.score[0],score1:r.score[1]};
+        return keys.map(k=>row[k]??'').join(',');
+    });
+    return [keys.join(','),...rows].join('\r\n')+'\r\n';
+}
+</script>
+<script id="view">
+const get=id=>document.getElementById(id);
+const sea=['#70b5ff','#64f1cb','#ffad73'];
+const phaseColors=['#70b5ff','#64f1cb','#ffad73','#758999'];
+const phaseNames=['Покупка','Бой','После установки','Перерыв'];
+const segmentNames=['Приём','Симуляция','Передача снимков'];
+const milliseconds=v=>ms(v)+' мс';
+const seconds=(ticks,hz)=>num(ticks/hz,1)+' с';
+let active,selected,loadId=0;
+function add(parent,tag,text,style) {
+    const n=document.createElement(tag);
+    if (style) n.className=style;
+    if (text!==undefined) n.textContent=text;
+    parent.append(n);
+    return n;
+}
+function field(parent,label,value,note,style) {
+    const wrap=add(parent,'div');
+    add(wrap,'dt',label);
+    add(wrap,'dd',value,style);
+    if (note) add(wrap,'small',note);
+}
+function time(parent,label,value,color) {
+    const row=add(parent,'div',undefined,'time');
+    const dt=add(row,'dt');
+    if(color) add(dt,'span','','dot').style.background=color;
+    add(dt,'span',label);
+    add(row,'dd',value);
+}
+function bar(parent,values,colors,scale) {
+    const track=add(parent,'span',undefined,'split');
+    track.setAttribute('aria-hidden','true');
+    for(let i=0;i<values.length;i++) {
+        const part=add(track,'span');
+        part.style.width=(scale>0?100*values[i]/scale:0)+'%';
+        part.style.background=colors[i];
+    }
+}
+function partition(id,values,extra) {
+    const parent=get(id);
+    parent.replaceChildren();
+    bar(parent,values,sea,values.reduce((a,b)=>a+b,0));
+    const list=add(parent,'dl',undefined,'times');
+    values.forEach((v,i)=>time(list,segmentNames[i],milliseconds(v),sea[i]));
+    if (extra) add(parent,'p',extra,'detail').style.marginBottom='18px';
+}
+function timings(m,period) {
+    const block=get('timing');
+    block.replaceChildren();
+    get('target').textContent='Бюджет '+ms(period,4)+' мс';
+    const scale=Math.max(period*1.17,m.max_tick_us);
+    for(const [name,n] of [['Медиана',m.p50_us],['95-й процентиль',m.p95_us],
+                           ['99-й процентиль',m.p99_us],['Пик',m.max_tick_us]]) {
+        const row=add(block,'div',undefined,'yard');
+        const caption=add(row,'div',undefined,'row');
+        add(caption,'span',name,'detail');
+        add(caption,'b',milliseconds(n),n>period?'amber':'');
+        const track=add(row,'div',undefined,'track');
+        track.setAttribute('aria-hidden','true');
+        add(track,'span',undefined,n>period?'excess':'').style.width=100*n/scale+'%';
+        add(track,'i',undefined,'tick').style.left=100*period/scale+'%';
+    }
+    get('window').textContent='Белая черта обозначает бюджет. Для медианы и перцентилей взяты последние '+
+        num(Math.min(16384,m.ticks))+' тиков. Пик относится ко всему запуску.';
+    const clock=get('clock');
+    clock.replaceChildren();
+    time(clock,'Старт позже на целый тик или больше',num(m.late_starts));
+    time(clock,'Наибольшее опоздание',milliseconds(m.peak_lag_us));
+    time(clock,'Пропущено интервалов',num(m.discarded_ticks));
+    get('peak').textContent='Пик на тике '+num(m.peak_tick);
+    const i=peakRound(m);
+    get('peakContext').textContent=i<0?'Вне сохранённых раундов':
+        'Матч '+m.rounds[i].match_id+' · раунд '+m.rounds[i].round;
+    const cpu=m.peak_cpu_known ? milliseconds(m.peak_tick_cpu_us) : 'нет замера';
+    partition('breakdown',SPANS.map(k=>m['peak_'+k]),
+        'Пакетов на входе '+num(m.peak_packets)+'. Время чтения сокета '+milliseconds(m.peak_socket_read_us)+
+        ', обработка пакетов '+milliseconds(m.peak_packet_handling_us)+'. Время потока на CPU — '+cpu+'.');
+    partition('average',SPANS.map(k=>m[k]/m.ticks));
+    get('cpu').textContent=(m.cpu_samples?'Среднее время потока на CPU — '+milliseconds(m.thread_cpu_us/m.cpu_samples)+
+        ' по '+num(m.cpu_samples)+' замерам. ':'Замеры CPU недоступны. ')+
+        'Длительности этапов включают ожидание и паузы планировщика. У часов CPU в Windows разрешение может быть грубее одного тика.';
+}
+function selectRound(index) {
+    const m=active, r=m.rounds[index], block=get('roundDetail');
+    const buttons=get('rounds').querySelectorAll('button');
+    if(selected>=0 && buttons[selected]) buttons[selected].setAttribute('aria-pressed','false');
+    selected=index;
+    block.replaceChildren();
+    block.hidden=!r;
+    if(!r) return;
+    buttons[index].setAttribute('aria-pressed','true');
+    const caption=add(block,'div',undefined,'caption');
+    add(caption,'h3','Матч '+r.match_id+' · раунд '+r.round+' · '+r.score.join(' – '));
+    add(caption,'span',verdict(r)+(r.site===null?'':' · '+['A','B'][r.site])+' · '+seconds(r.ticks,m.tickrate),'mint');
+    const at=peakPhase(r);
+    add(block,'p',at>=0 ? 'Пик в фазе «'+phaseNames[at]+'».' :
+        'В раунде были паузы ожидания. По сводке нельзя определить фазу пика.','detail');
+    const phases=add(block,'dl',undefined,'chips');
+    PHASES.forEach((k,i)=>field(phases,phaseNames[i],seconds(r[k],m.tickrate)));
+    const perf=add(block,'dl',undefined,'chips');
+    field(perf,'Среднее',milliseconds(r.mean_tick_us));
+    field(perf,'P95',milliseconds(r.p95_us));
+    field(perf,'P99',milliseconds(r.p99_us));
+    field(perf,'Пиковый тик № '+num(r.peak_tick),milliseconds(r.max_tick_us),null,r.max_tick_us>1e6/m.tickrate?'amber':'');
+    field(perf,'Долгих тиков',num(r.over_budget));
+    field(perf,'Поздних стартов',num(r.late_starts));
+    const stage=SPANS.map((k,i)=>segmentNames[i].toLowerCase()+' '+milliseconds(r[k]/r.ticks)).join(', ');
+    add(block,'p','За тик в среднем '+stage+'. Тики '+num(r.first_tick)+'–'+num(r.last_tick)+
+        '. Пропущено интервалов '+num(r.discarded_ticks)+'.','detail');
+    if(r.overflow_samples) add(block,'p','За пределами гистограммы '+num(r.overflow_samples)+' замеров.','amber');
+}
+function rounds(m,period) {
+    const area=get('rounds'), legend=get('phaseKey'), total=m.rounds.length;
+    const peak=peakRound(m);
+    area.replaceChildren();
+    legend.replaceChildren();
+    get('jump').disabled=peak<0;
+    get('save').disabled=!total;
+    get('summary').textContent=(total?'Выберите раунд для разбора. В отчёте '+total+' из '+num(total+m.archived_rounds)+'. ':
+        'В отчёте нет сохранённых раундов. ')+
+        'Тики ожидания '+num(m.waiting_ticks)+', итогового экрана '+num(m.final_ticks)+', прежних раундов '+num(m.archived_ticks)+'.';
+    if (total) {
+        legend.style.marginTop='14px';
+        phaseNames.forEach((name,i)=>{
+            const item=add(legend,'span');
+            add(item,'span',undefined,'dot').style.background=phaseColors[i];
+            add(item,'span',name);
+        });
+        const h=add(area,'div',undefined,'band heading');
+        add(h,'span','Матч / раунд');
+        add(h,'span','Длительность фаз');
+        add(h,'span','Исход','reason');
+        add(h,'span','Пиковый тик');
+        const scale=Math.max(...m.rounds.map(r=>r.ticks));
+        m.rounds.forEach((r,i)=>{
+            const btn=add(area,'button',undefined,'band round');
+            btn.type='button';
+            btn.setAttribute('aria-pressed','false');
+            btn.setAttribute('aria-label','Матч '+r.match_id+', раунд '+r.round+', '+seconds(r.ticks,m.tickrate)+', '+verdict(r)+', пик '+milliseconds(r.max_tick_us));
+            btn.setAttribute('aria-controls','roundDetail');
+            add(btn,'b',r.match_id+' / '+r.round);
+            bar(btn,PHASES.map(k=>r[k]),phaseColors,scale);
+            add(btn,'span',verdict(r),'reason detail');
+            add(btn,'span',milliseconds(r.max_tick_us),r.max_tick_us>period?'amber':'');
+            btn.addEventListener('click',()=>selectRound(i));
+        });
+    }
+    selected=-1;
+    selectRound(peak>=0?peak:(total?0:-1));
+    area.scrollTop=0;
+    if(peak>=0) {
+        const focus=area.querySelectorAll('button')[peak];
+        if(focus.offsetTop-area.offsetTop+focus.offsetHeight>area.clientHeight) {
+            area.scrollTop=focus.offsetTop-area.offsetTop-area.clientHeight+focus.offsetHeight;
+        }
+    }
+}
+function display(m,label,example=false) {
+    active=m;
+    get('message').textContent='';
+    get('source').textContent=label;
+    get('context').textContent=(example?'Архивный прогон от 21.12.2026 · Win64 под Wine 10 · AMD EPYC 7763 · квота 2 ядра · 10 клиентов. ':'')+
+        MODES[m.mode]+' · '+m.tickrate+' Гц · '+num(m.ticks)+' тиков за запуск.';
+    const period=1e6/m.tickrate;
+    const top=get('stats');
+    top.replaceChildren();
+    field(top,'Частота сервера',num(m.actual_hz,2)+' Гц','Цель '+m.tickrate+' Гц','mint');
+    field(top,'Среднее время',milliseconds(m.mean_tick_us),'Все тики');
+    field(top,'Пик',milliseconds(m.max_tick_us),'Тик № '+num(m.peak_tick),m.max_tick_us>period?'amber':'');
+    field(top,'Долгие тики',num(m.over_budget),num(100*m.over_budget/m.ticks,2)+' % от всех тиков',m.over_budget?'amber':'');
+    timings(m,period);
+    rounds(m,period);
+    const net=get('network');
+    net.replaceChildren();
+    for (const [name,value] of [['Входящих',m.received],['Отправлено',m.sent],['Отклонено',m.rejected],
+         ['Ошибок отправки',m.send_errors],['Снимков мира',m.snapshots],['Снимков за тик, пик',m.max_batch]]) {
+        field(net,name,num(value));
+    }
+    field(net,'Трафик на выходе',num(m.bytes/1048576,2)+' МиБ');
+    field(net,'Входов в игру',num(m.joins));
+}
+function showExample() {
+    ++loadId;
+    display(parseText(get('fixture').textContent),'Пример · Caldera 07 · замер 128-2-candidate',true);
+}
+async function openFile(file) {
+    if(!file) return;
+    const id=++loadId;
+    try {
+        if(file.size>2*1024*1024) throw new Error('Выберите файл JSON размером до 2 МиБ.');
+        const data=await file.text();
+        if(id!==loadId) return;
+        display(parseText(data),file.name);
+    } catch (e) {
+        if(id===loadId) get('message').textContent=e.message+' На экране остаётся предыдущий отчёт.';
+    }
+}
+get('input').addEventListener('change',e=>{
+    const file=e.target.files[0];
+    e.target.value='';
+    openFile(file);
+});
+get('example').addEventListener('click',showExample);
+get('jump').addEventListener('click',()=>{
+    const i=peakRound(active);
+    if(i<0) return;
+    selectRound(i);
+    const btn=get('rounds').querySelectorAll('button')[i];
+    btn.focus();
+    btn.scrollIntoView({block:'nearest'});
+});
+get('save').addEventListener('click',()=>{
+    if(!active.rounds.length) return;
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([csv(active)],{type:'text/csv;charset=utf-8'}));
+    a.download='breakwater-'+active.tickrate+'hz-rounds.csv';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+});
+showExample();</script>
+</body>
+</html>
