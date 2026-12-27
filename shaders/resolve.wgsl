@@ -53,7 +53,7 @@ fn occlude(pos:vec2<f32>,px:vec2<f32>,w:vec3<f32>,n:vec3<f32>)->f32{
     }
     return clamp(1.-value*.248,.54,1.);
 }
-fn ssr(w:vec3<f32>,ray:vec3<f32>,px:vec2<f32>)->vec4<f32>{
+fn ssr(w:vec3<f32>,ray:vec3<f32>,px:vec2<f32>,rough:f32)->vec4<f32>{
     var walk=w;
     for(var j=0;j<16;j++){
         walk+=ray*(.11+f32(j)*.065);
@@ -61,10 +61,22 @@ fn ssr(w:vec3<f32>,ray:vec3<f32>,px:vec2<f32>)->vec4<f32>{
         let uv=p.xy/p.w*vec2(.5,-.5)+.5;
         if any(uv<=vec2(.01))||any(uv>=vec2(.99))||p.w<=0.{break;}
         let z=read_z(uv/px);
-        if z<.07{continue;}
+        if z<.07||z>=1.{continue;}
         let delta=length(walk-frame.eye_time.xyz)-length(world(uv,z)-frame.eye_time.xyz);
-        if delta>0.&&delta<.17+f32(j)*.02{
-            return vec4(sample_color(uv),.32*(1.-f32(j)/16.));
+        let thickness=.17+f32(j)*.02;
+        if delta>0.&&delta<thickness{
+            // Fade uncertain intersections and reject rays emerging from a wall.
+            let normal=textureLoad(surface,vec2<i32>(uv/px),0).rgb*2.-1.;
+            let facing=smoothstep(.02,.44,-dot(normal,ray));
+            let edge=min(uv,vec2(1.)-uv);
+            let confidence=facing*smoothstep(.01,.075,min(edge.x,edge.y))
+                *smoothstep(0.,.03,delta)*(1.-smoothstep(.45,1.,delta/thickness));
+            if confidence<=0.{break;}
+            // Roughness widens the reflected footprint as the ray travels.
+            let r=px*(.5+rough*rough*(4.+f32(j)));
+            let s=r*vec2(-1.,1.);
+            let reflected=(sample_color(uv-r)+sample_color(uv+r)+sample_color(uv-s)+sample_color(uv+s))*.25;
+            return vec4(reflected,confidence*(1.-f32(j)/16.));
         }
     }
     return vec4(0.);
@@ -120,9 +132,11 @@ fn film(x:vec3<f32>)->vec3<f32>{
         let n=normalize(aux.rgb*2.-1.);
         if z>.07{
             if (flags&2u)!=0u{c*=occlude(p.xy,px,w,n);}
-            if (flags&4u)!=0u&&aux.a<.39{
-                let reflection=ssr(w+n*.04,reflect(dir,n),px);
-                c=mix(c,reflection.rgb,reflection.a);
+            if (flags&4u)!=0u&&aux.a<.46{
+                let reflection=ssr(w+n*.04,reflect(dir,n),px,aux.a);
+                let fresnel=.07+.36*pow(1.-clamp(dot(-dir,n),0.,1.),4.);
+                let gloss=1.-smoothstep(.17,.46,aux.a);
+                c=mix(c,reflection.rgb,reflection.a*gloss*fresnel);
             }
         }
     }
