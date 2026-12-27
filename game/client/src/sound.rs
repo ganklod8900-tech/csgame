@@ -1,5 +1,5 @@
 use anyhow::Result;
-use bw_shared::{Event, Level};
+use bw_shared::{Event, Level, Venue};
 use glam::Vec3;
 use std::path::Path;
 use tide_audio::{Audio, Bank, Bus, Id, Levels, Listener, Play};
@@ -9,8 +9,10 @@ use tide_physics::Surface;
 pub struct Sound {
     output: Audio,
     shots: [Id; 8],
-    step: [[Id; 3]; 4],
-    impact: [Id; 4],
+    step: [[Id; 3]; 5],
+    beds: [Id; 2],
+    mountain: Option<bool>,
+    impact: [Id; 5],
     reload: Id,
     detonate: Id,
     smoke: Id,
@@ -26,8 +28,9 @@ pub struct Sound {
     next: f32,
     slot: usize,
 }
-fn index(surface: Surface) -> usize {
+fn index(surface: Surface, snow: bool) -> usize {
     match surface {
+        Surface::Stone if snow => 4,
         Surface::Stone => 0,
         Surface::Wood => 1,
         Surface::Metal => 2,
@@ -52,8 +55,8 @@ impl Sound {
     ) -> Result<(Self, Option<tide_audio::Offline>)> {
         let bank = Bank::load(&root.join("sounds"))?;
         let mut shots = [Id::default(); 8];
-        let mut step = [[Id::default(); 3]; 4];
-        let mut impact = [Id::default(); 4];
+        let mut step = [[Id::default(); 3]; 5];
+        let mut impact = [Id::default(); 5];
         for (i, key) in [
             "rift", "aster", "kestrel", "flux", "quarry", "fin", "throw", "throw",
         ]
@@ -62,17 +65,20 @@ impl Sound {
         {
             shots[i] = bank.id(key)?;
         }
-        for (i, key) in ["stone", "wood", "metal", "glass"].into_iter().enumerate() {
+        for (i, key) in ["stone", "wood", "metal", "glass", "snow"]
+            .into_iter()
+            .enumerate()
+        {
             impact[i] = bank.id(&format!("impact_{key}"))?;
             for (j, step) in step[i].iter_mut().enumerate() {
                 *step = bank.id(&format!("step_{key}{j}"))?;
             }
         }
-        let mut coast = Play::new(bank.id("coast")?, Bus::Ambience, 0.21);
-        coast.repeat = true;
         let mut sink = None;
         let sound = Self {
             shots,
+            beds: [bank.id("coast")?, bank.id("summit")?],
+            mountain: None,
             step,
             impact,
             reload: bank.id("reload")?,
@@ -101,10 +107,15 @@ impl Sound {
             levels,
             ..Default::default()
         });
-        sound.output.play(coast);
         Ok((sound, sink))
     }
-    pub fn ears(&mut self, cam: Camera, levels: Levels) {
+    pub fn ears(&mut self, cam: Camera, levels: Levels, venue: Venue, practice: bool) {
+        let mountain = venue == Venue::Fjell && !practice;
+        if self.mountain != Some(mountain)
+            && self.output.ambience(self.beds[usize::from(mountain)], 0.21)
+        {
+            self.mountain = Some(mountain);
+        }
         self.ear = cam.eye;
         self.output.update(Listener {
             origin: cam.eye,
@@ -170,7 +181,13 @@ impl Sound {
                 let v = if own == source { 0.38 } else { 1.16 };
                 (
                     point(source, pos + Vec3::Y * 0.07),
-                    Play::new(self.step[index(surface)][self.seq % 3], Bus::Steps, v),
+                    Play::new(
+                        self.step
+                            [index(surface, self.mountain == Some(true) && pos.y.abs() < 0.08)]
+                            [self.seq % 3],
+                        Bus::Steps,
+                        v,
+                    ),
                 )
             }
             Event::Impact {
@@ -180,7 +197,14 @@ impl Sound {
                 ..
             } => (
                 Some(point + normal * 0.04),
-                Play::new(self.impact[index(surface)], Bus::Effects, 0.53),
+                Play::new(
+                    self.impact[index(
+                        surface,
+                        self.mountain == Some(true) && normal.y > 0.9 && point.y.abs() < 0.08,
+                    )],
+                    Bus::Effects,
+                    0.53,
+                ),
             ),
             Event::Reload { source, pos } => (
                 point(source, pos),

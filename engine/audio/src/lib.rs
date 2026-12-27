@@ -330,8 +330,64 @@ impl Voice {
         Some(value * self.volume)
     }
 }
+// Two looping tracks outside the spatial voice budget. No allocation, file
+// access or phase reset when the player reverses a transition from the menu.
+#[derive(Default, Clone, Copy)]
+struct Bed {
+    id: Option<Id>,
+    cursor: usize,
+    mix: f32,
+    gain: f32,
+}
+const FADE_FRAMES: usize = RATE as usize / 3;
+#[derive(Default)]
+struct Background {
+    beds: [Bed; 2],
+    current: usize,
+}
+impl Background {
+    fn select(&mut self, id: Id, gain: f32) {
+        if let Some(i) = self.beds.iter().position(|b| b.id == Some(id)) {
+            self.current = i;
+            self.beds[i].gain = gain;
+            return;
+        }
+        // If there is a third request mid-fade, keep the louder of the old pair.
+        self.current = usize::from(self.beds[0].mix > self.beds[1].mix);
+        self.beds[self.current] = Bed {
+            id: Some(id),
+            gain,
+            ..Bed::default()
+        };
+    }
+    #[inline]
+    fn next(&mut self, data: &Library, levels: Levels) -> f32 {
+        let mut sample = 0.;
+        for (i, b) in self.beds.iter_mut().enumerate() {
+            let Some(id) = b.id else { continue };
+            let step = 1. / FADE_FRAMES as f32;
+            b.mix = if i == self.current {
+                (b.mix + step).min(1.)
+            } else {
+                (b.mix - step).max(0.)
+            };
+            if b.mix == 0. {
+                b.id = None;
+                continue;
+            }
+            let audio = &data.samples[id.0];
+            sample += audio[b.cursor] * b.gain * b.mix;
+            b.cursor += 1;
+            if b.cursor == audio.len() {
+                b.cursor = 0;
+            }
+        }
+        sample * 0.707 * levels.gain(Bus::Ambience)
+    }
+}
 pub struct Mixer {
     data: Library,
+    background: Background,
     active: Vec<Voice>,
     ears: Listener,
     radio: tide_voice::Playout,
@@ -348,6 +404,7 @@ impl Mixer {
             last: [0.; 2],
             phase: 0,
             data: bank.data,
+            background: Background::default(),
             active: Vec::with_capacity(LIMIT),
             ears: Listener::default(),
         }
@@ -390,7 +447,7 @@ impl Mixer {
         self.active.push(Voice::new(play, route))
     }
     pub fn frame(&mut self) -> [f32; 2] {
-        let mut s = Vec2::ZERO;
+        let mut s = Vec2::splat(self.background.next(&self.data, self.ears.levels));
         self.active.retain_mut(|v| {
             if let Some(y) = v.next(&self.data) {
                 s += y;
@@ -417,6 +474,7 @@ impl Mixer {
 }
 enum Command {
     Ears(Listener),
+    Background(Id, f32),
     Start(Play),
     Reset,
 }
@@ -444,6 +502,11 @@ fn pump(mixer: &mut Mixer, rx: &Receiver<Command>) {
     for cmd in rx.try_iter().take(384) {
         match cmd {
             Command::Ears(ears) => mixer.listen(ears),
+            Command::Background(id, gain) => {
+                if id.0 < mixer.data.samples.len() && gain.is_finite() {
+                    mixer.background.select(id, gain.clamp(0., 3.));
+                }
+            }
             Command::Start(fx) => mixer.start(fx),
             Command::Reset => mixer.active.retain(|v| v.play.repeat),
         }
@@ -498,6 +561,10 @@ impl Audio {
     pub fn update(&self, listener: Listener) {
         let _ = self.tx.try_send(Command::Ears(listener));
     }
+    /// Retry next frame if the bounded output queue is currently full.
+    pub fn ambience(&self, id: Id, gain: f32) -> bool {
+        self.tx.try_send(Command::Background(id, gain)).is_ok()
+    }
     pub fn clear_oneshots(&self) {
         let _ = self.tx.try_send(Command::Reset);
     }
@@ -543,6 +610,53 @@ mod tests {
     use super::*;
     fn load() -> Bank {
         Bank::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/sounds")).unwrap()
+    }
+    #[test]
+    fn background_crossfades_without_losing_phase_or_occupying_a_spatial_voice() {
+        let bank = load();
+        let [coast, summit] = ["coast", "summit"].map(|key| bank.id(key).unwrap());
+        let (output, mut offline) = Audio::offline(bank);
+        let mut block = vec![[0.; 2]; FADE_FRAMES + 8];
+        assert!(output.ambience(coast, 0.21));
+        offline.fill(&mut block);
+        assert!(block.iter().any(|f| f[0].abs() > 0.003));
+        assert!(output.ambience(summit, 0.21));
+        output.clear_oneshots();
+        offline.fill(&mut block[..FADE_FRAMES / 2]);
+        for b in offline.mixer.background.beds {
+            assert!((b.mix - 0.5).abs() < 0.001);
+        }
+        assert!(output.ambience(coast, 0.21));
+        offline.fill(&mut block);
+        let background = &offline.mixer.background;
+        let retained = background.beds[background.current];
+        assert_eq!(retained.id, Some(coast));
+        assert_eq!(retained.cursor, 2 * block.len() + FADE_FRAMES / 2);
+        assert!(background.beds[1 - background.current].id.is_none());
+        assert!(offline.mixer.active.is_empty());
+        let mut ears = Listener::default();
+        ears.levels.ambience = 0.;
+        output.update(ears);
+        offline.fill(&mut block);
+        assert!(block.iter().all(|f| *f == [0.; 2]));
+    }
+
+    #[test]
+    fn summit_loop_has_no_seam_and_is_quieter_than_nearby_footsteps() {
+        let bank = load();
+        let wind = &bank.data.samples[bank.id("summit").unwrap().0];
+        assert_eq!(wind.len(), 16 * RATE as usize);
+        assert!((wind[0] - wind[wind.len() - 1]).abs() < 0.02);
+        let count = RATE as usize / 8;
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        let peak = wind.chunks_exact(count).map(rms).fold(0.0_f32, f32::max);
+        let levels = Levels::default();
+        let bed = peak * 0.21 * levels.gain(Bus::Ambience);
+        for key in ["step_snow0", "step_snow1", "step_snow2"] {
+            let step = &bank.data.samples[bank.id(key).unwrap().0];
+            let near = rms(&step[..count]) * 0.38 * levels.gain(Bus::Steps);
+            assert!(near > 3.16 * bed, "{key}: {near} vs {bed}");
+        }
     }
     #[test]
     fn offline_blocks_follow_the_same_listener_events_and_samples_as_mixer() {

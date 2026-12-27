@@ -820,7 +820,7 @@ impl Game {
                 None
             };
             if let Some(sound) = self.sound.as_mut() {
-                sound.ears(scene.camera, self.prefs.audio);
+                sound.ears(scene.camera, self.prefs.audio, self.level.venue, false);
             }
             let tab = self.front.tab;
             let mut choice = None;
@@ -1083,7 +1083,12 @@ impl Game {
         let own = if first { spectator as u8 } else { u8::MAX };
         let overview = self.replay.as_ref().is_some_and(Playback::map);
         if let Some(sound) = &mut self.sound {
-            sound.ears(camera, self.prefs.audio);
+            sound.ears(
+                camera,
+                self.prefs.audio,
+                self.level.venue,
+                self.drill.is_some(),
+            );
             let status = self
                 .view
                 .as_ref()

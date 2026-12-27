@@ -133,6 +133,16 @@ fn main() -> Result<()> {
     let level = Level::load(&root)?;
     let audio = tide_audio::Bank::load(&root.join("sounds"))?;
     ensure!(audio.hrtf(), "headphone response missing");
+    for id in [
+        "coast",
+        "summit",
+        "step_snow0",
+        "step_snow1",
+        "step_snow2",
+        "impact_snow",
+    ] {
+        audio.id(id)?;
+    }
     serde_json::from_slice::<tide_particles::Tuning>(&fs::read(
         root.join("config/particles.json"),
     )?)?
