@@ -4,6 +4,7 @@
 Expected test dependency: Playwright for Python with Chromium installed.
 """
 import argparse
+import csv
 import json
 from pathlib import Path
 import shutil
@@ -53,6 +54,39 @@ def run(browser):
     def display(path):
         page.goto("about:blank")
         page.set_content(path.read_text(encoding="utf-8"))
+
+    display(tools / "TickLab.html")
+    expect(page.locator("#context")).to_contain_text("Архивный")
+    expect(page.locator("#rounds button")).to_have_count(4)
+    expect(page.locator("#roundDetail")).to_contain_text("раунд 4")
+    expect(page.locator("#breakdown")).to_contain_text("26,094")
+    widths(page, "ticks")
+    page.locator("#rounds button").first.click()
+    expect(page.locator("#roundDetail")).to_contain_text("раунд 1")
+    page.locator("#jump").click()
+    expect(page.locator("#roundDetail")).to_contain_text("раунд 4")
+    measured = root / "benchmarks/results/cadence-win64-2026-12-21"
+    reference = measured / "64-1-reference.json"
+    recorded = json.loads(reference.read_bytes())["server"]
+    page.locator("#input").set_input_files(reference)
+    expect(page.locator("#source")).to_have_text(reference.name)
+    expect(page.locator("#context")).to_contain_text("64 Гц")
+    csv_file = download(page, "#save", "tick-report.csv")
+    with csv_file.open(encoding="utf8", newline="") as stream:
+        parsed = list(csv.DictReader(stream))
+    assert len(parsed) == len(recorded["rounds"]) == 4
+    for saved, original in zip(parsed, recorded["rounds"]):
+        assert saved["tickrate"] == "64" and saved["mode"] == recorded["mode"]
+        assert int(saved["max_tick_us"]) == original["max_tick_us"]
+        assert int(saved["peak_tick"]) == original["peak_tick"]
+    page.locator("#input").set_input_files({"name": "bad.json", "mimeType": "application/json", "buffer": b"{}"})
+    expect(page.locator("#message")).to_contain_text("предыдущий")
+    expect(page.locator("#source")).to_have_text(reference.name)
+    page.locator("#example").click()
+    expect(page.locator("#source")).to_contain_text("Пример")
+    assert not errors, errors
+    assert not remote, remote
+    print("PASS Tick Lab, local JSON and CSV", flush=True)
 
     display(tools / "MatchSetup.html")
     expect(page.locator("#addr")).to_have_text("127.0.0.1:29370")
