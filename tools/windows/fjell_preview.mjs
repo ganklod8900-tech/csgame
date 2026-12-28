@@ -433,11 +433,12 @@ function files(base, server) {
         })) add(title+".cmd",cmd('".\\breakwater.exe" '+args));
         const check=readFileSync("tools/windows/CheckGame.cmd","utf8").replace(/\r\n/g,"\n")
             .replace("the Caldera range","the Fjell range").replaceAll("caldera.png","fjell.png")
-            .replace("echo Running the Fjell range",
-                'findstr /i /c:"5748aad1" "%OUTPUT%\\assets.txt" >nul || goto bad\necho Running the Fjell range')
+            .replace('pushd "%OUTPUT%" || goto bad',
+                'findstr /i /c:"5748aad1" "%OUTPUT%\\assets.txt" >nul || goto bad\npushd "%OUTPUT%" || goto bad')
             .replace("PASS. Files, window, training shot and screenshot completed.",
                      "PASS. Asset ID, window and range screenshot checked.");
         assert(check.includes("5748aad1") && check.includes("fjell.png"));
+        assert(check.indexOf("5748aad1") < check.indexOf('pushd "%OUTPUT%"'));
         add("CheckGame.cmd",check.replace(/\n/g,"\r\n"));
     }
     return {name,keep};
