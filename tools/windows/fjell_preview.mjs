@@ -224,6 +224,37 @@ function cmd(command) {
         ...command.split("\n"),'set "EXIT=%ERRORLEVEL%"','popd',
         'if not "%EXIT%"=="0" pause','exit /b %EXIT%',""].join("\r\n");
 }
+// Match the order of Rust fields for these two data sets. Compare against
+// both known content IDs before combining the old executable with Fjell.
+function contentId(map,config) {
+    const pick=(obj, keys)=>Object.fromEntries(keys.split(" ").map(k=>[k,obj[k]]));
+    const numbers=new Set("side price damage clip reserve pellets".split(" "));
+    const encode=(v,k)=>{
+        if(Array.isArray(v))return '['+v.map(a=>encode(a,'')).join(',')+']';
+        if(typeof v==='number'&&!numbers.has(k)){
+            if(Object.is(v,-0))return '-0.0';
+            if(Number.isInteger(v))return v+'.0';
+            return String(v);
+        }
+        if(v && typeof v==='object')return '{'+Object.keys(v).map(key=>JSON.stringify(key)+':'+encode(v[key],key)).join(',')+'}';
+        if(v===undefined)throw Error('missing '+k);
+        return JSON.stringify(v);
+    };
+    const m=pick(map,"name bounds solids spawns sites targets lights ladders cover props");
+    for (const field of ['targets','lights','ladders','cover','props']) m[field]??=[];
+    m.spawns=m.spawns.map(s=>pick(s,'center yaw side'));
+    m.lights=m.lights.map(s=>pick(s,'center color radius'));
+    m.ladders=m.ladders.map(s=>pick(s,'center height'));
+    m.sites=m.sites.map(s=>pick(s,'center radius'));
+    m.solids=m.solids.map(s=>pick(s,'center size surface'));
+    const items="rift aster kestrel flux quarry fin mist pulse".split(" ").map(key=>
+        pick(JSON.parse(config[key+'.json']),"kind name model price damage clip reserve period pellets full_auto reload_time empty_time speed spread move_spread range penetration pattern"));
+    const boxes=pick(JSON.parse(config["hitboxes.json"]),"head body legs height multipliers");
+    const code=encode([m,items,boxes]);
+    let h=2166136261;
+    for(let b of utf8(code))h=Math.imul(h^b,16777619)>>>0;
+    return h.toString(16).padStart(8,'0');
+}
 function files(base, server) {
     const src=directory(base);
     const prefix=server?"Breakwater-win64-server/":"Breakwater-win64/";
@@ -246,6 +277,16 @@ function files(base, server) {
         assert(!keep.has(folder+path),path);
         keep.set(folder+path,store(data));
     }
+
+    const configs = {};
+    for(const [path,e] of src) {
+        if(path.includes("/assets/config/") && path.endsWith(".json"))
+            configs[path.split("/").pop()]=text(unpack(e));
+    }
+    const caldera=JSON.parse(text(unpack(src.get(prefix+"assets/maps/caldera.json"))));
+    const fjell=JSON.parse(readFileSync("assets/maps/fjell.json","utf8"));
+    assert.equal(contentId(caldera,configs),"e55fea1c");
+    assert.equal(contentId(fjell,configs),"5748aad1");
     const cfg=JSON.parse(text(unpack(src.get(prefix+"assets/config/server.json"))));
     cfg.name="Fjell 12 / Preview";
     cfg.bind="127.0.0.1:29370";
