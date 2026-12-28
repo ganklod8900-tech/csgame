@@ -73,9 +73,103 @@ function directory(bytes) {
     assert.equal(p,e);
     return result;
 }
+// One standard RFC 1951 fixed-code block per new resource. Reuse of the compressed
+// streams from Alpha 3 keeps their bytes identical across versions of Node and zlib.
+// Bounded search and deterministic tie breaking keep the map pack reproducible.
+function fixedDeflate(bytes) {
+    const n=bytes.length;
+    const output=new Uint8Array(n+Math.ceil(n/8)+128);
+    let value=0, bits=0, pos=0;
+    function send(x,count) {
+        value|=x<<bits;
+        bits+=count;
+        while(bits>=8) {
+            output[pos++]=value&255;
+            bits-=8;
+            value>>>=8;
+        }
+    }
+    function reverse(x,count) {
+        let r=0;
+        for(let i=0;i<count;i++)r=(r<<1)|((x>>>i)&1);
+        return r;
+    }
+    const codes=new Uint16Array(288), widths=new Uint8Array(288);
+    for(let c=0;c<288;c++){
+        const length=c<144?8:c<256?9:c<280?7:8;
+        const code=c<144?48+c:c<256?400+c-144:c<280?c-256:192+c-280;
+        widths[c]=length;
+        codes[c]=reverse(code,length);
+    }
+    const symbol=c=>send(codes[c],widths[c]);
+    const bases=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+    const lenCodes=Uint8Array.from({length:259},(_,len)=>{
+        let i=0;
+        while(i+1<bases.length && len>=bases[i+1])i++;
+        return i;
+    });
+    const distanceCodes=Uint8Array.from({length:30},(_,i)=>reverse(i,5));
+    function match(distance,length) {
+        const i=lenCodes[length];
+        symbol(257+i);
+        if(i>=8 && i<28)send(length-bases[i],(i>>2)-1);
+        const v=distance-1;
+        if(v<4) send(distanceCodes[v],5);
+        else {
+            const extra=30-Math.clz32(v);
+            const code=2*extra+(v>>>extra);
+            send(distanceCodes[code],5);
+            send(v&((1<<extra)-1),extra);
+        }
+    }
+    const heads=new Int32Array(262144).fill(-1);
+    const chain=new Int32Array(32768).fill(-1);
+    const hash=i=>Math.imul(bytes[i]|bytes[i+1]<<8|bytes[i+2]<<16,0x1e35a7bd)>>>14;
+    function insert(i) {
+        if(i+2>=n)return;
+        const key=hash(i);
+        chain[i&32767]=heads[key];
+        heads[key]=i;
+    }
+    send(3,3);
+    for(let at=0;at<n;) {
+        let len=2, distance=0;
+        const max=Math.min(n-at,258), minimum=Math.max(0,at-32768);
+        if(max>=3) {
+            let left=48;
+            for(let prev=heads[hash(at)];prev>=minimum && left>0;prev=chain[prev&32767],left--) {
+                if(bytes[prev+len]!==bytes[at+len] || bytes[prev]!==bytes[at])continue;
+                let count=1;
+                while(count<max && bytes[prev+count]===bytes[at+count])count++;
+                if(count>len && (count!==3 || at-prev<=4096)) {
+                    len=count;
+                    distance=at-prev;
+                    if(len===max)break;
+                }
+            }
+        }
+        if(distance) {
+            match(distance,len);
+            const end=at+len;
+            while(at<end)insert(at++);
+        } else {
+            symbol(bytes[at]);
+            insert(at++);
+        }
+    }
+    symbol(256);
+    if(bits)output[pos++]=value&255;
+    return output.slice(0,pos);
+}
+
 function store(data) {
     const bytes=typeof data==="string"?utf8(data):data;
-    return {data:bytes,method:0,crc:crc32(bytes),size:bytes.length};
+    const crc=crc32(bytes);
+    if(bytes.length>=262144 && !(bytes[0]===0x89 || text(bytes.subarray(0,4))==="RIFF")) {
+        const packed=fixedDeflate(bytes);
+        if(packed.length<bytes.length)return {data:packed,method:8,crc,size:bytes.length};
+    }
+    return {data:bytes,method:0,crc,size:bytes.length};
 }
 function makeZip(entries) {
     const items=Array.from(entries,([path,e])=>{
