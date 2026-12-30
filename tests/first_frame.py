@@ -22,10 +22,10 @@ def check(path, size):
         assert (width, height) == size
         pixels = image.load()
         # These 16:9 captures have 800 virtual HUD units vertically.
-        def mark(label, x1, y1, x2, y2, expected):
+        def mark(label, x1, y1, x2, y2, expected, tolerance=8):
             unit = height / 800
             count = sum(
-                all(abs(a-b) <= 8 for a, b in zip(pixels[x, y], expected))
+                all(abs(a-b) <= tolerance for a, b in zip(pixels[x, y], expected))
                 for y in range(int(y1 * unit), round(y2 * unit))
                 for x in range(int(x1 * unit), round(x2 * unit))
             )
@@ -36,7 +36,10 @@ def check(path, size):
         mark("armed timer", right / 2 - 40, 27, right / 2 + 40, 63, ORANGE)
         mark("health", 23, 718, 29, 776, MINT)
         mark("critical HP", 38, 731, 60, 754, ORANGE)
-        mark("magazine", right - 139, 765, right - 44, 770, MINT)
+        mark("ammo digits", right - 150, 722, right - 92, 762, (244, 247, 235))
+        # At 450p the bar is 1.69 pixels thick and both rows can be
+        # antialiased against the dark panel. Check the digits separately.
+        mark("magazine", right - 139, 765, right - 44, 770, MINT, tolerance=40)
 
 
 def main():
