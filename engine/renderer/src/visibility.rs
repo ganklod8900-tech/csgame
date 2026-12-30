@@ -27,7 +27,48 @@ struct Sections {
     cells: Vec<Cell>,
     walls: Vec<u32>,
 }
+const WIDE: [i32; 3] = [i32::MIN; 3];
+const SPARSE_INDICES: usize = 4 * 3;
+const BATCH_INDICES: usize = 16 * 3;
+const MAX_EDGE: f32 = 40.;
+
+/// Combine tiny boxes at upload time. Dense geometry and wide surfaces retain
+/// their original bounds. Output order follows the first child of each batch.
+fn merge_sparse(groups: BTreeMap<[i32; 3], Bucket>) -> Vec<Bucket> {
+    let mut result: Vec<Bucket> = Vec::with_capacity(groups.len());
+    let mut last: BTreeMap<[i32; 3], usize> = BTreeMap::new();
+    for (key, b) in groups {
+        if key == WIDE || b.indices.len() > SPARSE_INDICES {
+            result.push(b);
+            continue;
+        }
+        let parent = key.map(|axis| axis.div_euclid(4));
+        if let Some(&index) = last.get(&parent) {
+            let batch = &mut result[index];
+            let min = batch.min.min(b.min);
+            let max = batch.max.max(b.max);
+            if batch.indices.len() + b.indices.len() <= BATCH_INDICES
+                && (max - min).max_element() <= MAX_EDGE
+            {
+                batch.min = min;
+                batch.max = max;
+                batch.indices.extend(b.indices);
+                continue;
+            }
+        }
+        last.insert(parent, result.len());
+        result.push(b);
+    }
+    result
+}
+
 fn split(model: &mut Model) -> Option<Sections> {
+    // Opt in per process until the pixel comparisons pass on real adapters.
+    let merge = std::env::var("TIDE_MERGE_SPARSE_CELLS").as_deref() == Ok("1");
+    partition(model, merge)
+}
+
+fn partition(model: &mut Model, merge: bool) -> Option<Sections> {
     if model.opaque < 75_000
         || model.rig.nodes.is_empty()
         || !model.rig.clips.is_empty()
@@ -53,7 +94,7 @@ fn split(model: &mut Model) -> Option<Sections> {
         let max = a.max(b).max(c);
         let center = (a + b + c) / 3.;
         let bucket = if (max - min).max_element() > 12. {
-            [i32::MIN; 3]
+            WIDE
         } else {
             (center / 4.5).floor().as_ivec3().to_array()
         };
@@ -69,12 +110,24 @@ fn split(model: &mut Model) -> Option<Sections> {
             walls.extend(tri);
         }
     }
+    if merge {
+        pack(model, walls, merge_sparse(groups).into_iter())
+    } else {
+        pack(model, walls, groups.into_values())
+    }
+}
+
+fn pack(
+    model: &mut Model,
+    walls: Vec<u32>,
+    groups: impl ExactSizeIterator<Item = Bucket>,
+) -> Option<Sections> {
     if walls.is_empty() || groups.len() < 2 || groups.len() > 65000 {
         return None;
     }
     let mut cells = Vec::with_capacity(groups.len());
     let mut dst = 0;
-    for b in groups.values() {
+    for b in groups {
         let end = dst + b.indices.len();
         model.indices[dst..end].copy_from_slice(&b.indices);
         cells.push(Cell {
@@ -322,17 +375,65 @@ mod tests {
         }
     }
 
+    fn bucket(start: u32, triangles: u32, x: f32) -> Bucket {
+        Bucket {
+            min: Vec3::new(x, 1., 2.),
+            max: Vec3::new(x + 1., 2., 3.),
+            indices: (start..start + triangles * 3).collect(),
+        }
+    }
+
+    #[test]
+    fn grouping_obeys_floor_and_preserves_dense_and_wide_boxes() {
+        let cells = merge_sparse(BTreeMap::from([
+            (WIDE, bucket(0, 1, -100.)),
+            ([-4, 0, 0], bucket(3, 2, -17.)),
+            ([-3, 0, 0], bucket(9, 5, -12.)),
+            ([-1, 0, 0], bucket(24, 3, -3.)),
+            ([0, 0, 0], bucket(33, 4, 1.)),
+        ]));
+        assert_eq!(cells.len(), 4);
+        assert_eq!(cells[0].indices, [0, 1, 2]);
+        assert_eq!(cells[1].min.x, -17.);
+        assert_eq!(cells[1].max.x, -2.);
+        assert_eq!(cells[1].indices, (3..9).chain(24..33).collect::<Vec<_>>());
+        assert_eq!(cells[2].indices, (9..24).collect::<Vec<_>>());
+        assert_eq!(cells[3].indices, (33..45).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn grouping_starts_another_batch_at_the_triangle_and_extent_limits() {
+        let cells = merge_sparse(
+            (0..6)
+                .map(|i| {
+                    let x = if i == 5 { 50. } else { i as f32 };
+                    ([0, i / 3, i % 3], bucket(i as u32 * 12, 4, x))
+                })
+                .collect(),
+        );
+        assert_eq!(cells.len(), 3);
+        assert_eq!(cells[0].indices.len(), 48);
+        assert_eq!(cells[1].indices.len(), 12);
+        assert_eq!(cells[2].indices.len(), 12);
+        assert_eq!(cells[2].max.x, 51.);
+    }
+
     #[test]
     fn individual_layer_transforms_disable_static_partitioning() {
         let mut map = Model::load("../../assets/maps/fjell.glb").unwrap();
         assert!(map.rig.nodes.len() > 1);
         map.rig.nodes[1].rest.translation.x = 0.25;
-        assert!(split(&mut map).is_none());
+        assert!(partition(&mut map, false).is_none());
+        assert!(partition(&mut map, true).is_none());
     }
 
     fn verify_partitions(mut map: Model) {
         let mut original = map.indices.clone();
-        let s = split(&mut map).unwrap();
+        let fine = partition(&mut map, false).unwrap();
+        map.indices.copy_from_slice(&original);
+        let s = partition(&mut map, true).unwrap();
+        assert_eq!(fine.walls, s.walls);
+        assert!(s.cells.len() * 2 < fine.cells.len());
         assert!(s.cells.len() > 50);
         assert_eq!(s.cells.iter().map(|c| c.count).sum::<u32>(), map.opaque);
         for cell in s.cells {
@@ -347,8 +448,12 @@ mod tests {
             map.indices[map.opaque as usize..],
             original[map.opaque as usize..]
         );
-        original.sort_unstable();
-        map.indices.sort_unstable();
-        assert_eq!(original, map.indices)
+        // Compare oriented triangles, including multiplicity. Sorting individual
+        // indices would miss changes to winding or triangle connectivity.
+        let before = original.as_chunks_mut::<3>().0;
+        let after = map.indices.as_chunks_mut::<3>().0;
+        before.sort_unstable();
+        after.sort_unstable();
+        assert_eq!(before, after);
     }
 }
