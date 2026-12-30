@@ -7,6 +7,8 @@ import argparse
 import hashlib
 import json
 import math
+import re
+import time
 import os
 from pathlib import Path
 import shutil
@@ -66,13 +68,47 @@ def run(cwd, exe, *argv, shot=None, expect=()):
         shutil.copyfile(path, shots / path.name)
     print('PASS', shot or exe, text.splitlines()[-1][:140], flush=True)
 
+def connect_arenas(cli, srv):
+    # Bind only on loopback. Select the map from the server's content ID,
+    # with a different local preference and no map argument on the client.
+    log = shots / "direct-host.log"
+    server = [srv / ("breakwater-server.exe" if win else "breakwater"),
+              "--map","fjell","--bind","127.0.0.1:0","--wait","1","--tickrate","64",
+              "--ticks","7680"]
+    if opt.wine:
+        server.insert(0, runner)
+    with log.open("wb") as out:
+        host = sp.Popen(server,cwd=srv,env=env,stdout=out,stderr=sp.STDOUT)
+        try:
+            deadline=time.monotonic()+45
+            while host.poll() is None and time.monotonic()<deadline:
+                address = re.search(r"server ready listen=(127\.0\.0\.1:\d+)",log.read_text(errors='replace'))
+                if address:
+                    break
+                time.sleep(.1)
+            else:
+                raise AssertionError(log.read_text(errors='replace')[-800:])
+            run(cli, 'breakwater','--connect',address[1],'--frames','12','--size','1024x576','--preset','Low',
+                shot='direct',expect=['loaded arena map="fjell"','match state'])
+            assert 'assigned slot id=' in log.read_text(errors='replace')
+        finally:
+            if host.poll() is None:
+                host.terminate()
+            host.wait(timeout=20)
+
+
 def check(temp):
     cli, srv = unpack(temp, ''), unpack(temp, '-server')
     assert not (srv/'assets/models').exists() and not (srv/'assets/sounds').exists()
+    assert sorted(x.name for x in (srv/'assets/maps').iterdir()) == [
+        'caldera.json','caldera.nav','fjell.json','fjell.nav']
+    for item in (srv/'assets/maps').iterdir():
+        assert item.read_bytes()==(cli/'assets/maps'/item.name).read_bytes()
     if win:
         for bundle in [cli, srv]:
+            assert '--map fjell --bind 127.0.0.1:29370' in (bundle/'FjellServer.cmd').read_text()
             assert (bundle / 'MatchSetup.html').read_bytes() == (root / 'tools/windows/MatchSetup.html').read_bytes()
-        for key in ['Play','Bots','Studio','Range','Armory','Slipway','Vulkan','DirectX12','LocalServer','SafeMode','CheckGame','RunBenchmark']:
+        for key in ['Play','Bots','Studio','Range','Armory','Slipway','Vulkan','DirectX12','LocalServer','Fjell','FjellRange','FjellStudio','SafeMode','CheckGame','RunBenchmark']:
             assert (cli / (key+'.cmd')).is_file()
         assert 'breakwater.exe --inventory' in (cli / 'Armory.cmd').read_text(encoding='ascii')
         assert (cli / 'docs/images/armory.png').stat().st_size > 15000
@@ -86,9 +122,13 @@ def check(temp):
             assert b'\r\n' in content and b'\n' not in content.replace(b'\r\n', b''), cmd
     assert not (srv/'assets/maps/slipway.json').exists()
     assert not (cli/'user').exists(), "User settings must not ship in the archive"
-    run(cli,'asset-compiler','--check',expect=['Content ID'])
+    run(cli,'asset-compiler','--check',expect=['Content ID','Fjell 12: content 5748aad1','Caldera 07: content e55fea1c'])
     common = ['--size','1024x576','--preset','Low']
     run(cli,'breakwater','--test-play','--frames',53,*common,shot='reload',expect=['shots=1 kills=1','frames=53'])
+    run(cli,'breakwater','--map','fjell','--test-play','--frames',16,'--benchmark','snow.json',*common,
+        shot='fjell-range',expect=['shots=1 kills=1','frames=16','loaded arena map="fjell"'])
+    snow = json.loads((cli/'snow.json').read_text())
+    assert snow['map']=='fjell' and snow['textures']==[10,10] and not snow['texture_errors']
     run(cli,'breakwater','--drill','signal','--weapon','aster','--frames',3,*common,
         shot='practice',expect=['started Slipway','frames=3'])
     # Safe mode must skip even a valid, working profile and leave it intact.
@@ -135,6 +175,16 @@ def check(temp):
             assert len(shots_plan)>4 and all(x['frames']>0 for x in shots_plan)
             run(cli,'breakwater','--replay','replays/riptide.replay','--pov','4','--seek','11.875',
                 '--trace-input','--frames',5,*common,shot='link',expect=['slot=3 first=true','match state'])
+        if (cli/'replays/fjell.replay').is_file():
+            if win:
+                assert 'replays/fjell.replay --events' in (cli/'FjellReplay.cmd').read_text()
+                assert 'replays/northbound.shots.json' in (cli/'ExportNorthbound.cmd').read_text()
+            shots_plan=json.loads((cli/'replays/northbound.shots.json').read_text())
+            assert len(shots_plan)==13 and sum(x['frames'] for x in shots_plan)==744
+            run(cli,'breakwater','--replay','replays/fjell.replay','--events','--seek','48',
+                '--frames',6,*common,shot='northbound',
+                expect=['loaded arena map="fjell"','replay index ready markers=53','match state'])
+    run(cli,'tide-editor','--map','fjell','--nav','--frames',5,'--size','1224x690',shot='fjell-studio')
     run(cli,'tide-editor','--nav','--frames',5,'--size','1224x690',shot='studio')
     run(srv,'breakwater-server','--config','assets/config/server.json','--bind','127.0.0.1:0',
         '--wait',0,'--tickrate',128,'--ticks',320,'--record','trial.replay','--metrics','trial.json',expect=['ticks: 320'])
@@ -144,6 +194,11 @@ def check(temp):
     # Cross-build check. A native reader checks every frame produced by the standalone server.
     tool = root / 'target/release' / ('field-test.exe' if os.name=='nt' else 'field-test')
     sp.run([tool,'replay=trial.replay'],cwd=srv,env=env,check=True)
+    run(srv,'breakwater-server','--config','assets/config/server.json','--map','fjell','--bind','127.0.0.1:0',
+        '--wait',0,'--tickrate',64,'--ticks',160,'--record','snow.replay','--metrics','snow.json',expect=['ticks: 160'])
+    assert json.loads((srv/'snow.json').read_text())['ticks']==160
+    sp.run([tool,'replay=snow.replay'],cwd=srv,env=env,check=True)
+    connect_arenas(cli,srv)
     print('Verified',name,'screenshots in',shots,flush=True)
 
 if __name__ == "__main__":

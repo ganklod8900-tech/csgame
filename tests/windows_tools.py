@@ -158,6 +158,12 @@ def run(browser):
     expect(page.locator("#round option")).to_have_count(5)
     page.locator("#marks button.plant").first.click()
     assert "FJELL 12" in download(page, "#snapshot", "fjell.svg").read_text(encoding="utf-8")
+    page.locator("#loadCuts").set_input_files(replays / "northbound.shots.json")
+    expect(page.locator("#total")).to_contain_text("744")
+    with ZipFile(download(page, "#kit", "northbound.zip")) as deck:
+        assert deck.testzip() is None
+        assert json.loads(deck.read("Desk/shots.json")) == json.loads((replays/"northbound.shots.json").read_bytes())
+        assert b"fjell.replay" in deck.read("Desk/Render.cmd")
     widths(page, "desk-fjell")
     display(svg)
     page.locator("svg").screenshot(path=out/"round.png")

@@ -14,13 +14,21 @@ echo Checking installed assets...
 if not "%ERRORLEVEL%"=="0" goto bad
 pushd "%OUTPUT%" || goto bad
 echo Running the Caldera range at 1280x720...
-start "" /b /wait "%ROOT%breakwater.exe" --test-play --preset Low --no-cull --frames 53 --size 1280x720 --capture caldera.png --benchmark report.json >"client.txt" 2>&1
+start "" /b /wait "%ROOT%breakwater.exe" --map caldera --test-play --preset Low --no-cull --frames 53 --size 1280x720 --capture caldera.png --benchmark report.json >"client.txt" 2>&1
 set "GAME_EXIT=%ERRORLEVEL%"
 popd
 if not "%GAME_EXIT%"=="0" goto bad
 if not exist "%OUTPUT%\caldera.png" goto bad
 if not exist "%OUTPUT%\report.json" goto bad
-echo PASS. Files, window, training shot and screenshot completed.
+pushd "%OUTPUT%" || goto bad
+echo Running the Fjell range at 1280x720...
+start "" /b /wait "%ROOT%breakwater.exe" --map fjell --test-play --preset Low --no-cull --frames 16 --size 1280x720 --capture fjell.png --benchmark fjell.json >"fjell.txt" 2>&1
+set "GAME_EXIT=%ERRORLEVEL%"
+popd
+if not "%GAME_EXIT%"=="0" goto bad
+if not exist "%OUTPUT%\fjell.png" goto bad
+if not exist "%OUTPUT%\fjell.json" goto bad
+echo PASS. Both maps, training shots and screenshots completed.
 echo A short run checks startup only. It is not a performance benchmark.
 set "STATUS=0"
 goto result

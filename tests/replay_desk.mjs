@@ -7,6 +7,7 @@ const read = path => getBytes(path).toString('utf8');
 const html = read('tools/windows/ReplayDesk.html');
 const raw = ['caldera','riptide','fjell'].map(k=>new Uint8Array(getBytes('replays/'+k+'.replay')));
 const show = JSON.parse(read('replays/riptide.shots.json'));
+const north = JSON.parse(read('replays/northbound.shots.json'));
 const diagrams={};
 for(const key of ['caldera','fjell']) {
 const level = JSON.parse(read('assets/maps/'+key+'.json'));
@@ -117,6 +118,8 @@ check(cal.marks[1].i===115&&cal.marks[1].camera===7&&cal.marks[1].start===4.6875
 const d=rip.marks.find(m=>m.type==='defuse');
 check(d.site===1&&d.i===1659&&d.camera===0&&d.ri===3,'defuse');
 check(plain(rip.rounds.map(r=>r.attack))==='[0,0,0,1]','attack duty');
+const northbound=Tape.validate(snow,north,24);
+check(northbound.total===744&&north.length===13,'Northbound sequence');
 const original=Tape.validate(rip,show,24);
 check(original.total===696&&original.duration===29&&original.list.length===11,'showcase');
 check(plain(JSON.parse(original.json))===plain(show),'free-camera rail preserved');
@@ -332,6 +335,9 @@ const events=String.raw`
   check(new XMLSerializer().serializeToString(elem('floor'))!==port&&elem('seek').max==='2303','new floor');
   click('snapshot');
   check(downloads.at(-1)[0].startsWith('Fjell-R')&&downloads.at(-1)[1].data.includes('FJELL 12'),'Fjell SVG');
+  await open('loadCuts',custom(north));
+  check(elem('total').textContent.includes('744')&&elem('clipList').children.length===13,'Fjell plan import');
+  click('kit');verifyZip(downloads.at(-1)[1].data,Deck.files(snow,north,24,'1280x720','High'));
   await open('replay',{name:'interrupted.replay',size:broken.length,arrayBuffer:async()=>broken.buffer});
   check(elem('status').textContent.includes('оборван')&&elem('instructions').textContent.includes('input.replay'),'partial file');
   check(new XMLSerializer().serializeToString(elem('floor'))===port,'restore Caldera after Fjell');
@@ -340,6 +346,6 @@ const events=String.raw`
 })()
 `;
 const program = [script('tape'),script('deck'),script('zip'),checks,fixture,script('view'),events].join('\n');
-const result=await runInNewContext(program,{html,diagrams,raw,show,expectedWeapons},{timeout:120000});
+const result=await runInNewContext(program,{html,diagrams,raw,show,north,expectedWeapons},{timeout:120000});
 if(result.packages!==666||result.views!==5004)throw Error('Incomplete verification');
 console.log('PASS',result);

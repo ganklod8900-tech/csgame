@@ -1,0 +1,15 @@
+[
+  {"seek": 0, "frames": 72, "camera": "free", "pose": [-6.6,11.1,43.8,31,-15,52], "to_pose": [-8.8,10.2,43.9,13,-12,48], "clean": true},
+  {"seek": 3, "frames": 54, "camera": "follow", "pov": 3, "clean": true},
+  {"seek": 5.25, "frames": 48, "camera": "player", "pov": 10},
+  {"seek": 8.5, "frames": 48, "camera": "map"},
+  {"seek": 10.5, "frames": 48, "camera": "player", "pov": 3},
+  {"seek": 12.5, "frames": 48, "camera": "player", "pov": 1},
+  {"seek": 45.5, "frames": 36, "camera": "free", "pose": [-9,4.2,-19.6,87,-7,42], "to_pose": [-7.1,4.8,-17.6,103,-10,50], "clean": true},
+  {"seek": 47, "frames": 72, "camera": "player", "pov": 5},
+  {"seek": 85.5, "frames": 102, "camera": "player", "pov": 10},
+  {"seek": 89.75, "frames": 48, "camera": "follow", "pov": 10, "clean": true},
+  {"seek": 91.75, "frames": 72, "camera": "player", "pov": 10},
+  {"seek": 106.25, "frames": 36, "camera": "free", "pose": [6.8,3.5,20.4,-72,-19,48], "to_pose": [4.4,2.5,20.6,-65,-16,50], "clean": true},
+  {"seek": 136.7, "frames": 60, "camera": "player", "pov": 3}
+]

@@ -140,11 +140,28 @@ fn cuts_seek_backward_without_losing_a_frame_and_validate_all_ranges_first() {
 
 #[test]
 fn riptide_uses_valid_cameras_and_contains_both_console_actions() -> Result<()> {
-    use bw_shared::{Level, replay::Timeline};
+    validate_showcase("riptide", "riptide", bw_shared::Venue::Caldera, 696)
+}
+
+#[test]
+fn northbound_uses_the_fjell_recording_and_covers_both_console_actions() -> Result<()> {
+    validate_showcase("fjell", "northbound", bw_shared::Venue::Fjell, 744)
+}
+
+#[cfg(test)]
+fn validate_showcase(tape: &str, film: &str, venue: bw_shared::Venue, frames: u32) -> Result<()> {
+    use bw_shared::{
+        Level,
+        replay::{Reader, Timeline},
+    };
     let root = Path::new("../../");
-    let level = Level::load(&root.join("assets"))?;
-    let mut timeline = Timeline::open(&root.join("replays/riptide.replay"), &level)?;
-    let list = Sequence::load(&root.join("replays/riptide.shots.json"))?;
+    let path = root.join(format!("replays/{tape}.replay"));
+    let assets = root.join("assets");
+    assert_eq!(Reader::venue(&path, &assets)?, venue);
+    let level = Level::load_at(&assets, venue)?;
+    let mut timeline = Timeline::open(&path, &level)?;
+    let list = Sequence::load(&root.join(format!("replays/{film}.shots.json")))?;
+    assert_eq!(list.frames, frames);
     let count = list.frames;
     let args = crate::Args {
         sequence: Some(list),

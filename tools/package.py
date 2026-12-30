@@ -15,7 +15,7 @@ parser.add_argument('--client-only',action='store_true')
 parser.add_argument('--server',action='store_true')
 parser.add_argument('--demo',type=Path,help='Verified bot-only replay to include')
 parser.add_argument('--showcase', action='store_true',
-                    help='Include the two bundled bot matches and the Riptide shot list')
+                    help='Include three validated bot matches and both director shot lists')
 args=parser.parse_args()
 if args.showcase and (args.demo or args.server or args.platform=='source'):
     parser.error('--showcase is for the full release, without --demo or --server')
@@ -53,14 +53,18 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             bot_match(args.demo,'caldera')
             if args.showcase:
                 bot_match(Path("replays/riptide.replay"),'riptide')
+                bot_match(Path("replays/fjell.replay"),'fjell')
                 add('replays/riptide.shots.json')
+                add('replays/northbound.shots.json')
         for name in names:
             exe=name+('.exe' if win else '')
             add(binaries/exe,exe)
         for path in sorted(Path('assets').rglob('*')):
             if not path.is_file() or path.suffix in ('.tmp','.log') or '.new.' in path.name:
                 continue
-            if args.server and path.parts[1]!='config' and path.name not in ('caldera.nav','caldera.json'):
+            if args.server and path.parts[1]!='config' and path.as_posix() not in (
+                    'assets/maps/caldera.nav','assets/maps/caldera.json',
+                    'assets/maps/fjell.nav','assets/maps/fjell.json'):
                 continue
             add(path)
         for f in ['README.md','ROADMAP.md','docs/CONTROLS.md','docs/NETWORK.md','docs/THIRD_PARTY.md']:
@@ -69,11 +73,18 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             add('tools/blender_addon/tide_bridge.py','tools/tide_bridge.py')
             add('tools/render_sequence.py')
             add('docs/images/riptide.png')
+            add('docs/images/fjell.png')
+            add('docs/images/fjell-air.png')
+            add('docs/images/fjell-routes.svg')
+            add('docs/FJELL.md')
             add('docs/images/drills.png')
             add('docs/images/armory.png')
             add('docs/images/round.svg')
             add('docs/DEVELOPMENT.md')
             add('benchmarks/README.md')
+            add('benchmarks/FJELL.md')
+            for result in sorted(Path('benchmarks/results').glob('fjell-*.json')):
+                add(result)
         if win:
             add('tools/windows/MatchSetup.html', 'MatchSetup.html')
             def batch(key,command):
@@ -95,26 +106,32 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
                     script = (Path('tools/windows') / name).read_text(encoding='ascii')
                     z.writestr(folder+'/'+name, script.replace('\n', '\r\n'))
                 batch('Range','breakwater.exe --range')
+                batch('FjellRange','breakwater.exe --map fjell --range')
+                batch('Fjell','breakwater.exe --map fjell --bots')
                 batch('Armory','breakwater.exe --inventory')
                 batch('Slipway','breakwater.exe --drills')
                 if not args.client_only:
                     batch('Studio','tide-editor.exe')
+                    batch('FjellStudio','tide-editor.exe --map fjell')
                 if args.demo:
                     batch('Replay','breakwater.exe --replay replays/caldera.replay')
                     batch('Events','breakwater.exe --replay replays/caldera.replay --events')
                     batch('Tactics','breakwater.exe --replay replays/caldera.replay --camera map')
                 if args.showcase:
                     batch('Riptide','breakwater.exe --replay replays/riptide.replay --events')
-                    batch('ExportRiptide',
-                          'if exist "clips\\Riptide.mp4" (echo Rename the previous clips\\Riptide.mp4 before exporting again. & pause & exit /b 1)\r\n'
-                          'if not defined BREAKWATER_FFMPEG where ffmpeg.exe >nul 2>nul || (echo Install FFmpeg including libx264 and AAC. & pause & exit /b 1)\r\n'
-                          'start "" /wait breakwater.exe --replay replays/riptide.replay --sequence replays/riptide.shots.json --size 1280x720 --preset High --fps 24 --movie clips/Riptide.mp4\r\n'
-                          'if not exist "clips\\Riptide.mp4" (echo Could not export Riptide. Check FFmpeg and free space. & pause & exit /b 1)\r\n'
-                          'echo Saved clips\\Riptide.mp4')
+                    batch('FjellReplay','breakwater.exe --replay replays/fjell.replay --events')
+                    for film,tape in [('Riptide','riptide'),('Northbound','fjell')]:
+                        batch('Export'+film,
+                              f'if exist "clips\\{film}.mp4" (echo Rename the previous clips\\{film}.mp4 before exporting again. & pause & exit /b 1)\r\n'
+                              'if not defined BREAKWATER_FFMPEG where ffmpeg.exe >nul 2>nul || (echo Install FFmpeg including libx264 and AAC. & pause & exit /b 1)\r\n'
+                              f'start "" /wait breakwater.exe --replay replays/{tape}.replay --sequence replays/{film.lower()}.shots.json --size 1280x720 --preset High --fps 24 --movie clips/{film}.mp4\r\n'
+                              f'if not exist "clips\\{film}.mp4" (echo Could not export {film}. Check FFmpeg and free space. & pause & exit /b 1)\r\n'
+                              f'echo Saved clips\\{film}.mp4')
                 batch('Bots','breakwater.exe --bots')
                 batch('Vulkan','set WGPU_BACKEND=vulkan\r\nbreakwater.exe')
                 batch('DirectX12','set WGPU_BACKEND=dx12\r\nbreakwater.exe')
             batch('LocalServer','breakwater-server.exe --config assets/config/server.json --bind 127.0.0.1:29370')
+            batch('FjellServer','breakwater-server.exe --config assets/config/server.json --map fjell --bind 127.0.0.1:29370')
 with ZipFile(temporary) as z:
     bad=z.testzip()
     if bad:raise RuntimeError('Broken archive member '+bad)
