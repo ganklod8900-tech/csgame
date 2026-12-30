@@ -465,6 +465,22 @@ def cirque(stage):
     g=stage.group("Gully")
     g.box((0,0,-6.68),(245,245,1.06),"drift")
     g.box((0,0,-4.71),(59.4,61.54,3.26),"ridge")
+    # Join the foothills and the outer ridge with a continuous snow basin.
+    # A high camera can see into the valleys beyond the near escarpment.
+    sectors=192
+    bands=[]
+    for r,h in [(46,-6.7),(56,-3.),(67,1.5),(78,6.),(88,11.),(101,18.),(116,24.),(136,29.)]:
+        ring=[]
+        for j in range(sectors):
+            a=TAU*j/sectors
+            drift=(.93*sin(a*11+r*.124)+1.35*cos(a*7-r*.077)+.53*cos(a*23+r*.25))
+            ring.append(Vector((r*cos(a),r*sin(a),h+drift*min(1,(r-46)/13))))
+        bands.append(ring)
+    for inner,outer in zip(bands,bands[1:]):
+        for j in range(sectors):
+            k=(j+1)%sectors
+            m="frost" if outer[j].z-inner[j].z>5.5 else "icecap"
+            g.add([inner[j],outer[j],outer[k],inner[k]],[(0,1,2),(0,2,3)],m)
     for k in (-1,1):
         for j in range(29):
             x=-34+j*2.4
