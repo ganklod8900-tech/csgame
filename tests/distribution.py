@@ -105,6 +105,7 @@ def check(temp):
     for item in (srv/'assets/maps').iterdir():
         assert item.read_bytes()==(cli/'assets/maps'/item.name).read_bytes()
     if win:
+        assert (srv / 'README.md').read_bytes() == (root / 'tools/windows/server_readme.md').read_bytes()
         for bundle in [cli, srv]:
             for key, venue in [('FjellServer', 'fjell'), ('LocalServer', 'caldera')]:
                 launcher = (bundle / (key+'.cmd')).read_text(encoding='ascii')

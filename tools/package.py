@@ -67,8 +67,13 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
                     'assets/maps/fjell.nav','assets/maps/fjell.json'):
                 continue
             add(path)
-        for f in ['README.md','ROADMAP.md','docs/CONTROLS.md','docs/NETWORK.md','docs/THIRD_PARTY.md']:
+        server_guide = win and args.server
+        add('tools/windows/server_readme.md' if server_guide else 'README.md', 'README.md')
+        for f in ['docs/NETWORK.md','docs/THIRD_PARTY.md']:
             if Path(f).is_file():add(f)
+        if not server_guide:
+            add('ROADMAP.md')
+            add('docs/CONTROLS.md')
         if not args.server:
             add('tools/blender_addon/tide_bridge.py','tools/tide_bridge.py')
             add('tools/render_sequence.py')
