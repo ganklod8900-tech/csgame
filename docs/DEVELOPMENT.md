@@ -167,9 +167,13 @@ target/release/breakwater --replay bots.replay
 ~~~sh
 python tools/package.py win64 --showcase
 python tools/package.py win64 --server
+python tests/windows_server.py
 python tests/distribution.py
+python tests/first_frame.py
 python tools/package.py source
 ~~~
+
+Для `tests/windows_server.py` освободите локальный UDP-порт 29370. Тест трижды запускает сервер через настоящие CMD из временной копии архива, сверяет идентификаторы карт и проверяет сохранность предыдущих отчётов. Для `tests/first_frame.py` нужен Pillow. Программа открывает запись Fjell в трёх разрешениях и ищет радар, таймер, здоровье и боезапас на первом кадре. Для проверки распакованного клиента добавьте `--bundle ПУТЬ`. Оба теста принимают `--wine` для проверки Win64 в среде разработки.
 
 Для новых выпусков распространяются `Breakwater-win64.zip`, `Breakwater-win64-server.zip` и их контрольные суммы. В Linux можно собирать вспомогательные инструменты и проводить тесты без публикации нативных бинарников. Для кросс-сборки установите MinGW-w64, добавьте цель через `rustup target add x86_64-pc-windows-gnu` и задайте CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER. Соберите workspace с `--target x86_64-pc-windows-gnu`. Упаковщик на Linux выбирает эту папку при указании win64. Нативный field-test нужен для проверки демонстрационной записи. Сконфигурировав Wine, запустите `python tests/distribution.py --wine`. Проверка открывает распакованные файлы из временных каталогов и сверяет размеры кадров, счёт полигона и запись выделенного сервера. Для особо медленного программного рендера через переменную `BW_PROCESS_TIMEOUT` можно задать максимальную длительность каждого запуска в секундах. Проверка Wine не покрывает нативный DX12.
 

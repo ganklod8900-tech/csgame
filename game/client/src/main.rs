@@ -794,14 +794,7 @@ impl Game {
                     .then_some(winit::window::Fullscreen::Borderless(None)),
             );
         }
-        let size = self.g.window.inner_size();
-        let scale = (size.width as f32 / 1030.)
-            .min(size.height as f32 / 645.)
-            .clamp(0.5, 1.55)
-            / self.g.window.scale_factor() as f32;
-        if (self.g.gui.zoom_factor() - scale).abs() > 0.012 {
-            self.g.gui.set_zoom_factor(scale)
-        }
+        self.g.fit_interface(1030., 645., 0.5);
         if self.page == Page::Home {
             if self.input.take(Key::Escape) {
                 self.front.back();

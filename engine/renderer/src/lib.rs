@@ -147,7 +147,32 @@ fn present_mode(vsync: bool) -> PresentMode {
         PresentMode::AutoNoVsync
     }
 }
+
+// The window integration owns zoom. Set it before egui-winit computes the
+// logical screen rectangle and before any UI pass. Context::set_zoom_factor
+// instead schedules a rescale of the *previous* frame's input rectangle. On
+// frame zero that rectangle is unbounded, and on resize it has the old size.
+fn fit_overlay(ctx: &egui::Context, scale: f32) {
+    ctx.options_mut(|options| {
+        options.zoom_with_keyboard = false;
+        options.zoom_factor = scale;
+    });
+}
+
 impl Graphics {
+    /// Fit a logical UI canvas to the current physical viewport, compensating
+    /// for native monitor DPI exactly once in egui-winit.
+    pub fn fit_interface(&self, width: f32, height: f32, minimum: f32) {
+        let size = self.window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            return;
+        }
+        let pixels = (size.width as f32 / width)
+            .min(size.height as f32 / height)
+            .clamp(minimum, 1.55);
+        fit_overlay(&self.gui, pixels / self.window.scale_factor() as f32);
+    }
+
     pub fn new(window: Arc<Window>, root: &Path, settings: Settings) -> Result<Self> {
         let backends = match std::env::var("WGPU_BACKEND").as_deref() {
             Ok("vulkan") => Backends::VULKAN,
@@ -727,5 +752,47 @@ fn depth_attachment(view: &TextureView) -> RenderPassDepthStencilAttachment<'_> 
             store: StoreOp::Store,
         }),
         stencil_ops: None,
+    }
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    use super::fit_overlay;
+    use egui::{Context, Pos2, RawInput, Rect, ViewportId, vec2};
+
+    #[test]
+    fn first_frame_resize_and_dpi_switch_use_current_extents() {
+        let ctx = Context::default();
+        for (width, height, dpi, scale) in [
+            (1600., 900., 1., 1.395),
+            (800., 450., 1., 0.698),
+            (1920., 1080., 1.5, 1.55),
+            (2560., 1440., 2., 1.55),
+            (1280., 720., 1.25, 1.116),
+        ] {
+            fit_overlay(&ctx, scale / dpi);
+            let pixels = vec2(width, height);
+            // Reproduce how egui-winit converts the physical window dimensions.
+            let units = pixels / (dpi * ctx.zoom_factor());
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, units)),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(dpi);
+            let response = ctx.run(input, |ui| {
+                let density = ui.pixels_per_point();
+                let raw = ui.input(|i| i.content_rect().size()) * density;
+                assert!((raw - pixels).length() < 0.01, "{pixels:?} vs {raw:?}");
+                // Context::content_rect snaps to egui's point grid. Compare
+                // the snapped layout at the physical framebuffer precision.
+                let extent = ui.content_rect().size() * density;
+                assert_eq!(extent.round(), pixels);
+            });
+            assert!((response.pixels_per_point - scale).abs() < 1e-5);
+        }
     }
 }

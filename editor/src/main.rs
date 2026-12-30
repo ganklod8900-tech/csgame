@@ -655,14 +655,7 @@ impl Workspace {
         let dt = real.clamp(0.000001, 0.14);
         let ui = &mut self.studio;
         let g = &mut self.g;
-        let size = g.window.inner_size();
-        let scale = (size.width as f32 / 1280.)
-            .min(size.height as f32 / 730.)
-            .clamp(0.62, 1.55)
-            / g.window.scale_factor() as f32;
-        if (g.gui.zoom_factor() - scale).abs() > 0.01 {
-            g.gui.set_zoom_factor(scale)
-        }
+        g.fit_interface(1280., 730., 0.62);
         ui.tick(g, &mut self.input, dt);
         let mut clip = String::new();
         if let Some((name, duration)) = ui.entries[ui.preview.index].clips.get(ui.preview.clip) {
