@@ -101,6 +101,7 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
                 z.writestr(folder+'/'+key+'.cmd', '\r\n'.join(lines))
             if not args.server:
                 batch('Play','breakwater.exe')
+                batch('JoinLocal','breakwater.exe --connect 127.0.0.1:29370')
                 batch('SafeMode','breakwater.exe --safe-mode')
                 add('tools/windows/FrameLab.html', 'FrameLab.html')
                 add('tools/windows/ReplayDesk.html', 'ReplayDesk.html')
@@ -132,8 +133,18 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
                 batch('Bots','breakwater.exe --bots')
                 batch('Vulkan','set WGPU_BACKEND=vulkan\r\nbreakwater.exe')
                 batch('DirectX12','set WGPU_BACKEND=dx12\r\nbreakwater.exe')
-            batch('LocalServer','breakwater-server.exe --config assets/config/server.json --bind 127.0.0.1:29370')
-            batch('FjellServer','breakwater-server.exe --config assets/config/server.json --map fjell --bind 127.0.0.1:29370')
+            for launcher, arena, title in [('LocalServer', 'caldera', 'Caldera 07'),
+                                           ('FjellServer', 'fjell', 'Fjell 12')]:
+                batch(launcher, '\r\n'.join([
+                    ':chooseReport',
+                    f'set "REPORT=user\\checks\\{arena}-%RANDOM%-%RANDOM%.json"',
+                    'if exist "%REPORT%" goto chooseReport',
+                    f'echo {title} / local UDP 127.0.0.1:29370',
+                    'echo Open JoinLocal.cmd on this PC when the server is ready.',
+                    'echo Press Ctrl+C to save the report for TickLab.html in "%REPORT%".',
+                    'breakwater-server.exe --config assets/config/server.json '
+                    f'--map {arena} --bind 127.0.0.1:29370 --name "{title} / Local" --metrics "%REPORT%"',
+                ]))
 with ZipFile(temporary) as z:
     bad=z.testzip()
     if bad:raise RuntimeError('Broken archive member '+bad)

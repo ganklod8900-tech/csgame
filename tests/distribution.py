@@ -106,8 +106,16 @@ def check(temp):
         assert item.read_bytes()==(cli/'assets/maps'/item.name).read_bytes()
     if win:
         for bundle in [cli, srv]:
-            assert '--map fjell --bind 127.0.0.1:29370' in (bundle/'FjellServer.cmd').read_text()
-            assert (bundle / 'MatchSetup.html').read_bytes() == (root / 'tools/windows/MatchSetup.html').read_bytes()
+            for key, venue in [('FjellServer', 'fjell'), ('LocalServer', 'caldera')]:
+                launcher = (bundle / (key+'.cmd')).read_text(encoding='ascii')
+                assert f'--map {venue} --bind 127.0.0.1:29370' in launcher
+                assert '--metrics "%REPORT%"' in launcher and 'if exist "%REPORT%"' in launcher
+                assert '--record' not in launcher
+            for page in ['MatchSetup.html', 'TickLab.html']:
+                assert (bundle / page).read_bytes() == (root / 'tools/windows' / page).read_bytes()
+            assert (bundle / 'docs/TICK_LAB.md').is_file()
+        assert '--connect 127.0.0.1:29370' in (cli/'JoinLocal.cmd').read_text()
+        assert not (srv/'JoinLocal.cmd').exists()
         for key in ['Play','Bots','Studio','Range','Armory','Slipway','Vulkan','DirectX12','LocalServer','Fjell','FjellRange','FjellStudio','SafeMode','CheckGame','RunBenchmark']:
             assert (cli / (key+'.cmd')).is_file()
         assert 'breakwater.exe --inventory' in (cli / 'Armory.cmd').read_text(encoding='ascii')

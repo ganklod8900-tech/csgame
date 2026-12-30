@@ -37,6 +37,8 @@ target/release/breakwater --range
 
 ## Blender и экспорт
 
+[Производство и проверка Fjell](FJELL.md) охватывает сцены, анимацию, запекание навигации, звук и подготовку повторов. Для запуска редактора с этой картой добавьте `--map fjell`.
+
 Путь задаётся переменной BLENDER или через PATH. В Windows помощник также ищет исполняемый файл в Program Files/Blender Foundation. Проверенная команда в этой среде — `/usr/bin/blender --version`. Для прямого запуска отдельного этапа подходит `blender -b --factory-startup --python-exit-code 1 -P tools/blender/generate_assets.py -- operators`.
 
 **Повторная генерация заменяет соответствующие исходные .blend и GLB.** Сохраните ручные изменения в системе контроля версий. Чтобы экспортировать вручную отредактированную сцену, откройте её в Blender и воспользуйтесь Tide Bridge. Установите файл tools/blender_addon/tide_bridge.py через Install from Disk. Укажите каталог assets для проекта или его отдельную копию. При разработке карты сохраняйте метки коллизий, поверхностей и игровых зон. В сценах Blender ось Z направлена вверх, север соответствует +Y. В glTF это +Y и −Z соответственно. Один метр равен одной игровой единице.
@@ -143,6 +145,8 @@ target/release/breakwater --test-play --size 1024x576 --preset Low --frames 53 -
 target/release/tide-editor --nav --size 1224x690 --frames 5 --capture studio.png
 python tests/reload.py
 python tests/visibility.py
+python tests/visibility.py --map caldera --sparse
+python tests/visibility.py --map fjell --sparse
 python benchmarks/udp.py
 ~~~
 
@@ -169,7 +173,7 @@ python tools/package.py source
 
 Для новых выпусков распространяются `Breakwater-win64.zip`, `Breakwater-win64-server.zip` и их контрольные суммы. В Linux можно собирать вспомогательные инструменты и проводить тесты без публикации нативных бинарников. Для кросс-сборки установите MinGW-w64, добавьте цель через `rustup target add x86_64-pc-windows-gnu` и задайте CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER. Соберите workspace с `--target x86_64-pc-windows-gnu`. Упаковщик на Linux выбирает эту папку при указании win64. Нативный field-test нужен для проверки демонстрационной записи. Сконфигурировав Wine, запустите `python tests/distribution.py --wine`. Проверка открывает распакованные файлы из временных каталогов и сверяет размеры кадров, счёт полигона и запись выделенного сервера. Для особо медленного программного рендера через переменную `BW_PROCESS_TIMEOUT` можно задать максимальную длительность каждого запуска в секундах. Проверка Wine не покрывает нативный DX12.
 
-В dist создаются ZIP и суммы SHA-256. Опция --showcase добавляет записи Caldera и Riptide из каталога replays вместе со списком фрагментов. Для своей записи задайте `--demo bots.replay` вместо `--showcase`. Оба варианта вызывают field-test с проверкой --bot-demo, которая требует десять мест с ботами в каждом кадре. Без неё для проверки архивов передайте --no-demo. Для архива исходников упаковщик использует `git ls-files`. Добавьте новые файлы в индекс до упаковки. Методика измерений и оборудование описаны в [benchmarks](../benchmarks/README.md). Открытые задачи и ограничения собраны в [дорожной карте](../ROADMAP.md).
+В dist создаются ZIP и суммы SHA-256. Опция `--showcase` добавляет записи Caldera, Riptide и Northbound с двумя списками фрагментов. Для своей записи задайте `--demo bots.replay` вместо `--showcase`. Оба варианта вызывают field-test с проверкой --bot-demo, которая требует десять мест с ботами в каждом кадре. Без неё для проверки архивов передайте --no-demo. Для архива исходников упаковщик использует `git ls-files`. Добавьте новые файлы в индекс до упаковки. Методика измерений и оборудование описаны в [benchmarks](../benchmarks/README.md). Открытые задачи и ограничения собраны в [дорожной карте](../ROADMAP.md).
 
 ### Настройки, ввод и локальные инструменты Windows
 
@@ -182,6 +186,8 @@ python tools/package.py source
 ~~~sh
 node tests/rooms.mjs
 node tests/frames.mjs
+node tests/tick_lab.mjs
+node tools/windows/maps.mjs --check
 node tests/replay_desk.mjs
 ~~~
 
@@ -193,10 +199,11 @@ node tests/replay_desk.mjs
 
 ## Матчи в комплекте
 
-В replays хранятся две исходные записи для просмотра и проверок. В версии 7 сохраняются состояния сервера и события, поэтому изменения в выборе маршрутов ботами не переписывают старый матч. Для повторного прогона с теми же настройками используется `replays/riptide.server.json`. При изменениях поведения ботов ход нового матча может отличаться.
+В replays хранятся три исходные записи для просмотра и проверок. В версии 7 сохраняются состояния сервера и события, поэтому изменения в выборе маршрутов ботами не переписывают старый матч. Для повторного прогона с теми же настройками используется `replays/riptide.server.json`. При изменениях поведения ботов ход нового матча может отличаться.
 
 ~~~sh
 target/release/breakwater-server --config replays/riptide.server.json --once --record trial.replay
+target/release/breakwater-server --config replays/fjell.server.json --once --record summit.replay
 target/release/field-test replay=trial.replay --bot-demo
 target/release/field-test replay=replays/riptide.replay --highlights
 cargo test --workspace riptide_uses_valid
