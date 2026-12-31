@@ -4,6 +4,7 @@
 import argparse
 from contextlib import ExitStack
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -26,6 +27,8 @@ bin_dir = game if args.bundle else root / ("target/x86_64-pc-windows-gnu/release
 test = ("win64" if args.wine else "native") + ("-server" if args.remote else "-bots")
 out = root / ".run" / "callouts" / (test + "-" + args.map)
 out.mkdir(parents=True, exist_ok=True)
+for name in ("before","rally","danger","expired","failed"):
+    (out / f"{name}.png").unlink(missing_ok=True)
 env = dict(os.environ, BREAKWATER_ASSETS=str(game / "assets"))
 runner = []
 if args.wine:
@@ -116,18 +119,19 @@ with ExitStack() as stack:
     grab().save(out / "before.png")
     try:
         pin(lambda: x("click", 2), "Rally", (103,247,211))
-        first = time.monotonic()
-        x("key", "x")
-        time.sleep(.6)
-        assert logs().count("squad callout") == 1, "a repeated packet played a cue twice or bypassed cooldown"
-        time.sleep(max(0, 2.2 - (time.monotonic() - first)))
+        # A software-rendered screen grab can take longer than the entire
+        # cooldown. The live UDP test exercises the boundary in server ticks.
+        time.sleep(2.2)
+        assert logs().count("squad callout") == 1, "a repeated snapshot played a cue twice"
         pin(lambda: x("key", "x"), "Danger", (255,119,70))
         time.sleep(5.35)
         wait(client, lambda: not has_badge(grab(), (255,119,70)), "expiry", 7)
-        assert logs().count("squad callout") == 2
+        events = re.findall(r"squad callout .*?kind=(Rally|Danger) tick=(\d+)", logs())
+        assert [event[0] for event in events] == ["Rally","Danger"], events
+        assert int(events[1][1]) - int(events[0][1]) >= 2 * 64, events
         grab().save(out / "expired.png")
     except BaseException:
         grab().save(out / "failed.png")
         raise
     assert not (Path(tmp) / "user/last-error.txt").exists()
-    print("PASS", test, args.map, "middle button, X, cooldown, squad badges and expiry")
+    print("PASS", test, args.map, "middle button, X, squad badges and expiry", events)

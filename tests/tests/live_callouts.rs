@@ -83,6 +83,15 @@ fn callout_survives_loss_and_expires_only_in_the_senders_squad() -> Result<()> {
         let signal = host.arena.squad_marks(owner).0[owner % 5].unwrap();
         assert_eq!(signal.point, expected);
         assert_eq!(signal.intent, Intent::Danger);
+        // Use the simulation clock, independent of render or capture speed.
+        let before = host.arena.frame.tick;
+        assert!(before - signal.tick < 2 * u32::from(hz));
+        let observed_tick = clients[0].newest_tick;
+        assert!(clients[0].request(Action::Mark(Request {
+            tick: observed_tick,
+            intent: Intent::Rally,
+            ..req
+        })));
         clients[ally].conditions.loss_every = 0;
         for _ in 0..10 {
             tick(&mut host, &mut clients)?;
@@ -92,6 +101,7 @@ fn callout_survives_loss_and_expires_only_in_the_senders_squad() -> Result<()> {
             assert_eq!(c.marks.iter().next().copied(), friendly.then_some(signal));
         }
         assert_eq!(clients[0].unacked(), 0);
+        assert_eq!(host.arena.squad_marks(owner).0[owner % 5], Some(signal));
         // A forged source slot is not an instruction to control someone else.
         assert!(clients[ally].request(Action::Mark(req)));
         for _ in 0..6 {
