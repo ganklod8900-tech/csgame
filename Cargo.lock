@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "asset-compiler"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "bw-shared",
@@ -211,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "breakwater"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "bw-bots",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "breakwater-server"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "bw-bots",
@@ -269,7 +269,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "bw-bots"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "bw-modes",
  "bw-shared",
@@ -282,7 +282,7 @@ dependencies = [
 
 [[package]]
 name = "bw-modes"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "bw-movement"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "glam 0.30.10",
  "serde",
@@ -301,7 +301,7 @@ dependencies = [
 
 [[package]]
 name = "bw-session"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "bw-bots",
@@ -319,7 +319,7 @@ dependencies = [
 
 [[package]]
 name = "bw-shared"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "bw-modes",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "bw-weapons"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -794,7 +794,7 @@ dependencies = [
 
 [[package]]
 name = "field-test"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "breakwater-server",
@@ -1471,7 +1471,7 @@ dependencies = [
 
 [[package]]
 name = "map-compiler"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "tide-core",
@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "tide-animation"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -2754,7 +2754,7 @@ dependencies = [
 
 [[package]]
 name = "tide-assets"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2769,7 +2769,7 @@ dependencies = [
 
 [[package]]
 name = "tide-audio"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "cpal",
@@ -2782,7 +2782,7 @@ dependencies = [
 
 [[package]]
 name = "tide-core"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -2794,11 +2794,11 @@ dependencies = [
 
 [[package]]
 name = "tide-ecs"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 
 [[package]]
 name = "tide-editor"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "breakwater",
@@ -2829,7 +2829,7 @@ dependencies = [
 
 [[package]]
 name = "tide-input"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "glam 0.30.10",
  "tide-core",
@@ -2838,7 +2838,7 @@ dependencies = [
 
 [[package]]
 name = "tide-nav"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -2851,7 +2851,7 @@ dependencies = [
 
 [[package]]
 name = "tide-net"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "postcard",
@@ -2860,7 +2860,7 @@ dependencies = [
 
 [[package]]
 name = "tide-particles"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -2871,7 +2871,7 @@ dependencies = [
 
 [[package]]
 name = "tide-physics"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -2882,7 +2882,7 @@ dependencies = [
 
 [[package]]
 name = "tide-profiler"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "libc",
  "serde",
@@ -2890,7 +2890,7 @@ dependencies = [
 
 [[package]]
 name = "tide-renderer"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2913,7 +2913,7 @@ dependencies = [
 
 [[package]]
 name = "tide-scene"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "glam 0.30.10",
@@ -2924,7 +2924,7 @@ dependencies = [
 
 [[package]]
 name = "tide-ui"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "anyhow",
  "egui",
@@ -2932,7 +2932,7 @@ dependencies = [
 
 [[package]]
 name = "tide-voice"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "serde",
 ]
