@@ -336,6 +336,7 @@ mod tests {
                 rules,
                 stats: Default::default(),
                 waiting_for: 0,
+                marks: Default::default(),
                 instant: Instant::now(),
             };
             for (width, height) in [

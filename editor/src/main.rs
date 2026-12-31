@@ -574,6 +574,7 @@ impl Studio {
         if let Some(test) = &self.play {
             let view = View {
                 waiting_for: 0,
+                marks: Default::default(),
                 id: 0,
                 frame: test.sim.frame.clone(),
                 visible: [true; 10],

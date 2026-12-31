@@ -38,6 +38,7 @@ pub struct View {
     pub rules: Rules,
     pub stats: NetworkStats,
     pub waiting_for: u8,
+    pub marks: bw_shared::callouts::SquadMarks,
     pub instant: Instant,
 }
 // Input sampled before a spawn or a change of team cannot control the new body.
@@ -267,6 +268,7 @@ fn run(
                 rules: c.rules,
                 stats: c.stats.clone(),
                 waiting_for: c.waiting_for,
+                marks: c.marks,
                 instant: now,
             });
             (c.rules.hz, v)
@@ -274,6 +276,9 @@ fn run(
             let (arena, nav, squad) = local.as_mut().unwrap();
             for action in actions.drain(..) {
                 match action {
+                    Action::Mark(request) if !paused => {
+                        arena.mark(&level, owner, request);
+                    }
                     Action::Buy(item) => notices.push(Notice::Purchase {
                         ok: arena.buy(&level, owner, item),
                     }),
@@ -321,6 +326,7 @@ fn run(
                     rules: arena.rules,
                     stats,
                     waiting_for: 0,
+                    marks: arena.squad_marks(owner),
                     instant: now,
                 }),
             )

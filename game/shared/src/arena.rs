@@ -104,6 +104,7 @@ pub struct Arena {
     pub rules: Rules,
     pub frame: Frame,
     pub events: Vec<Event>,
+    pub(crate) marks: [Option<callouts::Mark>; PLAYERS],
     history: VecDeque<[Option<Target>; PLAYERS]>,
     pub match_seed: u32,
     pub enabled: [bool; PLAYERS],
@@ -152,6 +153,7 @@ impl Arena {
                 objects: Default::default(),
             },
             events: Vec::with_capacity(32),
+            marks: [None; PLAYERS],
             history: VecDeque::with_capacity(34),
             match_seed: 91347,
             enabled: [true; 10],
@@ -172,6 +174,7 @@ impl Arena {
             return;
         }
         self.enabled[id] = active;
+        self.marks[id] = None;
         if !active {
             let p = &mut self.frame.players[id];
             p.name.clear();
@@ -190,6 +193,7 @@ impl Arena {
     /// Activating a vacant relay slot during combat waits for the next round.
     /// Resuming a connected slot never resets money, damage or inventory.
     pub fn occupy(&mut self, l: &Level, id: usize, name: String) {
+        self.marks[id] = None;
         if !self.enabled[id] {
             let side = (id / 5) as u8;
             let mut p = Player::new(l, id as u8, side, self.rules.mode != Mode::Relay);
@@ -220,6 +224,8 @@ impl Arena {
         {
             return false;
         }
+        self.marks[id] = None;
+        self.marks[other] = None;
         self.frame.players.swap(id, other);
         self.enabled.swap(id, other);
         for index in [id, other] {

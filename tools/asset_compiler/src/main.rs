@@ -136,6 +136,8 @@ fn main() -> Result<()> {
     for id in [
         "coast",
         "summit",
+        "call_rally",
+        "call_danger",
         "step_snow0",
         "step_snow1",
         "step_snow2",

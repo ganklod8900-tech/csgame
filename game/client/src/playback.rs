@@ -238,6 +238,7 @@ impl Playback {
                 rules: self.timeline.rules(),
                 stats: Default::default(),
                 waiting_for: 0,
+                marks: Default::default(),
                 instant: Instant::now(),
             },
             seek || change || previous.1 != self.id,

@@ -1,5 +1,6 @@
 //! Game state independent of rendering, audio, transport and wall clock.
 pub mod arena;
+pub mod callouts;
 pub mod practice;
 pub mod replay;
 mod spawns;

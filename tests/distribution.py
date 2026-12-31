@@ -164,7 +164,7 @@ def check(temp):
     if times:
         assert all(math.isfinite(t) and t>=0 for t in times)
         assert math.isclose(sum(times)/len(times),profile['report']['thread_ms'],rel_tol=1e-5)
-    run(srv,'breakwater-server','--version',expect=['breakwater-server '+profile['version']+' / protocol 12'])
+    run(srv,'breakwater-server','--version',expect=['breakwater-server '+profile['version']+' / protocol 13'])
     assert profile['settings']['preset'] == 'Low' and not profile['settings']['gpu_culling']
     prefs.unlink()
     if not opt.no_demo:

@@ -212,6 +212,30 @@ pub fn overlay(
         FontId::proportional(12. * u),
         PAPER,
     );
+    if status.phase == Phase::Buy
+        && status.round == 1
+        && live.is_some()
+        && !solo
+        && !board
+        && *page == Page::Play
+    {
+        use crate::controls::Action;
+        let hint = Rect::from_center_size(c + vec2(0., 67.) * u, vec2(285., 25.) * u);
+        block(&p, hint, glass(178));
+        for (x, action, label, tint) in [
+            (-69., Action::Rally, "Сбор", MINT),
+            (69., Action::Danger, "Опасно", ORANGE),
+        ] {
+            text(
+                &p,
+                hint.center() + vec2(x, 0.) * u,
+                Align2::CENTER_CENTER,
+                format!("{}   ·   {label}", prefs.controls.label(action)),
+                FontId::proportional(12.5 * u),
+                tint,
+            );
+        }
+    }
     let corner = pos2(24., 192.) * u;
     let r = Rect::from_min_size(corner, vec2(160., 27.) * u);
     block(&p, r, glass(195));

@@ -22,6 +22,8 @@ pub struct Sound {
     online: Id,
     offline: Id,
     tick: Id,
+    rally: Id,
+    danger: Id,
     switch: Id,
     seq: usize,
     ear: Vec3,
@@ -90,6 +92,8 @@ impl Sound {
             online: bank.id("online")?,
             offline: bank.id("offline")?,
             tick: bank.id("tick")?,
+            rally: bank.id("call_rally")?,
+            danger: bank.id("call_danger")?,
             switch: bank.id("switch")?,
             output: if offline {
                 let (tx, rx) = Audio::offline(bank);
@@ -127,6 +131,13 @@ impl Sound {
         self.output.clear_oneshots();
         self.next = 0.;
         self.slot = usize::MAX;
+    }
+    pub fn callout(&self, kind: bw_shared::callouts::Intent) {
+        let sound = match kind {
+            bw_shared::callouts::Intent::Rally => self.rally,
+            bw_shared::callouts::Intent::Danger => self.danger,
+        };
+        self.output.play(Play::new(sound, Bus::Cues, 0.43));
     }
     pub fn device(&mut self, level: &Level, device: Option<Vec3>, remaining: f32, slot: usize) {
         if slot != self.slot {
@@ -228,5 +239,43 @@ impl Sound {
         };
         self.seq = self.seq.wrapping_add(1);
         self.emit(l, p, play)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bw_shared::callouts::Intent;
+
+    #[test]
+    fn callout_radio_cues_are_distinct_centered_and_obey_their_volume() -> Result<()> {
+        let capture = |intent, cues| -> Result<Vec<_>> {
+            let (s, mut mix) = Sound::offline(
+                Path::new("../../assets"),
+                Levels {
+                    cues,
+                    ..Default::default()
+                },
+            )?;
+            s.callout(intent);
+            let mut audio = vec![[0.; 2]; 16000];
+            mix.fill(&mut audio);
+            assert!(
+                audio
+                    .iter()
+                    .all(|[l, r]| l.is_finite() && l == r && l.abs() < 1.)
+            );
+            Ok(audio)
+        };
+        let rally = capture(Intent::Rally, 1.)?;
+        let danger = capture(Intent::Danger, 1.)?;
+        let silent = capture(Intent::Danger, 0.)?;
+        assert!(silent.iter().all(|x| *x == [0., 0.]));
+        for effect in [&rally, &danger] {
+            assert!(effect.iter().any(|x| x[0].abs() > 0.01));
+            assert!(effect[15000..].iter().all(|x| x[0].abs() < 1e-5));
+        }
+        assert_ne!(rally, danger);
+        Ok(())
     }
 }

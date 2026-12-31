@@ -7,10 +7,16 @@ use tide_profiler::Report;
 use tide_renderer::{Preset, Settings, Stats};
 
 pub use tide_ui::*;
+pub fn radar_rect(unit: f32) -> Rect {
+    Rect::from_min_size(pos2(24., 24.) * unit, vec2(160., 160.) * unit)
+}
+pub fn radar_point(rect: Rect, point: Vec3) -> Pos2 {
+    rect.center() + vec2(point.x, point.z) * 2.16 * (rect.width() / 160.)
+}
 pub fn radar(p: &Painter, r: Rect, level: &Level, me: &Player, allies: &[(Vec3, Color32)]) {
     let s = r.width() / 160.;
     let map = &level.world.map;
-    let pt = |x: f32, z: f32| r.center() + vec2(x, z) * 2.16 * s;
+    let pt = |x: f32, z: f32| radar_point(r, Vec3::new(x, 0., z));
     block(p, r, glass(202));
     p.rect_stroke(
         r,
@@ -185,13 +191,7 @@ pub fn hud(
         );
     }
     if !l.world.map.sites.is_empty() {
-        radar(
-            &p,
-            Rect::from_min_size(pos2(24., 24.) * u, vec2(160., 160.) * u),
-            l,
-            me,
-            allies,
-        );
+        radar(&p, radar_rect(u), l, me, allies);
     }
     let at = pos2(24. * u, height - 82. * u);
     block(&p, Rect::from_min_size(at, vec2(188., 58.) * u), glass(215));

@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use breakwater::{content, fx, sound};
+mod callouts;
 mod console;
 mod controls;
 use controls::Action;
@@ -948,6 +949,18 @@ impl Game {
             None
         };
         if let Some(v) = incoming {
+            // The host repeats active pins in each snapshot. Play a cue only
+            // on a new marker, and skip stale notifications after a reconnect.
+            if self.live.is_some()
+                && let Some(mark) = callouts::newest(self.view.as_ref(), &v)
+            {
+                if args.trace_input {
+                    tracing::info!(source=mark.source, kind=?mark.intent, tick=mark.tick, "squad callout");
+                }
+                if let Some(sound) = &self.sound {
+                    sound.callout(mark.intent);
+                }
+            }
             if self.view.as_ref().is_some_and(|prior| prior.id != v.id) {
                 self.mic.release();
             }
@@ -984,6 +997,16 @@ impl Game {
                 jump: self.prefs.controls.down(&self.input, Action::Jump),
             });
             let live = self.live.as_ref().unwrap();
+            if playing && let Some(view) = &self.view {
+                callouts::input(
+                    &mut self.input,
+                    &self.prefs.controls,
+                    view,
+                    &self.level,
+                    live,
+                    &mut self.log,
+                );
+            }
             live.send(
                 cmd,
                 held,
@@ -1201,6 +1224,9 @@ impl Game {
                 }
                 if let Some(v) = &self.view {
                     let board = self.input.down(Key::Tab) || args.score;
+                    if menu == Page::Play && !board && self.live.is_some() {
+                        callouts::draw(ctx, camera, v);
+                    }
                     if overview && let Some(r) = &self.replay {
                         r.map_layer(ctx, v, &self.level, camera);
                     }

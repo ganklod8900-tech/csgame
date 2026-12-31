@@ -1,6 +1,7 @@
 //! Tactical agents. Perception is sampled through the same visibility test as
 //! replication. A squad may share only the last observed point, never a live
 //! opponent reference. Every action goes through a regular input command.
+mod callouts;
 mod guard;
 mod screen;
 use bw_modes::{Mode, Phase};
@@ -117,6 +118,7 @@ pub struct Squad {
     pub difficulty: Difficulty,
     work: Search,
     guards: guard::Detail,
+    orders: callouts::Orders,
     screen_until: [f32; 2],
 }
 impl Squad {
@@ -127,6 +129,7 @@ impl Squad {
             difficulty,
             work: Default::default(),
             guards: Default::default(),
+            orders: Default::default(),
             screen_until: [0.; 2],
         }
     }
@@ -146,6 +149,7 @@ impl Squad {
         }
         let lanes = Approach::new(l);
         self.guards.update(&a.frame, l, nav);
+        self.orders.update(a, nav);
         for (i, brain) in self.agents.iter_mut().enumerate() {
             let p = &a.frame.players[i];
             if brain.round != status.round {
@@ -292,6 +296,13 @@ impl Squad {
                 goal = shared.pos
             }
             let post = self.guards.post(i);
+            let order = self
+                .orders
+                .for_member(i)
+                .filter(|_| brain.tracking.is_none() && post.is_none() && brain.cover.is_none());
+            if let Some(destination) = order.and_then(|o| o.goal) {
+                goal = destination;
+            }
             if let Some(guard) = post {
                 goal = guard.point;
             }
@@ -402,6 +413,12 @@ impl Squad {
             }
             if let Some(hold) = post {
                 wish = hold.steer(me, wish);
+            }
+            if let Some(point) = order.and_then(|o| o.watch()) {
+                let direction = flat(point - me);
+                if direction.length_squared() > 0.25 {
+                    aim = Look::aim(direction);
+                }
             }
             if relay && screen::support(i, self.difficulty) {
                 let target = if brain.tracking.is_none() && post.is_none() && brain.cover.is_none()

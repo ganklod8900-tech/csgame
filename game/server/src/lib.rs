@@ -817,6 +817,15 @@ impl Host {
                     .unwrap()
                     .notify(Notice::Purchase { ok });
             }
+            Action::Mark(request) => {
+                if self.waiting_for() == 0
+                    && self.peers[id]
+                        .as_ref()
+                        .is_some_and(|peer| request.tick >= peer.control_since)
+                {
+                    self.arena.mark(&self.level, id, request);
+                }
+            }
             Action::Say(t) => self.broadcast(Notice::Line {
                 from: Some(id as u8),
                 text: clean(&t, 96),
@@ -1023,6 +1032,7 @@ impl Host {
             ack: p.notices.ack(),
             tick_us: self.capture.peak_us(),
             waiting_for,
+            marks: self.arena.squad_marks(i),
             reliable: p.notices.batch(NOTICES, 840),
             update,
             sounds: std::mem::take(&mut p.events),

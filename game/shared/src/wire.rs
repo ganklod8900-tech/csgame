@@ -6,7 +6,7 @@ use crate::arena::{Frame, PLAYERS, Purchase};
 use bw_modes::{Mode, Rules, Status};
 pub use commands::CommandBatch;
 use tide_net::{Delta, Reliable};
-pub const VERSION: u32 = 12;
+pub const VERSION: u32 = 13;
 pub const ACTIONS: usize = 4;
 pub const NOTICES: usize = 12;
 pub const DISCOVERY_BYTES: usize = 448;
@@ -78,10 +78,12 @@ pub enum Action {
     Report { target: u8, reason: String },
     SwitchTeam,
     Rematch,
+    Mark(callouts::Request),
 }
 impl Action {
     pub fn valid(&self) -> bool {
         match self {
+            Self::Mark(m) => m.slot < PLAYERS as u8 && m.round != 0,
             Self::Say(t) => !t.trim().is_empty() && t.len() <= 300,
             Self::Report { target, reason } => *target < 10 && reason.len() <= 180,
             _ => true,
@@ -137,6 +139,7 @@ pub enum Answer {
         ack: u32,
         tick_us: u32,
         waiting_for: u8,
+        marks: callouts::SquadMarks,
         reliable: Vec<Reliable<Notice>>,
         update: Delta,
         sounds: Vec<Event>,

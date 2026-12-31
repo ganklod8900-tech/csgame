@@ -53,6 +53,7 @@ pub struct Connection {
     offset: Vec3,
     pub id: Option<usize>,
     pub waiting_for: u8,
+    pub marks: bw_shared::callouts::SquadMarks,
     pub rules: Rules,
     pub frame: Option<Frame>,
     pub visible: [bool; 10],
@@ -104,6 +105,7 @@ impl Connection {
             offset: Vec3::ZERO,
             id: None,
             waiting_for: 0,
+            marks: Default::default(),
             rules: Rules::default(),
             frame: None,
             visible: [false; 10],
@@ -161,6 +163,7 @@ impl Connection {
     }
     pub fn reconnect(&mut self) {
         self.radio.clear();
+        self.marks = Default::default();
         self.id = None;
         self.nonce = rand::random::<u64>().max(1);
         self.proof = 0;
@@ -263,6 +266,7 @@ impl Connection {
                 self.names = names;
                 self.last = now;
                 self.joined = Some(now);
+                self.marks = Default::default();
                 self.newest_tick = tick.saturating_sub(1);
                 self.seq = 0;
                 self.ack = 0;
@@ -286,6 +290,7 @@ impl Connection {
                 ack,
                 tick_us,
                 waiting_for,
+                marks,
                 reliable,
                 update,
                 sounds,
@@ -309,7 +314,10 @@ impl Connection {
                     return Ok(());
                 };
                 let id = snap.me.id as usize;
-                if !snap.validate(snap.me.id, &l.catalog) || snap.tick != tick {
+                if !snap.validate(snap.me.id, &l.catalog)
+                    || snap.tick != tick
+                    || !marks.valid(self.rules, snap.status, tick, id)
+                {
                     return Ok(());
                 }
                 if self.id != Some(id)
@@ -330,6 +338,7 @@ impl Connection {
                 }
                 self.last = now;
                 self.waiting_for = waiting_for;
+                self.marks = marks;
                 self.stats.packet(packet);
                 self.stats.tick_ms = tick_us as f32 * 0.001;
                 let rtt = self.clock.wrapping_sub(clock);

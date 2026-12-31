@@ -137,6 +137,8 @@ actions! {
     Pistol, pistol, "Пистолет", Digit2, None;
     Knife, knife, "Нож", Digit3, None;
     Grenade, grenade, "Граната", Digit4, None;
+    Rally, rally, "Метка сбора", Middle, Some(Code::Z);
+    Danger, danger, "Опасность", X, None;
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -198,6 +200,26 @@ pub struct Controls {
 }
 impl Controls {
     pub fn validate(&mut self) {
+        // Alpha 4 profiles did not have callouts. A player may already have
+        // bound all three new defaults. Never reset their movement/fire map.
+        for action in [Action::Rally, Action::Danger] {
+            let pair = self.map.pair(action);
+            if pair == Map::default().pair(action) {
+                let mut free = pair
+                    .into_iter()
+                    .flatten()
+                    .filter(|&code| self.map.find(code).is_some_and(|target| target.0 == action));
+                let first = free.next().or_else(|| {
+                    [Code::V, Code::G, Code::H, Code::Q]
+                        .into_iter()
+                        .chain(Code::ALL.iter().copied())
+                        .find(|&k| self.map.find(k).is_none())
+                });
+                let second = free.next();
+                *self.map.slot(Target(action, 0)) = first;
+                *self.map.slot(Target(action, 1)) = second;
+            }
+        }
         if !self.map.valid() {
             self.map = Map::default();
             tracing::warn!("Restored controls after conflicting or missing bindings");
@@ -370,6 +392,21 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn older_custom_profiles_keep_all_keys_when_callout_defaults_are_taken() {
+        let mut c: Controls = serde_json::from_str(
+            r#"{"map":{"jump":["Middle","Z"],"reload":["X",null],"back":["Down",null]}}"#,
+        )
+        .unwrap();
+        c.validate();
+        assert!(c.map.valid());
+        assert_eq!(c.map.jump, [Some(Code::Middle), Some(Code::Z)]);
+        assert_eq!(c.map.reload, [Some(Code::X), None]);
+        assert_eq!(c.map.back, [Some(Code::Down), None]);
+        let saved = c.map.clone();
+        c.validate();
+        assert_eq!(c.map, saved);
     }
     #[test]
     fn exchange_primary_and_promote_alternative() {
