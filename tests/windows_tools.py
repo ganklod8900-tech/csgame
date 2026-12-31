@@ -17,6 +17,7 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--bundle", type=Path, help="unpacked Windows game root")
 parser.add_argument("--browser", default=shutil.which("chromium"))
+parser.add_argument("--reader-report", type=Path, help="also check a --receive-worker server or match report")
 args = parser.parse_args()
 tools = args.bundle.resolve() if args.bundle else root / "tools/windows"
 replays = (args.bundle.resolve() if args.bundle else root) / "replays"
@@ -70,6 +71,26 @@ def run(browser):
     recorded = json.loads(reference.read_bytes())["server"]
     page.locator("#input").set_input_files(reference)
     expect(page.locator("#source")).to_have_text(reference.name)
+    expect(page.locator("#reader")).to_be_hidden()
+    if args.reader_report:
+        data = json.loads(args.reader_report.read_bytes())
+        server = data.get("server", data)
+        reader = server["reader"]
+        assert server["received"] and reader["packets"] == (
+            server["received"] + reader["overflow"] + reader["pending_at_stop"]
+        )
+        page.locator("#input").set_input_files(args.reader_report)
+        expect(page.locator("#source")).to_have_text(args.reader_report.name)
+        expect(page.locator("#reader")).to_be_visible()
+        expect(page.locator("#reader")).to_contain_text("Поток приёма UDP")
+        expect(page.locator("#breakdown")).to_contain_text("чтения очереди")
+        widths(page, "reader")
+        # A report from a direct reader must clear both the labels and the values.
+        page.locator("#input").set_input_files(reference)
+        expect(page.locator("#source")).to_have_text(reference.name)
+        expect(page.locator("#reader")).to_be_hidden()
+        expect(page.locator("#reader")).to_be_empty()
+        expect(page.locator("#breakdown")).to_contain_text("чтения сокета")
     expect(page.locator("#context")).to_contain_text("64 Гц")
     csv_file = download(page, "#save", "tick-report.csv")
     with csv_file.open(encoding="utf8", newline="") as stream:
