@@ -1,6 +1,7 @@
 //! Tide renderer. Window surface, GPU scene, HDR, GUI and timing are independent of match rules.
 mod memory;
 mod pipelines;
+mod pointer;
 mod resources;
 mod scene;
 mod shader;
@@ -120,6 +121,7 @@ pub struct Graphics {
     queue: Queue,
     pub gui: egui::Context,
     ui: egui_winit::State,
+    pointer: pointer::Pointer,
     overlay: egui_wgpu::Renderer,
     pipelines: Pipelines,
     shaders: Option<shader::Live>,
@@ -162,7 +164,7 @@ fn fit_overlay(ctx: &egui::Context, scale: f32) {
 impl Graphics {
     /// Fit a logical UI canvas to the current physical viewport, compensating
     /// for native monitor DPI exactly once in egui-winit.
-    pub fn fit_interface(&self, width: f32, height: f32, minimum: f32) {
+    pub fn fit_interface(&mut self, width: f32, height: f32, minimum: f32) {
         let size = self.window.inner_size();
         if size.width == 0 || size.height == 0 {
             return;
@@ -171,6 +173,9 @@ impl Graphics {
             .min(size.height as f32 / height)
             .clamp(minimum, 1.55);
         fit_overlay(&self.gui, pixels / self.window.scale_factor() as f32);
+        if let Some(motion) = self.pointer.on_scale(pixels) {
+            let _ = self.ui.on_window_event(&self.window, &motion);
+        }
     }
 
     pub fn new(window: Arc<Window>, root: &Path, settings: Settings) -> Result<Self> {
@@ -294,6 +299,7 @@ impl Graphics {
             queue,
             gui,
             ui,
+            pointer: pointer::Pointer::default(),
             overlay,
             pipelines,
             shaders,
@@ -316,6 +322,9 @@ impl Graphics {
         })
     }
     pub fn event(&mut self, ev: &WindowEvent) -> bool {
+        if let Some(motion) = self.pointer.before(&self.window, ev) {
+            let _ = self.ui.on_window_event(&self.window, &motion);
+        }
         self.ui.on_window_event(&self.window, ev).consumed
     }
     pub fn resize(&mut self, width: u32, height: u32) {

@@ -2907,6 +2907,7 @@ dependencies = [
  "tracing",
  "wgpu",
  "windows 0.58.0",
+ "windows-sys 0.52.0",
  "winit",
 ]
 
