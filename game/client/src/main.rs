@@ -955,9 +955,12 @@ impl Game {
                 && let Some(mark) = callouts::newest(self.view.as_ref(), &v)
             {
                 if args.trace_input {
-                    tracing::info!(source=mark.source, kind=?mark.intent, tick=mark.tick, "squad callout");
+                    tracing::info!(source=mark.source, kind=?mark.intent, tick=mark.tick,
+                        area=self.assets.places.at(mark.point), "squad callout");
                 }
-                if let Some(sound) = &self.sound {
+                if mark.age(v.frame.tick, v.rules.hz) < 1.0
+                    && let Some(sound) = &self.sound
+                {
                     sound.callout(mark.intent);
                 }
             }
@@ -1221,11 +1224,17 @@ impl Game {
                         camera.fov_y,
                         &allies,
                     );
+                    if first
+                        && self.drill.is_none()
+                        && let Some(area) = self.assets.places.at(p.body.feet)
+                    {
+                        ui::place(ctx, area, self.view.is_some());
+                    }
                 }
                 if let Some(v) = &self.view {
                     let board = self.input.down(Key::Tab) || args.score;
                     if menu == Page::Play && !board && self.live.is_some() {
-                        callouts::draw(ctx, camera, v);
+                        callouts::draw(ctx, camera, v, &self.assets.places);
                     }
                     if overview && let Some(r) = &self.replay {
                         r.map_layer(ctx, v, &self.level, camera);

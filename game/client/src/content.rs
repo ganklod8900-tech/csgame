@@ -5,12 +5,14 @@ use glam::{Mat4, Quat, Vec3, Vec4};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tide_animation::{Blend, Goal, Machine, Pose, Rig, Sample};
-use tide_assets::{Model, Stream, Watch};
+use tide_assets::{Model, Stream, Watch, places::Places};
 use tide_core::Camera;
 use tide_renderer::{Draw, Graphics, PointLight, Scene};
 
 pub struct Assets {
     pub map: usize,
+    pub places: Places,
+    place_file: Watch,
     machinery: usize,
     slipway: Option<[usize; 3]>,
     pub effects: crate::fx::Models,
@@ -26,6 +28,14 @@ pub struct Assets {
     check: f32,
 }
 impl Assets {
+    fn load_places(root: &Path, venue: Venue) -> (Places, Watch) {
+        let file = Watch::new(venue.file(root, "places.json"));
+        let places = Places::load(&file.file).unwrap_or_else(|e| {
+            tracing::warn!("Map labels unavailable: {e:#}");
+            Places::default()
+        });
+        (places, file)
+    }
     pub fn load(g: &mut Graphics, root: &Path, c: &Catalog) -> Result<Self> {
         Self::load_at(g, root, c, Venue::default())
     }
@@ -52,8 +62,11 @@ impl Assets {
             assert_eq!(g.add(m), i)
         }
         let stream = Stream::new(files.len());
+        let (places, place_file) = Self::load_places(root, venue);
         Ok(Self {
             map,
+            places,
+            place_file,
             machinery,
             slipway: None,
             effects,
@@ -86,6 +99,7 @@ impl Assets {
             g.replace(id, model);
             self.watch[id] = Watch::new(path);
         }
+        (self.places, self.place_file) = Self::load_places(root, venue);
         Ok(())
     }
     /// Keep the optional practice map out of the competitive working set.
@@ -133,6 +147,15 @@ impl Assets {
         self.check -= dt;
         if self.check <= 0. {
             self.check = 0.7;
+            if self.place_file.changed() {
+                match Places::load(&self.place_file.file) {
+                    Ok(places) => {
+                        self.places = places;
+                        tracing::info!(count = self.places.count(), "updated map labels");
+                    }
+                    Err(e) => tracing::warn!("Retaining last valid map labels: {e:#}"),
+                }
+            }
             if self.paint.changed() {
                 for src in &mut self.watch {
                     src.last = None;

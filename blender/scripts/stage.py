@@ -87,6 +87,9 @@ class Stage:
             sys.path.insert(0,str(root/"tools/blender_addon"))
             from tide_bridge import import_navigation
             print("Nav overlay",import_navigation(scene,nav))
+        if filename == "fjell":
+            from places import install
+            install(scene, filename)
         save("maps/"+filename)
         export("maps/"+filename)
         path=root/f"assets/maps/{filename}.json"

@@ -32,6 +32,12 @@ with tempfile.TemporaryDirectory() as tmp:
             expect('GPU selected')
             expect('resident texture tail')
             expect('full material set ready')
+            labels=copy/'maps/caldera.places.json'
+            original=labels.read_bytes()
+            labels.write_bytes(b'[{"name":"Incomplete"}]')
+            expect('Retaining last valid map labels')
+            labels.write_bytes(original)
+            expect('updated map labels count=')
             config=copy/'config/weapons/aster.json'
             data=json.loads(config.read_text())
             config.write_text('{"invalid": 1}')
@@ -67,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
             ids=sorted(map(int,re.findall(r'updated mesh id=(\d+)',data)))
             assert ids==list(range(count)), (count,ids)
             assert p.poll() is None
-            print(f'PASS rejected invalid rules, texture and WGSL, recovered, updated GLB, lightmap, material pair and {count} meshes')
+            print(f'PASS rejected invalid labels, rules, texture and WGSL, recovered, updated GLB, lightmap, material pair and {count} meshes')
         finally:
             p.terminate()
             p.wait(timeout=10)

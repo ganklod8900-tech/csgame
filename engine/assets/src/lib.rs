@@ -1,5 +1,6 @@
 //! CPU-side binary glTF, streaming and dependency tracking. No graphics dependency.
 pub mod material;
+pub mod places;
 pub mod surface;
 use anyhow::{Context, Result, ensure};
 use bytemuck::{Pod, Zeroable};

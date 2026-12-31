@@ -250,5 +250,27 @@ impl Studio {
             FontId::monospace(12.),
             PAPER,
         );
+        let selected = if self.play.is_none() {
+            self.pick.position(map)
+        } else {
+            None
+        };
+        if let Some(name) = self.assets.places.at(selected.unwrap_or(cam.eye)) {
+            let area = area.translate(vec2(0., 35.));
+            p.rect_filled(area, 2., glass(204));
+            let label = if selected.is_some() {
+                "Объект"
+            } else {
+                "Камера"
+            };
+            text(
+                p,
+                area.center(),
+                Align2::CENTER_CENTER,
+                format!("{label}   ·   {name}"),
+                FontId::proportional(13.),
+                MINT,
+            );
+        }
     }
 }

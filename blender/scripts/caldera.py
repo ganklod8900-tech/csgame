@@ -137,6 +137,9 @@ def build(detailed):
         sys.path.insert(0,str(root/'tools/blender_addon'))
         from tide_bridge import import_navigation
         print('Imported navigation cells',import_navigation(scene,nav))
+    if detailed:
+        from places import install
+        install(scene, name)
     save('maps/'+name)
     export('maps/'+name)
     Path(output('assets/maps/'+name+'.json')).write_text(json.dumps(world,indent=1))

@@ -16,6 +16,7 @@ use egui::{
     Align2, Color32, Context, FontId, Id, LayerId, Order, Painter, Pos2, Rect, Shape, Stroke, vec2,
 };
 use glam::Vec3;
+use tide_assets::places::Places;
 use tide_core::Camera;
 use tide_input::Input;
 use tide_ui::{INK, MINT, ORANGE, PAPER, block, glass, text, title};
@@ -24,10 +25,7 @@ pub fn newest(old: Option<&View>, next: &View) -> Option<bw_shared::callouts::Ma
     next.marks
         .iter()
         .copied()
-        .filter(|m| {
-            m.age(next.frame.tick, next.rules.hz) < 1.0
-                && old.is_none_or(|v| v.marks.0[m.source as usize % 5] != Some(*m))
-        })
+        .filter(|m| old.is_none_or(|v| v.marks.0[m.source as usize % 5] != Some(*m)))
         .min_by_key(|m| next.frame.tick.wrapping_sub(m.tick))
 }
 pub fn input(
@@ -83,7 +81,7 @@ fn project(cam: Camera, point: Vec3, screen: Rect, unit: f32) -> Anchor {
     let rel = cam.look.rotation().conjugate() * (point - cam.eye);
     let centre = screen.center();
     let mut dir = vec2(rel.x, -rel.y);
-    let half = (screen.size() * 0.5 - vec2(74., 115.) * unit).max(vec2(1., 1.));
+    let half = (screen.size() * 0.5 - vec2(105., 130.) * unit).max(vec2(1., 1.));
     if rel.z < -0.045 {
         let offset = dir * (screen.height() * 0.5 / ((cam.fov_y * 0.5).tan() * -rel.z));
         if offset.x.abs() <= half.x && offset.y.abs() <= half.y {
@@ -137,7 +135,7 @@ fn icon(p: &Painter, at: Pos2, radius: f32, kind: Intent, tint: Color32) {
     }
 }
 
-pub fn draw(ctx: &Context, camera: Camera, v: &View) {
+pub fn draw(ctx: &Context, camera: Camera, v: &View, places: &Places) {
     if v.marks.0.iter().all(Option::is_none) {
         return;
     }
@@ -170,18 +168,20 @@ pub fn draw(ctx: &Context, camera: Camera, v: &View) {
         icon(&p, ring, 7.2 * unit, m.intent, tint);
 
         let Anchor { at, arrow } = project(camera, m.point, screen, unit);
-        let pin = at - vec2(0., 36.) * unit;
+        let pin = at - vec2(0., 44.) * unit;
         // Leave the aiming reticle clear. When several players mark the
         // same position, retain every radar pin but just the newest label.
-        let mut rect = Rect::from_center_size(pin, vec2(118., 38.) * unit);
+        let mut rect = Rect::from_center_size(pin, vec2(170., 42.) * unit);
         if rect.intersects(Rect::from_center_size(
             screen.center(),
             vec2(40., 40.) * unit,
         )) {
             rect = rect.translate(vec2(0., screen.center().y - 26. * unit - rect.bottom()));
         }
-        if rect.intersects(radar.expand(6. * unit)) {
-            rect = rect.translate(vec2(0., radar.bottom() + 10. * unit - rect.top()));
+        let mut hud = radar;
+        hud.max.y += 65. * unit;
+        if rect.intersects(hud.expand(6. * unit)) {
+            rect = rect.translate(vec2(0., hud.bottom() + 10. * unit - rect.top()));
         }
         if labels[..i]
             .iter()
@@ -203,7 +203,7 @@ pub fn draw(ctx: &Context, camera: Camera, v: &View) {
         let center = rect.center();
         let bottom = rect.center_bottom();
         if let Some(dir) = arrow {
-            let tip = center + vec2(dir.x * 70., dir.y * 32.) * unit;
+            let tip = center + vec2(dir.x * 98., dir.y * 34.) * unit;
             let base = tip - dir * 11. * unit;
             let cross = dir.rot90() * 6. * unit;
             p.add(Shape::convex_polygon(
@@ -228,14 +228,14 @@ pub fn draw(ctx: &Context, camera: Camera, v: &View) {
         block(&p, rect, glass(225));
         icon(
             &p,
-            center - vec2(43., 0.) * unit,
+            center - vec2(69., 0.) * unit,
             10. * unit,
             m.intent,
             tint,
         );
         text(
             &p,
-            center - vec2(26., 7.) * unit,
+            center - vec2(52., 8.) * unit,
             Align2::LEFT_CENTER,
             label,
             FontId::proportional(11.5 * unit),
@@ -243,21 +243,25 @@ pub fn draw(ctx: &Context, camera: Camera, v: &View) {
         );
         text(
             &p,
-            center + vec2(51., -7.) * unit,
+            center + vec2(77., -8.) * unit,
             Align2::RIGHT_CENTER,
             format!("{d:.0} м"),
             title(14. * unit),
             PAPER,
         );
-        let clipped = p.with_clip_rect(rect.shrink(2. * unit));
-        text(
-            &clipped,
-            center + vec2(-26., 7.) * unit,
-            Align2::LEFT_CENTER,
-            name,
-            FontId::proportional(11. * unit),
-            PAPER,
+        let place = places.at(m.point);
+        if place.is_some() {
+            let source = Rect::from_min_max(
+                center + vec2(0., -17.) * unit,
+                center + vec2(44., 0.) * unit,
+            );
+            crate::ui::place_name(&p, source, &name, 10.5 * unit, PAPER.gamma_multiply(0.8));
+        }
+        let row = Rect::from_min_max(
+            center + vec2(-52., 0.) * unit,
+            center + vec2(77., 18.) * unit,
         );
+        crate::ui::place_name(&p, row, place.unwrap_or(&name), 12.5 * unit, PAPER);
         p.line_segment(
             [
                 rect.left_bottom(),

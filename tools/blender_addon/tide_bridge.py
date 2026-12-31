@@ -1,6 +1,6 @@
 """Tide Bridge. Blender 4.3+ single file add-on, no pip dependencies."""
 bl_info = {
-    "name": "Tide Bridge", "author": "Breakwater", "version": (1, 1, 0),
+    "name": "Tide Bridge", "author": "Breakwater", "version": (1, 2, 0),
     "blender": (4, 3, 0), "category": "Import-Export",
     "location": "View3D > Sidebar > Tide",
     "description": "Export game-ready glTF and semantic maps for Tide",
@@ -22,7 +22,7 @@ ROLES = {
     'visual':'Модель', 'collision':'Коллизия', 'spawns':'Старт игрока',
     'sites':'Зона реле', 'lights':'Лампа', 'cover':'Укрытие',
     'targets':'Мишень', 'ladders':'Лестница', 'props':'Разрушаемый объект',
-    'navigation':'Навигация',
+    'places':'Название участка', 'navigation':'Навигация',
 }
 SURFACES = ('Stone', 'Wood', 'Metal', 'Glass')
 MARKERS = ('spawns','sites','lights','cover','targets','ladders','props')
@@ -55,6 +55,44 @@ def natural_key(obj):
 def ensure(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def places(scene):
+    """Optional presentation layer. Never alters gameplay JSON or replay fingerprints."""
+    result = []
+    seen = set()
+    for obj in sorted((o for o in scene.objects if role(o)=='places'), key=natural_key):
+        ensure(obj.type=='EMPTY' and obj.empty_display_type=='CUBE',
+               f'{obj.name} — для участка нужен куб Empty')
+        m = obj.matrix_world
+        ensure(all(isfinite(v) for row in m for v in row) and
+               all(abs(m[i][j]) < 1e-5 for i in range(3) for j in range(3) if i != j),
+               f'{obj.name} — выровняйте участок по осям')
+        name = obj.get('tide_place','')
+        ensure(isinstance(name,str) and name == name.strip() and name.isprintable() and 1 <= len(name) <= 20,
+               f'{obj.name} — укажите название длиной до 20 символов')
+        x, y = m.translation[:2]
+        dx, dy = (abs(m[i][i])*obj.empty_display_size for i in range(2))
+        ensure(min(dx,dy)>=.125 and max(abs(x)+dx,abs(y)+dy)<=4096,
+               f'{obj.name} — проверьте размер участка')
+        rectangle = tuple(round(v,4) or 0.0 for v in (x-dx,-y-dy,x+dx,-y+dy))
+        ensure(rectangle not in seen, f'{obj.name} — границы участка повторяются')
+        seen.add(rectangle)
+        result.append(dict(name=name, min=rectangle[:2], max=rectangle[2:]))
+    ensure(len(result)<=256, 'На карте допускается до 256 участков')
+    return result
+
+
+def export_places(scene, path):
+    labels = places(scene)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(labels, ensure_ascii=False, indent=2, allow_nan=False) + '\n'
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        tmp = Path(folder) / path.name
+        tmp.write_text(payload,encoding='utf8')
+        os.replace(tmp,path)
+    return len(labels)
 
 def import_navigation(scene,path):
     nav=json.loads(Path(path).read_text(encoding='utf8'))
@@ -280,6 +318,8 @@ def export_asset(context):
                 reports.append(report)
             if is_map:
                 (temp/(name+'.json')).write_text(json.dumps(data,indent=1,allow_nan=False),encoding='utf8')
+                if any(role(o)=='places' for o in s.objects) or (folder/(name+'.places.json')).exists():
+                    export_places(s,temp/(name+'.places.json'))
             (temp/(name+'.tide.json')).write_text(json.dumps(reports,indent=1,ensure_ascii=False),encoding='utf8')
             for asset in sorted(temp.iterdir(),key=lambda p:p.suffix=='.glb'):
                 os.replace(asset,folder/asset.name)
@@ -298,6 +338,7 @@ class TIDE_OT_Validate(bpy.types.Operator):
             count,warnings=inspect(context.scene,context.scene.tide_budget)
             if map_export(context.scene):
                 gameplay(context.scene)
+                places(context.scene)
             for w in warnings:
                 self.report({'WARNING'},w)
             self.report({'INFO'},f'{count} треугольников, предупреждений {len(warnings)}')
@@ -321,6 +362,23 @@ class TIDE_OT_Export(bpy.types.Operator):
             return {'CANCELLED'}
 
 
+class TIDE_OT_Places(bpy.types.Operator):
+    bl_idname='tide.export_places'
+    bl_label='Экспортировать названия участков'
+
+    def execute(self,context):
+        scene = context.scene
+        try:
+            ensure(map_export(scene), 'Откройте сцену карты')
+            context.view_layer.update()
+            count = export_places(scene, root_dir(scene)/'maps'/(stem(scene)+'.places.json'))
+            self.report({'INFO'},f'Участков экспортировано — {count}')
+            return {'FINISHED'}
+        except Exception as error:
+            self.report({'ERROR'},str(error))
+            return {'CANCELLED'}
+
+
 def tag_object(scene,obj,tag):
     obj['tide_role']=tag
     obj.hide_render=tag!='visual'
@@ -334,6 +392,11 @@ def tag_object(scene,obj,tag):
         obj['tide_order']=max([other.get('tide_order',-1) for other in scene.objects if role(other)==tag]+[-1])+1
         if tag=='spawns':
             obj['side']=scene.tide_side
+        elif tag=='places':
+            obj.empty_display_type='CUBE'
+            obj.empty_display_size=1.
+            obj['tide_place']=obj.get('tide_place','Новый участок')
+            obj.show_name=True
         elif tag=='sites':
             obj['radius']=4.6
             if obj.type=='EMPTY':
@@ -357,6 +420,9 @@ class TIDE_OT_Mark(bpy.types.Operator):
         objs=context.selected_objects
         if not objs:
             self.report({'ERROR'},'Выберите объекты')
+            return {'CANCELLED'}
+        if s.tide_role=='places' and any(o.type!='EMPTY' for o in objs):
+            self.report({'ERROR'},'Выберите Empty или создайте участок у курсора')
             return {'CANCELLED'}
         if s.tide_role=='collision' and any(o.type!='MESH' or len(o.data.vertices)!=8 for o in objs):
             self.report({'ERROR'},'Выберите отдельные коробки или создайте коллайдер по границам')
@@ -393,6 +459,9 @@ class TIDE_OT_Create(bpy.types.Operator):
             context.object.data.energy=100.
             context.object.data.use_custom_distance=True
             context.object.data.cutoff_distance=4.
+        elif tag=='places':
+            bpy.ops.object.empty_add(type='CUBE',radius=1.,location=s.cursor.location)
+            context.object.scale=(3.,3.,1.)
         else:
             bpy.ops.object.empty_add(type='ARROWS' if tag=='spawns' else 'SPHERE',radius=.32,location=s.cursor.location)
         o=tag_object(s,context.object,tag)
@@ -483,7 +552,7 @@ class TIDE_PT_Bridge(bpy.types.Panel):
         o=context.object
         if o:
             group.label(text=ROLES.get(role(o),'?')+'  /  '+o.name)
-            for k,label in {'side':'Отряд','tide_order':'Порядок','radius':'Радиус','height':'Высота','tide_lod':'LOD'}.items():
+            for k,label in {'side':'Отряд','tide_order':'Порядок','tide_place':'Название','radius':'Радиус','height':'Высота','tide_lod':'LOD'}.items():
                 if k in o and not (o.type=='LIGHT' and k=='radius'):
                     group.prop(o,f'["{k}"]',text=label)
             if role(o)=='lights':
@@ -496,6 +565,8 @@ class TIDE_PT_Bridge(bpy.types.Panel):
             if role(o)=='collision':
                 group.label(text=o.get('tide_surface','Stone'))
         layout.operator('tide.load_nav')
+        if map_export(s):
+            layout.operator('tide.export_places')
         layout.operator('tide.validate')
         layout.operator('tide.export',icon='EXPORT')
         layout.operator('tide.auto',depress=AUTO)
@@ -503,7 +574,7 @@ class TIDE_PT_Bridge(bpy.types.Panel):
             layout.label(text=LAST)
 
 
-CLASSES=(TIDE_OT_Validate,TIDE_OT_Export,TIDE_OT_Mark,TIDE_OT_Create,TIDE_OT_Nav,TIDE_OT_Auto,TIDE_PT_Bridge)
+CLASSES=(TIDE_OT_Validate,TIDE_OT_Export,TIDE_OT_Places,TIDE_OT_Mark,TIDE_OT_Create,TIDE_OT_Nav,TIDE_OT_Auto,TIDE_PT_Bridge)
 PROPS=('root','practice','kind','name','selection','budget','role','surface','side','lod')
 
 

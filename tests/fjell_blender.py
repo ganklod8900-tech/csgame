@@ -38,6 +38,12 @@ for name in ("fjell_blockout", "fjell"):
                 print("Drift", key, [(a,b) for a,b in zip(data[key],expected) if a!=b][:2])
         assert "-0.0," not in json.dumps(data) and "-0.0]" not in json.dumps(data)
         assert data == original, f"Bridge changed metadata of {name}"
+        labels = Path(out) / f"maps/{name}.places.json"
+        if name == 'fjell':
+            assert labels.read_bytes() == (files / labels.name).read_bytes()
+            assert len(bridge.places(scene)) >= 20
+        else:
+            assert not labels.exists()
         assert not result["warnings"], result["warnings"]
         triangles = result["source_triangles"]
         assert (100000 < triangles < 225000) if name=="fjell" else triangles==936

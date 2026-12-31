@@ -45,6 +45,32 @@ with tempfile.TemporaryDirectory() as temp:
             else:
                 print('diff',key,values,edited[key])
     assert original==edited,"map metadata drift"
+    places=out/'maps/caldera.places.json'
+    assert places.read_bytes()==(root/'assets/maps/caldera.places.json').read_bytes()
+    assert len(bridge.places(s))>=20
+    assert all(o.hide_render for o in s.objects if bridge.role(o)=='places')
+    s.tide_role='places'
+    s.cursor.location=(1.,3.,4.)
+    assert bpy.ops.tide.create()=={'FINISHED'}
+    obj=bpy.context.object
+    obj['tide_place']='Проход'
+    obj.scale=(2.,4.,1.)
+    assert bpy.ops.tide.export_places()=={'FINISHED'}
+    before=places.read_bytes()
+    assert json.loads(before)[-1]==dict(name='Проход',min=[-1.,-7.],max=[3.,1.])
+    assert bridge.gameplay(s)==original
+    for name,turn in [('Проход',.4),('Очень длинная строка для HUD',0.),(' ',0.)]:
+        obj['tide_place']=name
+        obj.rotation_euler.z=turn
+        bpy.context.view_layer.update()
+        try:
+            bridge.export_places(s,places)
+            raise AssertionError('invalid map label accepted')
+        except ValueError:
+            assert places.read_bytes()==before
+    bpy.data.objects.remove(obj,do_unlink=True)
+    assert bpy.ops.tide.export_places()=={'FINISHED'}
+    assert places.read_bytes()==(root/'assets/maps/caldera.places.json').read_bytes()
     assert len([o for o in s.objects if bridge.role(o)=='collision'])==70
     assert len(reports[0]['materials'])>10
     shutil.copy2(root/'assets/maps/caldera.nav',out/'maps')

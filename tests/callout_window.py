@@ -127,6 +127,7 @@ with ExitStack() as stack:
         time.sleep(5.35)
         wait(client, lambda: not has_badge(grab(), (255,119,70)), "expiry", 7)
         events = re.findall(r"squad callout .*?kind=(Rally|Danger) tick=(\d+)", logs())
+        assert len(re.findall(r"squad callout .*? area=", logs())) == 2, logs()[-700:]
         assert [event[0] for event in events] == ["Rally","Danger"], events
         assert int(events[1][1]) - int(events[0][1]) >= 2 * 64, events
         grab().save(out / "expired.png")

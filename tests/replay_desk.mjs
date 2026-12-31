@@ -9,6 +9,10 @@ const raw = ['caldera','riptide','fjell'].map(k=>new Uint8Array(getBytes('replay
 const show = JSON.parse(read('replays/riptide.shots.json'));
 const north = JSON.parse(read('replays/northbound.shots.json'));
 const diagrams={};
+function footprint([,x0,z0,x1,z1]) {
+  const f=Math.fround;
+  return f(f(f(x1)-f(x0))*f(f(z1)-f(z0)));
+}
 for(const key of ['caldera','fjell']) {
 const level = JSON.parse(read('assets/maps/'+key+'.json'));
 const expectedMap = {
@@ -19,9 +23,11 @@ const expectedMap = {
     .map(b=>[b.center[0],b.center[2],b.size[0],b.size[2],Math.round((b.center[1]+b.size[1]/2)*10)/10]),
   ladders:level.ladders.map(l=>[l.center[0],l.center[2]]),
   props:level.props.map(p=>[p[0],p[2]]),
+  places:JSON.parse(read('assets/maps/'+key+'.places.json')).map(p=>[p.name,...p.min,...p.max])
+    .sort((a,b)=>footprint(a)-footprint(b))
 };
 const geometry=html.split('id="'+key+'">')[1].split('</script>')[0];
-if(JSON.stringify(expectedMap)!==geometry)throw Error('Collision data and overhead map diverge for '+key);
+if(JSON.stringify(expectedMap)!==JSON.stringify(JSON.parse(geometry)))throw Error('Collision data and overhead map diverge for '+key);
 diagrams[key]=geometry;
 }
 const expectedWeapons=['rift','aster','kestrel','flux','quarry','fin','mist','pulse'].map((slug,i)=>{

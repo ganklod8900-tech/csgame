@@ -59,7 +59,7 @@ pub fn indicators(ctx: &Context, live: &Live, view: &View, mic: &Microphone) {
     let p = ctx.layer_painter(LayerId::new(Order::Background, Id::new("squad-radio")));
     let mut i = 0;
     let mut row = |label: &str, color: Color32| {
-        let at = pos2(24., 243. + i as f32 * 30.) * u;
+        let at = pos2(24., 258. + i as f32 * 30.) * u;
         let r = Rect::from_min_size(at, vec2(218., 26.) * u);
         block(&p, r, glass(224));
         for (n, h) in [6., 14., 9., 4.].iter().enumerate() {

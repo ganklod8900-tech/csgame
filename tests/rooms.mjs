@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const html = read('tools/windows/MatchSetup.html');
+function footprint([,x0,z0,x1,z1]) {
+  const f=Math.fround;
+  return f(f(f(x1)-f(x0))*f(f(z1)-f(z0)));
+}
 for(const key of ['caldera','fjell']) {
 const map = JSON.parse(read('assets/maps/'+key+'.json'));
 const want = {
@@ -14,10 +18,12 @@ const want = {
     .map(b=>[b.center[0],b.center[2],b.size[0],b.size[2],Math.round((b.center[1]+b.size[1]/2)*10)/10]),
   cover:map.cover.map(p=>[p[0],p[2]]),
   ladders:map.ladders.map(s=>[s.center[0],s.center[2]]),
-  props:map.props.map(p=>[p[0],p[2]])
+  props:map.props.map(p=>[p[0],p[2]]),
+  places:JSON.parse(read('assets/maps/'+key+'.places.json')).map(p=>[p.name,...p.min,...p.max])
+    .sort((a,b)=>footprint(a)-footprint(b))
 };
 const staticMap = html.split('id="'+key+'">')[1].split('</script>')[0];
-if (JSON.stringify(want)!==staticMap) throw Error('Room diagram is out of date for '+key);
+if (JSON.stringify(want)!==JSON.stringify(JSON.parse(staticMap))) throw Error('Room diagram is out of date for '+key);
 }
 const script = id=>html.split('<script id="'+id+'">')[1].split('</script>')[0];
 const checks = String.raw`function check(ok, message) {
@@ -147,14 +153,23 @@ check(field('chart').children.length===mapped+46,'cover markers');
 listeners['chart:click']({clientX:-22,clientY:-5});
 listeners['chart:click']({clientX:22,clientY:-5});
 check(field('ruler').textContent==='44,0 м','site distance');
+check(field('leg').textContent==='A · Водозабор → B · Ретранслятор','Caldera landmarks');
 field('map').value='fjell';field('map').oninput();
 check(!pins.length && field('name').value==='Fjell 12' && field('venue').textContent==='FJELL','map switch');
+check(field('leg').textContent==='','switch clears labels');
+listeners['chart:pointermove']({clientX:4.35,clientY:-20.25});
+check(field('district').textContent==='A · Радар','hover at A');
+listeners['chart:pointermove']({clientX:3.5,clientY:-26.74});
+check(field('district').textContent==='A · Стремянка','precise ladder');
+listeners['chart:pointerleave']();
+check(field('district').textContent==='Наведите курсор','leave chart');
 const snow=field('chart').children.length;
 field('cover').checked=false; field('cover').oninput();
 check(field('chart').children.length===snow-50,'Fjell cover markers');
 listeners['chart:click']({clientX:4.35,clientY:-20.25});
 listeners['chart:click']({clientX:4.4,clientY:19.6});
 check(field('ruler').textContent==='39,9 м','Fjell site distance');
+check(field('leg').textContent==='A · Радар → B · Терминал','Fjell landmarks');
 field('bundle').onclick();
 check(downloads.at(-1)[0]==='Fjell-Room.zip','zip naming');
 verifyZip(downloads.at(-1)[1].bytes,Room.files(readValues()));

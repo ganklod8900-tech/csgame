@@ -180,11 +180,23 @@ fn main() -> Result<()> {
                 .any(|(id, duration)| id == "Current" && *duration > 0. && duration.is_finite()),
             "Missing {name} moving scenery"
         );
-        tide_nav::NavMesh::load(venue.file(&root, "nav"), &map.world)
+        let nav = tide_nav::NavMesh::load(venue.file(&root, "nav"), &map.world)
             .with_context(|| format!("Rebake navigation for {name}"))?;
+        let places = tide_assets::places::Places::load(&venue.file(&root, "places.json"))?;
+        for point in nav
+            .cells()
+            .chain(map.world.map.spawns.iter().map(|s| s.center))
+            .chain(map.world.map.sites.iter().map(|s| s.center))
+        {
+            ensure!(
+                places.at(point).is_some(),
+                "Unnamed area on {name} at {point}"
+            );
+        }
         println!(
-            "{}: content {:08x}",
+            "{}: {} named regions, content {:08x}",
             venue.title(),
+            places.count(),
             bw_shared::wire::content_id(&map)
         );
     }

@@ -10,6 +10,38 @@ pub use tide_ui::*;
 pub fn radar_rect(unit: f32) -> Rect {
     Rect::from_min_size(pos2(24., 24.) * unit, vec2(160., 160.) * unit)
 }
+/// Keep names legible on the radar strip and marker without covering other HUD elements.
+pub fn place_name(p: &Painter, r: Rect, name: &str, size: f32, color: Color32) {
+    let layout = |size| p.layout_no_wrap(name.to_owned(), FontId::proportional(size), color);
+    let mut galley = layout(size);
+    if galley.size().x > r.width() {
+        galley = layout((size * r.width() / galley.size().x).max(size * 0.78));
+    }
+    p.with_clip_rect(r).galley(
+        pos2(r.left(), r.center().y - galley.size().y * 0.5),
+        galley,
+        color,
+    );
+}
+pub fn place(ctx: &Context, area: &str, in_match: bool) {
+    let u = crate::performance::scale(ctx.content_rect());
+    let p = ctx.layer_painter(LayerId::new(Order::Background, Id::new("match")));
+    let r = Rect::from_min_size(
+        pos2(24., if in_match { 224. } else { 192. }) * u,
+        vec2(160., 25.) * u,
+    );
+    block(&p, r, glass(208));
+    let at = r.left_center() + vec2(13., 0.) * u;
+    p.circle_stroke(at, 4. * u, Stroke::new(1.4 * u, MINT));
+    p.circle_filled(at, 1.25 * u, MINT);
+    place_name(
+        &p,
+        Rect::from_min_max(r.min + vec2(25., 0.) * u, r.max - vec2(6., 0.) * u),
+        area,
+        13. * u,
+        PAPER,
+    );
+}
 pub fn radar_point(rect: Rect, point: Vec3) -> Pos2 {
     rect.center() + vec2(point.x, point.z) * 2.16 * (rect.width() / 160.)
 }
