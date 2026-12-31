@@ -4,13 +4,15 @@
 
 **0.1.0 Alpha 4** для игровых испытаний. Первый матч можно пройти одному с ботами. Для сети есть самостоятельный сервер. Модели, карты, персонажи и анимации созданы для Breakwater в Blender. В проекте есть редактируемые исходники и подготовленные игровые файлы.
 
-[**Скачать сборку для Windows x64 и проверить SHA-256**](https://github.com/ganklod8900-tech/csgame/releases/tag/v0.1.0-alpha.4) · [Карта Fjell](docs/FJELL.md) · [Управление](docs/CONTROLS.md) · [Локальная сеть](docs/NETWORK.md) · [План разработки](ROADMAP.md)
+[**Скачать игру для Windows x64 · 70,5 МиБ**](https://raw.githubusercontent.com/ganklod8900-tech/csgame/8b1804118c9f4bf2bdc77873810291e501167c5c/Breakwater-win64.zip) · [Сервер · 2,8 МиБ](https://raw.githubusercontent.com/ganklod8900-tech/csgame/8b1804118c9f4bf2bdc77873810291e501167c5c/Breakwater-win64-server.zip) · [Проверки и SHA-256](docs/WINDOWS_ALPHA4.md) · [Описание версии](https://github.com/ganklod8900-tech/csgame/releases/tag/v0.1.0-alpha.4)
+
+[Карта Fjell](docs/FJELL.md) · [Управление](docs/CONTROLS.md) · [Локальная сеть](docs/NETWORK.md) · [План разработки](ROADMAP.md)
 
 ![Fjell 12 в движке Tide](docs/images/fjell.png)
 
 ## Запуск готовой сборки
 
-Для первого запуска скачайте `Breakwater-win64.zip` из [описания альфа-версии](https://github.com/ganklod8900-tech/csgame/releases/tag/v0.1.0-alpha.4), распакуйте архив целиком в папку с правом записи и откройте **Play.cmd**. Для быстрого матча с ботами на снегу откройте **Fjell.cmd**. Архивы **Source code** предназначены для разработчиков.
+Для первого запуска скачайте [Breakwater-win64.zip](https://raw.githubusercontent.com/ganklod8900-tech/csgame/8b1804118c9f4bf2bdc77873810291e501167c5c/Breakwater-win64.zip), распакуйте архив целиком в папку с правом записи и откройте **Play.cmd**. Для быстрого матча с ботами на снегу откройте **Fjell.cmd**. Архивы **Source code** предназначены для разработчиков.
 
 Для клиента нужен графический драйвер с Vulkan или DirectX 12. Для запуска готового клиента, сервера и редактора устанавливать Blender и Rust не требуется. Сборка проекта из редактора требует исходников и Cargo.
 
@@ -62,7 +64,7 @@
 .\breakwater.exe --replay replays/riptide.replay --sequence replays/riptide.shots.json --size 1280x720 --preset High --fps 24 --movie clips/Riptide.mp4
 ~~~
 
-В полном архиве Windows можно выбрать графический API через Vulkan.cmd или DirectX12.cmd. [Отдельный сервер для Windows](https://raw.githubusercontent.com/ganklod8900-tech/csgame/49e0c40b6a00139af90c0740b5a04d01d450a688/Breakwater-win64-server.zip) содержит сервер, данные симуляции и сопроводительные файлы. Для игры с ботами достаточно основного архива.
+В полном архиве Windows можно выбрать графический API через Vulkan.cmd или DirectX12.cmd. [Отдельный сервер для Windows](https://raw.githubusercontent.com/ganklod8900-tech/csgame/8b1804118c9f4bf2bdc77873810291e501167c5c/Breakwater-win64-server.zip) содержит сервер, данные симуляции и сопроводительные файлы. Для игры с ботами достаточно основного архива.
 
 **Первые действия.** Войдите на полигон. Двигайтесь с помощью WASD, осматривайтесь мышью. ЛКМ открывает огонь, ПКМ включает прицеливание. Нажмите R для перезарядки, F для осмотра оружия, B для смены комплекта. В матче удерживайте E у цели. F2 открывает настройки, F3 — профайлер. Нажмите Esc для выхода в меню.
 
