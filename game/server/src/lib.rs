@@ -24,8 +24,7 @@ use std::{
 };
 use tide_nav::NavMesh;
 use tide_net::{
-    Assembler, Bucket, Channel, Commands, Delta, History, MAX_PACKET, MTU, fragment, pack,
-    pack_into, unpack,
+    Assembler, Bucket, Channel, Commands, History, MAX_PACKET, MTU, fragment, pack_into, unpack,
 };
 use tide_profiler::thread_cpu_time;
 use tracing::{info, warn};
@@ -331,6 +330,7 @@ pub struct Host {
     packet: u32,
     assembler: Assembler,
     outbound: Box<[u8]>,
+    delta_buffer: Vec<u8>,
     pub metrics: Metrics,
     recorder: Option<replay::Writer>,
     rates: HashMap<IpAddr, Budget>,
@@ -385,6 +385,7 @@ impl Host {
             packet: 0,
             assembler: Default::default(),
             outbound: vec![0; MAX_PACKET].into_boxed_slice(),
+            delta_buffer: Vec::new(),
             metrics: Metrics {
                 tickrate: rules.hz,
                 mode: rules.mode,
@@ -990,13 +991,17 @@ impl Host {
             return Ok(());
         }
         let tick = self.arena.frame.tick;
-        let snap = Snapshot::capture(&self.arena.frame, &self.level, self.config.rules.mode, i);
-        let bytes = pack(&snap)?;
-        let update = Delta::encode(&bytes, p.sent.get(p.ack).map(|b| (p.ack, b)))?;
+        let snap = Snapshot::view(&self.arena.frame, &self.level, self.config.rules.mode, i);
+        let update = p.sent.snapshot(
+            tick,
+            p.ack,
+            &snap,
+            &mut self.outbound,
+            std::mem::take(&mut self.delta_buffer),
+        )?;
         self.metrics.snapshots += 1;
-        self.metrics.full_bytes += bytes.len() as u64;
+        self.metrics.full_bytes += u64::from(update.length);
         self.metrics.delta_bytes += update.data.len() as u64;
-        p.sent.insert(tick, bytes);
         p.sequence = p.sequence.wrapping_add(1);
         if p.times.len() >= 64 {
             p.times.pop_front();
@@ -1016,7 +1021,20 @@ impl Host {
             sounds: std::mem::take(&mut p.events),
         };
         let addr = p.addr;
-        self.send(socket, addr, &reply)
+        let result = self.send(socket, addr, &reply);
+        // send serializes synchronously. Reclaim the vector even when this
+        // datagram failed. Events stay private to the peer that heard them.
+        if let Answer::Snapshot {
+            update, mut sounds, ..
+        } = reply
+        {
+            self.delta_buffer = update.data;
+            sounds.clear();
+            if let Some(peer) = &mut self.peers[i] {
+                peer.events = sounds;
+            }
+        }
+        result
     }
     pub fn tick(&mut self, socket: &UdpSocket) -> Result<()> {
         let cpu_start = thread_cpu_time();
@@ -1159,6 +1177,7 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tide_net::pack;
     #[test]
     fn peak_keeps_related_measurements_and_window_drops_oldest() {
         let mut m = Metrics::default();
@@ -1483,6 +1502,82 @@ mod tests {
                 assert_eq!(host.shared_input_token(endpoint, now), Some(token));
             }
             assert_eq!(host.shared_input_token(addr, now), None);
+        }
+        Ok(())
+    }
+    #[test]
+    fn shared_output_keeps_events_and_delta_bases_private_to_each_peer() -> Result<()> {
+        let mut host = Host::new(Config::default(), Path::new("../../assets"))?;
+        let socket = UdpSocket::bind("127.0.0.1:0")?;
+        let clients = [
+            UdpSocket::bind("127.0.0.1:0")?,
+            UdpSocket::bind("127.0.0.1:0")?,
+        ];
+        for (id, client) in [0usize, 5].into_iter().zip(&clients) {
+            client.set_read_timeout(Some(Duration::from_secs(2)))?;
+            let mut peer = Peer::new(client.local_addr()?, id as u64 + 7, Default::default(), 64);
+            peer.confirmed = true;
+            host.peers[id] = Some(peer);
+        }
+        // Only the first listener heard the reload. It must not be repeated
+        // on the next update or forwarded by the shared send workspace.
+        let events = &mut host.peers[0].as_mut().unwrap().events;
+        events.push(Event::Reload {
+            source: 1,
+            pos: Default::default(),
+        });
+        let allocation = events.as_ptr();
+        let mut bases = [Vec::new(), Vec::new()];
+        for tick in [32, 34] {
+            host.arena.frame.tick = tick;
+            for (slot, id) in [0usize, 5].into_iter().enumerate() {
+                let expected = pack(&Snapshot::capture(
+                    &host.arena.frame,
+                    &host.level,
+                    host.config.rules.mode,
+                    id,
+                ))?;
+                host.snapshot(&socket, id, 0)?;
+                let mut buf = [0; MTU];
+                let mut parts = Assembler::default();
+                let response: Answer = loop {
+                    let n = clients[slot].recv(&mut buf)?;
+                    if let Some(bytes) = parts.push(&buf[..n], true)? {
+                        break unpack(&bytes)?;
+                    }
+                };
+                let Answer::Snapshot {
+                    token,
+                    update,
+                    sounds,
+                    ..
+                } = response
+                else {
+                    panic!("expected a snapshot");
+                };
+                let peer = host.peers[id].as_mut().unwrap();
+                assert_eq!(token, peer.token);
+                assert_eq!(update.base, peer.ack);
+                assert_eq!(peer.sent.get(tick), Some(expected.as_slice()));
+                assert_eq!(
+                    update.decode((peer.ack != 0).then_some(bases[slot].as_slice()))?,
+                    expected
+                );
+                if slot == 0 && tick == 32 {
+                    assert!(matches!(
+                        sounds.as_slice(),
+                        [Event::Reload { source: 1, .. }]
+                    ));
+                } else {
+                    assert!(sounds.is_empty());
+                }
+                assert!(peer.events.is_empty());
+                if id == 0 {
+                    assert_eq!(allocation, peer.events.as_ptr());
+                }
+                bases[slot] = expected;
+                peer.ack = tick;
+            }
         }
         Ok(())
     }

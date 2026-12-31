@@ -9,7 +9,7 @@ use std::{
     path::Path,
     time::Instant,
 };
-use tide_net::{Delta, pack};
+use tide_net::{History, MAX_PACKET};
 
 fn summarize(mut data: Vec<u64>) -> Value {
     data.sort_unstable();
@@ -38,34 +38,35 @@ fn main() -> Result<()> {
     let mut sample = Vec::with_capacity(count);
     let mut packing = Vec::with_capacity(count);
     let mut total = Vec::with_capacity(count);
-    let mut prev: Option<(u32, [Vec<u8>; 10])> = None;
+    let mut history: [History; 10] = Default::default();
+    let mut packet = vec![0; MAX_PACKET];
+    let mut recycled = Vec::new();
+    let mut previous = 0;
     let (mut full, mut delta) = (0usize, 0usize);
     for i in 0..count {
         let frame = reader.at(i)?.frame;
         let start = Instant::now();
-        let snapshots: [_; 10] =
-            std::array::from_fn(|id| Snapshot::capture(&frame, &level, mode, id));
+        let snapshots: [_; 10] = std::array::from_fn(|id| Snapshot::view(&frame, &level, mode, id));
         let middle = Instant::now();
-        let mut next: [Vec<u8>; 10] = Default::default();
         for (id, snapshot) in snapshots.iter().enumerate() {
-            let bytes = pack(snapshot)?;
-            let base = prev.as_ref().map(|(tick, key)| (*tick, key[id].as_slice()));
-            let update = Delta::encode(&bytes, base)?;
-            full += bytes.len();
+            let update =
+                history[id].snapshot(frame.tick, previous, snapshot, &mut packet, recycled)?;
+            full += usize::from(update.length);
             delta += std::hint::black_box(&update).data.len();
-            next[id] = bytes;
+            recycled = update.data;
         }
         let finish = Instant::now();
         sample.push((middle - start).as_nanos() as u64);
         packing.push((finish - middle).as_nanos() as u64);
         total.push((finish - start).as_nanos() as u64);
         if let Some(file) = &mut output {
-            for bytes in &next {
+            for observer in &history {
+                let bytes = observer.get(frame.tick).context("Missing state")?;
                 file.write_all(&(bytes.len() as u32).to_le_bytes())?;
                 file.write_all(bytes)?;
             }
         }
-        prev = Some((frame.tick, next));
+        previous = frame.tick;
     }
     if let Some(file) = &mut output {
         file.flush()?
