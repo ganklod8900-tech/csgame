@@ -175,12 +175,12 @@ const EMPTY: u8 = 16;
 const ZOOM: u8 = 32;
 const CAMERA: u8 = 64;
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Snapshot {
+pub struct Snapshot<Owner = Player, WorldState = Objects> {
     pub tick: u32,
     pub status: Status,
-    pub me: Player,
+    pub me: Owner,
     pub actors: [Remote; PLAYERS],
-    pub objects: Objects,
+    pub objects: WorldState,
 }
 impl Frame {
     /// Keep distant events off the wire. A player heard through a wall can be
@@ -239,6 +239,25 @@ impl Frame {
 }
 impl Snapshot {
     pub fn capture(frame: &Frame, l: &Level, mode: Mode, observer: usize) -> Self {
+        let view = Self::view(frame, l, mode, observer);
+        Self {
+            tick: view.tick,
+            status: view.status,
+            me: view.me.clone(),
+            actors: view.actors,
+            objects: view.objects.clone(),
+        }
+    }
+
+    /// For synchronous encoding, borrow the player's name and the world's
+    /// dynamic arrays. Visibility filters and field order are shared with the
+    /// owned snapshot used by the receiver.
+    pub fn view<'a>(
+        frame: &'a Frame,
+        l: &Level,
+        mode: Mode,
+        observer: usize,
+    ) -> Snapshot<&'a Player, &'a Objects> {
         let me = &frame.players[observer];
         let eye = frame.camera(mode, observer);
         let actors = std::array::from_fn(|i| {
@@ -308,12 +327,12 @@ impl Snapshot {
             status.actor = None;
             status.progress = 0.
         }
-        Self {
+        Snapshot {
             tick: frame.tick,
             status,
-            me: me.clone(),
+            me,
             actors,
-            objects: frame.objects.clone(),
+            objects: &frame.objects,
         }
     }
     pub fn validate(&self, id: u8, catalog: &Catalog) -> bool {
@@ -388,6 +407,29 @@ impl Snapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn borrowed_and_owned_snapshots_are_interoperable() {
+        for venue in [Venue::Caldera, Venue::Fjell] {
+            let level = Level::load_at(Path::new("../../assets"), venue).unwrap();
+            let mut arena = arena::Arena::new(&level, Rules::default());
+            arena.frame.players[2].name = "Vega / 02".into();
+            arena.frame.objects.smoke.push(Cloud::open(Vec3::ZERO));
+            for mode in [Mode::Relay, Mode::Deathmatch, Mode::TeamDeathmatch] {
+                for id in 0..PLAYERS {
+                    let view = Snapshot::view(&arena.frame, &level, mode, id);
+                    assert!(std::ptr::eq(view.me, &arena.frame.players[id]));
+                    assert!(std::ptr::eq(view.objects, &arena.frame.objects));
+                    let bytes = tide_net::pack(&view).unwrap();
+                    let own = Snapshot::capture(&arena.frame, &level, mode, id);
+                    assert_eq!(bytes, tide_net::pack(&own).unwrap());
+                    let decoded: Snapshot = tide_net::unpack(&bytes).unwrap();
+                    assert_eq!(decoded.me.name, own.me.name);
+                    assert_eq!(decoded.objects.smoke.len(), 1);
+                    assert_eq!(tide_net::pack(&decoded).unwrap(), bytes);
+                }
+            }
+        }
+    }
     #[test]
     fn invalid_snapshots_are_rejected_before_prediction() {
         let l = Level::load(Path::new("../../assets")).unwrap();

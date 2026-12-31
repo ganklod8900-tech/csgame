@@ -225,9 +225,17 @@ pub struct Delta {
 }
 impl Delta {
     pub fn encode(current: &[u8], base: Option<(u32, &[u8])>) -> Result<Self> {
+        Self::encode_reusing(current, base, Vec::new())
+    }
+    fn encode_reusing(
+        current: &[u8],
+        base: Option<(u32, &[u8])>,
+        mut out: Vec<u8>,
+    ) -> Result<Self> {
         ensure!(current.len() <= MAX_PACKET, "Snapshot too large");
+        out.clear();
+        out.reserve(current.len());
         if let Some((seq, old)) = base.filter(|(id, _)| *id != 0) {
-            let mut out = Vec::with_capacity(current.len() / 2);
             let eq = |i: usize| i < old.len() && old[i] == current[i];
             let mut cursor = 0;
             while cursor < current.len() {
@@ -235,7 +243,6 @@ impl Delta {
                 while cursor < current.len() && eq(cursor) && cursor - start < 255 {
                     cursor += 1
                 }
-                out.push((cursor - start) as u8);
                 let diff = cursor;
                 while cursor < current.len() && cursor - diff < 255 {
                     if diff != cursor
@@ -248,10 +255,17 @@ impl Delta {
                     }
                     cursor += 1;
                 }
+                // A run only increases the stream length. Abort before a
+                // losing delta could grow the allocation past the raw size.
+                if out.len() + 2 + (cursor - diff) + 4 >= current.len() {
+                    out.clear();
+                    break;
+                }
+                out.push((diff - start) as u8);
                 out.push((cursor - diff) as u8);
                 out.extend_from_slice(&current[diff..cursor]);
             }
-            if out.len() + 4 < current.len() {
+            if !out.is_empty() {
                 return Ok(Self {
                     base: seq,
                     length: current.len() as u16,
@@ -259,10 +273,11 @@ impl Delta {
                 });
             }
         }
+        out.extend_from_slice(current);
         Ok(Self {
             base: 0,
             length: current.len() as u16,
-            data: current.to_owned(),
+            data: out,
         })
     }
     pub fn decode(&self, previous: Option<&[u8]>) -> Result<Vec<u8>> {
@@ -300,11 +315,38 @@ impl Delta {
 #[derive(Default)]
 pub struct History(VecDeque<(u32, Vec<u8>)>);
 impl History {
-    pub fn insert(&mut self, seq: u32, bytes: Vec<u8>) {
+    fn evict(&mut self) -> Option<Vec<u8>> {
         if self.0.len() >= 64 {
-            self.0.pop_front();
+            self.0.pop_front().map(|(_, bytes)| bytes)
+        } else {
+            None
         }
+    }
+    pub fn insert(&mut self, seq: u32, bytes: Vec<u8>) {
+        self.evict();
         self.0.push_back((seq, bytes))
+    }
+
+    /// Serialize in the sender's packet workspace, then save the complete
+    /// state for future ACKs. The caller may recycle Delta::data after send.
+    /// Read the baseline before eviction: the oldest retained tick may still
+    /// be the last one acknowledged by this observer.
+    pub fn snapshot<T: Serialize>(
+        &mut self,
+        tick: u32,
+        ack: u32,
+        state: &T,
+        packet: &mut [u8],
+        recycled: Vec<u8>,
+    ) -> Result<Delta> {
+        let bytes = pack_into(state, packet)?;
+        let base = self.get(ack).map(|old| (ack, old));
+        let update = Delta::encode_reusing(bytes, base, recycled)?;
+        let mut saved = self.evict().unwrap_or_default();
+        saved.clear();
+        saved.extend_from_slice(bytes);
+        self.0.push_back((tick, saved));
+        Ok(update)
     }
     pub fn get(&self, seq: u32) -> Option<&[u8]> {
         self.0
@@ -449,6 +491,75 @@ impl<T> Commands<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keep_the_oldest_ack_until_encoding_and_reuse_all_slots() -> Result<()> {
+        let mut packet = [0; MAX_PACKET];
+        let mut history = History::default();
+        let mut output = Vec::with_capacity(MAX_PACKET);
+        let scratch = output.as_ptr();
+        let mut slots = Vec::new();
+        for tick in 1u32..=256 {
+            let mut state = [33u8; 512];
+            state[0] = tick as u8;
+            state[420] = (tick / 2) as u8;
+            let ack = tick.saturating_sub(64);
+            let prior = history.get(ack).map(<[u8]>::to_vec);
+            let current = pack(&state.as_slice())?;
+            let change = history.snapshot(tick, ack, &state.as_slice(), &mut packet, output)?;
+            assert_eq!(change.base, ack);
+            assert_eq!(change.decode(prior.as_deref())?, current);
+            assert_eq!(change.data.as_ptr(), scratch);
+            output = change.data;
+            let stored = history.get(tick).unwrap();
+            assert_eq!(stored, current);
+            if ack == 0 {
+                slots.push(stored.as_ptr());
+            } else {
+                assert!(history.get(ack).is_none());
+                assert_eq!(slots[(tick as usize - 1) % 64], stored.as_ptr());
+            }
+        }
+        assert_eq!(history.0.len(), 64);
+        Ok(())
+    }
+
+    #[test]
+    fn short_packet_leaves_ack_history_intact_and_unknown_ack_sends_full_state() -> Result<()> {
+        let mut history = History::default();
+        for seq in 1..=64 {
+            history.insert(seq, vec![44; 10]);
+        }
+        assert!(
+            history
+                .snapshot(65, 1, &42u64, &mut [], Vec::new())
+                .is_err()
+        );
+        assert_eq!(history.get(1), Some([44; 10].as_slice()));
+        assert!(history.get(65).is_none());
+        let old = vec![0xbb; MAX_PACKET];
+        let update = history.snapshot(65, 96, &42u64, &mut [0; 16], old)?;
+        assert_eq!(update.base, 0);
+        assert_eq!(update.data, [42]);
+        assert_eq!(history.get(65), Some([42].as_slice()));
+        Ok(())
+    }
+
+    #[test]
+    fn raw_and_delta_crossover_keeps_the_existing_wire_format() -> Result<()> {
+        let previous = [0; 10];
+        let mut state = [0; 10];
+        state[7..].fill(3);
+        let update = Delta::encode(&state, Some((1, &previous)))?;
+        assert_eq!(update.base, 1);
+        assert_eq!(update.data, [7, 3, 3, 3, 3]);
+        state[6] = 3;
+        let full = Delta::encode_reusing(&state, Some((1, &previous)), update.data)?;
+        assert_eq!(full.base, 0);
+        assert_eq!(full.data, state);
+        Ok(())
+    }
+
     #[test]
     fn delta_bounds_and_roundtrip() {
         for n in [0, 3, 254, 255, 256, 511, 888, 2345] {
