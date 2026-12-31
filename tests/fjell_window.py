@@ -79,6 +79,10 @@ def session(cwd, restored):
 
     window = None
     with log.open("wb") as trace:
+        # The first run leaves the X pointer on Exit. Moving to the same
+        # coordinates in a new Wine window need not generate CursorMoved.
+        # Begin outside the client so the first click includes real motion.
+        x("mousemove", 1, 1)
         game = sp.Popen(command,cwd=cwd,env=env,stdout=trace,stderr=sp.STDOUT)
         try:
             wait_for("full material set ready")
@@ -106,7 +110,12 @@ def session(cwd, restored):
                 wait_for("page=Home")
                 home("fjell","back")
             click(220,568)
-            assert game.wait(timeout=30)==0
+            try:
+                status = game.wait(timeout=30)
+            except sp.TimeoutExpired:
+                grab().save(artifacts / (name + "-exit.png"))
+                raise
+            assert status == 0, (name, status)
         finally:
             if game.poll() is None:
                 game.terminate()
