@@ -63,6 +63,17 @@ async function verify() {
         try {api.decode(change(fn));} catch(e) {refused=true;}
         check(refused,'accepted '+fn.toString());
     }
+    const queued=change(m=>{
+        m.reader={packets:m.received+4,overflow:3,pending_at_stop:1,oversized:0,
+                  queue_wait_us:m.received*600,max_queue_wait_us:1600,cpu_us:800000};
+    });
+    same(api.decode(queued),queued,'worker metrics');
+    for (const bad of [{overflow:-1}, {packets:0}, {pending_at_stop:129},
+                       {queue_wait_us:0}, {max_queue_wait_us:1}, {oversized:-1},
+                       {cpu_us:'unknown'}]) {
+        reject(m=>m.reader={...queued.reader,...bad});
+    }
+    reject(m=>m.reader=null);
     for(const fn of [
         m=>m.rounds=Array(199).fill(m.rounds[0]),m=>m.tickrate=300,m=>m.mode='__proto__',
         m=>m.actual_hz=Infinity,m=>m.ticks=0,m=>m.mean_tick_us=-1,m=>m.waiting_ticks++,m=>m.cpu_samples=m.ticks+1,
@@ -125,7 +136,12 @@ async function verify() {
     check(el('roundDetail').words().includes('раунд 1'),'select first round');
     el('jump').click();
     check(el('roundDetail').words().includes('раунд 4'),'jump back to peak');
+    app.display(queued,'reader');
+    check(!el('reader').hidden && el('reader').words().includes('Поток приёма UDP'),'worker details');
+    check(el('reader').words().includes('1,600') && el('reader').words().includes('0,600'),'queue timing units');
+    check(el('breakdown').words().includes('чтения очереди'),'worker is not socket timing');
     app.display(empty,'empty');
+    check(el('reader').hidden && !el('reader').children.length,'direct read clears worker values');
     check(!buttons().length && el('save').disabled && el('jump').disabled && el('roundDetail').hidden,'no rounds');
     app.display(overflow,'overflow');
     check(el('roundDetail').words().includes('≥'),'censored readout');

@@ -44,6 +44,7 @@ async fn main() -> Result<()> {
             "--reports" => config.reports = value()?.into(),
             "--wait" => config.wait_for_players = value()?.parse()?,
             "--once" => config.once = true,
+            "--receive-worker" => config.receive_worker = true,
             "--metrics" => metrics_path = Some(value()?.into()),
             "--ticks" => config.stop_after = Some(value()?.parse()?),
             "--buy" => config.rules.buy = value()?.parse()?,
@@ -54,7 +55,7 @@ async fn main() -> Result<()> {
             }
             "--help" => {
                 println!(
-                    "breakwater-server [--version] [--config FILE] [--map caldera|fjell] [--bind IP:PORT] [--tickrate 64|128] [--mode relay|dm|tdm] [--wait N] [--no-bots] [--difficulty recruit|operator|veteran] [--record FILE] [--reports FILE] [--once] [--ticks N] [--metrics FILE] [--write-config FILE]"
+                    "breakwater-server [--version] [--config FILE] [--map caldera|fjell] [--bind IP:PORT] [--tickrate 64|128] [--mode relay|dm|tdm] [--wait N] [--no-bots] [--difficulty recruit|operator|veteran] [--record FILE] [--reports FILE] [--once] [--ticks N] [--metrics FILE] [--receive-worker] [--write-config FILE]"
                 );
                 return Ok(());
             }
