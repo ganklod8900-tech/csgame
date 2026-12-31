@@ -137,6 +137,7 @@ footer{margin-top:22px}
 <section class="panel timeline">
   <h2>Обмен по UDP</h2>
   <dl id="network" class="chips"></dl>
+  <div id="reader" hidden></div>
   <p class="detail">Счётчики относятся ко всему серверу. Отклонённые сообщения и ошибки отправки не показывают долю потерь на пути к игроку. Пинг, джиттер и потери отдельного игрока доступны в игре по F3.</p>
 </section>
 <footer>
@@ -199,6 +200,16 @@ function decode(data) {
     ensure(decimal(m.actual_hz),'actual_hz');
     fields(m,GLOBAL);
     validateTimes(m,false);
+    if (Object.hasOwn(m,'reader')) {
+        const r=m.reader;
+        ensure(r && typeof r==='object' && !Array.isArray(r),'reader');
+        fields(r,['packets','overflow','oversized','pending_at_stop','queue_wait_us','max_queue_wait_us']);
+        ensure(r.cpu_us===null || nat(r.cpu_us),'reader.cpu_us');
+        ensure(r.pending_at_stop<=128 && r.oversized<=m.rejected &&
+               r.packets===m.received+r.overflow+r.pending_at_stop,'reader.packets');
+        ensure(r.max_queue_wait_us<=r.queue_wait_us &&
+               r.queue_wait_us<=m.received*r.max_queue_wait_us,'reader.queue_wait_us');
+    }
     ensure(m.cpu_samples<=m.ticks && typeof m.peak_cpu_known==='boolean','cpu_samples');
     ensure(m.peak_tick<=m.ticks && m.max_batch<=10,'peak_tick');
     // The host truncates each of its three phase times separately to whole microseconds.
@@ -333,7 +344,7 @@ function timings(m,period) {
         'Матч '+m.rounds[i].match_id+' · раунд '+m.rounds[i].round;
     const cpu=m.peak_cpu_known ? milliseconds(m.peak_tick_cpu_us) : 'нет замера';
     partition('breakdown',SPANS.map(k=>m['peak_'+k]),
-        'Пакетов на входе '+num(m.peak_packets)+'. Время чтения сокета '+milliseconds(m.peak_socket_read_us)+
+        'Пакетов на входе '+num(m.peak_packets)+(m.reader?'. Время чтения очереди ':'. Время чтения сокета ')+milliseconds(m.peak_socket_read_us)+
         ', обработка пакетов '+milliseconds(m.peak_packet_handling_us)+'. Время потока на CPU — '+cpu+'.');
     partition('average',SPANS.map(k=>m[k]/m.ticks));
     get('cpu').textContent=(m.cpu_samples?'Среднее время потока на CPU — '+milliseconds(m.thread_cpu_us/m.cpu_samples)+
@@ -438,6 +449,22 @@ function display(m,label,example=false) {
     }
     field(net,'Трафик на выходе',num(m.bytes/1048576,2)+' МиБ');
     field(net,'Входов в игру',num(m.joins));
+    const panel=get('reader');
+    panel.replaceChildren();
+    panel.hidden=!m.reader;
+    if(m.reader) {
+        const r=m.reader;
+        add(panel,'h3','Поток приёма UDP');
+        const info=add(panel,'dl',undefined,'chips');
+        field(info,'В очереди в среднем',m.received?milliseconds(r.queue_wait_us/m.received):'—');
+        field(info,'Пик ожидания',m.received?milliseconds(r.max_queue_wait_us):'—');
+        field(info,'Сброшено при заполнении',num(r.overflow),'',r.overflow?'amber':'mint');
+        field(info,'При остановке',num(r.pending_at_stop));
+        field(info,'Сверх размера',num(r.oversized));
+        field(info,'Время CPU',r.cpu_us===null?'—':num(r.cpu_us/1e6,3)+' с');
+        add(panel,'p','Ожидание считается от чтения пакета до его передачи в игровой тик. '+
+            'Оно не включает путь по сети. Время CPU потока приёма измеряется отдельно за весь запуск.','detail');
+    }
 }
 function showExample() {
     ++loadId;

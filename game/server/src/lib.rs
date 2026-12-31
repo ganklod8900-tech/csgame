@@ -1,6 +1,7 @@
 //! Headless UDP host. Socket polling, input budgets, rules, records and replication.
 //! Deliberately has no dependency on winit, audio, wgpu, glTF or Blender.
 mod handshake;
+mod receive;
 pub mod rounds;
 use anyhow::{Context, Result, ensure};
 use bw_bots::{Difficulty, Squad};
@@ -12,6 +13,7 @@ use bw_shared::{
     wire::*,
 };
 use handshake::{Budget, Gate};
+pub use receive::ReaderStats;
 use serde::{Deserialize, Serialize};
 use std::net::UdpSocket;
 use std::{
@@ -40,6 +42,8 @@ pub struct Config {
     pub record: Option<PathBuf>,
     pub reports: PathBuf,
     pub stop_after: Option<u32>,
+    /// Offload socket reads in serve(). Manual tick() calls poll the socket directly.
+    pub receive_worker: bool,
     /// Hold the final score for two seconds, then exit without a rematch.
     pub once: bool,
     pub wait_for_players: u8,
@@ -56,6 +60,7 @@ impl Default for Config {
             record: None,
             reports: "user/reports.jsonl".into(),
             stop_after: None,
+            receive_worker: false,
             once: false,
             wait_for_players: 1,
         }
@@ -197,6 +202,8 @@ pub struct Metrics {
     pub source_rejections: u64,
     pub shared_ip_inputs: u64,
     pub received: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reader: Option<ReaderStats>,
     pub receive_yields: u32,
     pub continued_use_ticks: u64,
     pub expired_uses: u64,
@@ -1037,6 +1044,13 @@ impl Host {
         result
     }
     pub fn tick(&mut self, socket: &UdpSocket) -> Result<()> {
+        self.tick_from(socket, None)
+    }
+    fn tick_from(
+        &mut self,
+        socket: &UdpSocket,
+        mut worker: Option<&mut receive::Reader>,
+    ) -> Result<()> {
         let cpu_start = thread_cpu_time();
         let start = Instant::now();
         let mut packet = [0u8; MTU + 1];
@@ -1050,7 +1064,10 @@ impl Host {
                 self.metrics.receive_yields += 1;
                 break;
             }
-            let datagram = socket.recv_from(&mut packet);
+            let datagram = match worker.as_deref_mut() {
+                Some(reader) => reader.try_read(&mut packet),
+                None => socket.recv_from(&mut packet),
+            };
             let read_end = Instant::now();
             let cost = read_end.duration_since(read_start);
             parts.read += cost;
@@ -1119,10 +1136,13 @@ impl Host {
     }
     pub async fn serve(mut self, socket: UdpSocket) -> Result<Metrics> {
         let hz = self.config.rules.hz;
-        info!(listen=%socket.local_addr()?,hz,mode=?self.config.rules.mode,content=self.content,"Breakwater server ready");
-        // Tick-driven reads need no readiness notifications. In particular
-        // we avoid rearming a socket poll after every burst on Windows.
         socket.set_nonblocking(true)?;
+        let mut reader = if self.config.receive_worker {
+            Some(receive::Reader::start(&socket).await?)
+        } else {
+            None
+        };
+        info!(listen=%socket.local_addr()?,hz,mode=?self.config.rules.mode,content=self.content,receive_worker=reader.is_some(),"Breakwater server ready");
         let origin = Instant::now();
         let period = Duration::from_secs_f64(1. / hz as f64);
         let mut clock = tokio::time::interval(period);
@@ -1140,7 +1160,7 @@ impl Host {
                 self.metrics.discarded_ticks += u64::from(dropped);
                 clock.reset_at(scheduled + period * (dropped + 1));
             }
-            self.tick(&socket)?;
+            self.tick_from(&socket, reader.as_mut())?;
             // Continue serving snapshots for delayed clients even if the
             // last active player disconnects just as the match concludes.
             if self.config.once
@@ -1163,6 +1183,11 @@ impl Host {
         self.capture.finish(&mut self.metrics);
         self.metrics.actual_hz =
             self.metrics.ticks.saturating_sub(1) as f64 / origin.elapsed().as_secs_f64();
+        if let Some(reader) = &mut reader {
+            let report = reader.finish()?;
+            self.metrics.rejected += report.oversized;
+            self.metrics.reader = Some(report);
+        }
         self.samples.sort_unstable();
         if !self.samples.is_empty() {
             let quantile = |p: usize| self.samples[((self.samples.len() - 1) * p) / 100];
@@ -1221,6 +1246,50 @@ mod tests {
         );
         assert_eq!(window.len(), TICK_WINDOW);
         assert_eq!(&window[..2], &[422, 12_113]);
+    }
+
+    #[tokio::test]
+    async fn both_receive_paths_validate_and_reply_on_the_bound_server_port() -> Result<()> {
+        for receive_worker in [false, true] {
+            let config = Config {
+                receive_worker,
+                bots: false,
+                stop_after: Some(32),
+                ..Default::default()
+            };
+            let host = Host::new(config, Path::new("../../assets"))?;
+            let socket = UdpSocket::bind("127.0.0.1:0")?;
+            let address = socket.local_addr()?;
+            let client = UdpSocket::bind("127.0.0.1:0")?;
+            client.set_read_timeout(Some(Duration::from_secs(2)))?;
+            let mut data = [0; MTU];
+            for (sequence, size) in [(1, DISCOVERY_BYTES - 1), (2, DISCOVERY_BYTES)] {
+                let msg = Request::Probe {
+                    nonce: u64::from(sequence),
+                    padding: vec![0; size],
+                };
+                client.send_to(tide_net::datagram(&msg, sequence, &mut data)?, address)?;
+            }
+            let metrics = host.serve(socket).await?;
+            assert_eq!(
+                (metrics.received, metrics.sent, metrics.rejected),
+                (2, 1, 1)
+            );
+            assert_eq!(metrics.reader.is_some(), receive_worker);
+            if let Some(r) = metrics.reader {
+                assert_eq!(r.packets, 2);
+                assert_eq!(r.pending_at_stop + r.overflow + r.oversized, 0);
+                assert!(r.queue_wait_us >= r.max_queue_wait_us);
+            }
+            let (n, from) = client.recv_from(&mut data)?;
+            assert_eq!(from, address);
+            let bytes = Assembler::default().push(&data[..n], true)?.unwrap();
+            assert!(matches!(
+                unpack::<Answer>(&bytes)?,
+                Answer::Info { nonce: 2, .. }
+            ));
+        }
+        Ok(())
     }
     #[test]
     fn snapshot_lanes_are_balanced_and_keep_every_clients_cadence() {

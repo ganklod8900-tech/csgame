@@ -68,7 +68,7 @@ def check_rounds(metrics, expected, hz):
         assert sum(r[k] for r in rounds) <= metrics[k], k
 
 
-def run(hz,half,out,stall_ms=0,host_bin=None,wine=False,venue="caldera"):
+def run(hz,half,out,stall_ms=0,host_bin=None,wine=False,venue="caldera",receive_worker=False):
     rounds=half*2
     with socket.socket(type=socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1",0))
@@ -81,8 +81,11 @@ def run(hz,half,out,stall_ms=0,host_bin=None,wine=False,venue="caldera"):
     rules={"mode":"Relay","half":half,"buy":2.5,"live":18.,"fuse":6.,"intermission":2.,
            "hz":hz,"plant":1.,"disarm":2.}
     max_secs=30+rounds*30
-    conf.write_text(json.dumps({"map":venue,"rules":rules,"bots":False,"wait_for_players":10,
-                                "bind":addr,"stop_after":max_secs*hz}))
+    cfg={"map":venue,"rules":rules,"bots":False,"wait_for_players":10,
+         "bind":addr,"stop_after":max_secs*hz}
+    if receive_worker:
+        cfg["receive_worker"]=True
+    conf.write_text(json.dumps(cfg))
     player_env=dict(os.environ,BREAKWATER_ASSETS=str(root/"assets"))
     env=player_env.copy()
     client=binaries/("field-test"+exe)
@@ -139,6 +142,16 @@ def run(hz,half,out,stall_ms=0,host_bin=None,wine=False,venue="caldera"):
     assert result["hz"]==hz
     assert sorted(c["slot"] for c in result["clients"])==list(range(10))
     assert metrics["joins"]==11 and metrics["send_errors"]==0
+    reader=metrics.get("reader")
+    assert bool(reader)==receive_worker, "Reader mode differs from the requested mode"
+    if reader:
+        assert reader["packets"]==metrics["received"]+reader["overflow"]+reader["pending_at_stop"]
+        assert 0 <= reader["pending_at_stop"] <= 128
+        assert reader["oversized"]==0
+        assert 0 <= reader["max_queue_wait_us"] <= reader["queue_wait_us"]
+        print(f'UDP reader: {reader["overflow"]} dropped, '
+              f'{reader["queue_wait_us"]/metrics["received"]:.1f} us mean residence, '
+              f'{reader["max_queue_wait_us"]} us max',flush=True)
     if "rounds" in metrics:
         check_rounds(metrics,result["rounds"],hz)
         print("Validated every server round against all 10 clients and the replay",flush=True)
@@ -159,10 +172,11 @@ if __name__=="__main__":
     p.add_argument("--out",type=Path)
     p.add_argument("--wine",action="store_true",help="Run the Windows server under Wine with ten native clients")
     p.add_argument("--server",type=Path,help="Path to an alternate local server binary")
+    p.add_argument("--receive-worker",action="store_true",help="Enable and verify the bounded UDP reader")
     p.add_argument("--stall-ms",type=int,default=0,help="Suspend this host process during the first live round (POSIX, 0–500 ms)")
     args=p.parse_args()
     if not 0<=args.stall_ms<=500 or (args.stall_ms and os.name!="posix"):
         p.error("--stall-ms requires POSIX and a duration from 0 to 500 ms")
     if args.wine and (os.name!="posix" or args.stall_ms):
         p.error("--wine requires POSIX and cannot suspend the Wine launcher")
-    run(args.hz,args.half,args.out,args.stall_ms,args.server,args.wine,args.map)
+    run(args.hz,args.half,args.out,args.stall_ms,args.server,args.wine,args.map,args.receive_worker)
