@@ -1,0 +1,52 @@
+{
+  "caldera": {
+    "checksum": "bfaad682fe49bc9f",
+    "opaque": 207714,
+    "glass": 24,
+    "groups": 5622,
+    "views": 928,
+    "variants": [
+      {
+        "options": [
+          24,
+          10,
+          40
+        ],
+        "groups": 2260,
+        "oldCells": 1558710,
+        "cells": 652079,
+        "oldTriangles": 65231528,
+        "triangles": 65358927,
+        "fewerCellsPct": 58.165,
+        "extraTrianglesPct": 0.195,
+        "worstExtraTriangles": 304,
+        "worstExtraPct": 3.357
+      }
+    ]
+  },
+  "fjell": {
+    "checksum": "b3ec3bf8f2575752",
+    "opaque": 196450,
+    "glass": 0,
+    "groups": 6116,
+    "views": 992,
+    "variants": [
+      {
+        "options": [
+          24,
+          10,
+          40
+        ],
+        "groups": 2969,
+        "oldCells": 1838666,
+        "cells": 928544,
+        "oldTriangles": 67361557,
+        "triangles": 67664470,
+        "fewerCellsPct": 49.499,
+        "extraTrianglesPct": 0.45,
+        "worstExtraTriangles": 592,
+        "worstExtraPct": 2.718
+      }
+    ]
+  }
+}

@@ -119,23 +119,19 @@ function tally(groups, cameras) {
     });
 }
 
-function mergeSparse(fine, width, capacity, threshold, limit) {
-    const result = [], pending = new Map();
-    const order = (a,b) => a.coord[0] - b.coord[0] || a.coord[1] - b.coord[1] || a.coord[2] - b.coord[2];
-    const sparse = [];
-    for (const b of fine) {
-        if (!b.coord || b.size > threshold) result.push(b);
-        else sparse.push(b);
-    }
-    for (const b of sparse.sort(order)) {
-        // Negative axes must round toward minus infinity, matching div_euclid.
-        const key = b.coord.map(d => Math.floor(d / width)).join(",");
-        const current = pending.get(key);
-        if (!current || current.size + b.size > capacity ||
+function mergeSparse(fine, capacity, threshold, limit) {
+    const result = [];
+    const order = (a,b) => !a.coord ? (b.coord ? -1 : 0) : !b.coord ? 1 :
+        a.coord[0] - b.coord[0] || a.coord[1] - b.coord[1] || a.coord[2] - b.coord[2];
+    let current = null;
+    for (const b of [...fine].sort(order)) {
+        if (!b.coord || b.size > threshold) {
+            result.push(b);
+            current = null;
+        } else if (!current || current.size + b.size > capacity ||
             axes.some(d => f32(Math.max(current.hi[d], b.hi[d]) - Math.min(current.lo[d], b.lo[d])) > limit)) {
-            const cell = {lo: b.lo.slice(), hi: b.hi.slice(), size: b.size};
-            pending.set(key, cell);
-            result.push(cell);
+            current = {lo: b.lo.slice(), hi: b.hi.slice(), size: b.size};
+            result.push(current);
         } else {
             for (const d of axes) {
                 current.lo[d] = Math.min(current.lo[d], b.lo[d]);
@@ -173,12 +169,12 @@ function profile(input, map, variants) {
         variants:variants.map(opt=>evaluate(input, cameras, before, opt))};
 }
 
-const current = [4, 16, 4, 40];
-// Each configuration is [grid width, triangle budget, maximum child size, maximum box edge in metres].
+// Maximum triangles per batch, per input cell, then maximum box edge in metres.
+const current = [24, 10, 40];
 const alternatives = [
-    [4,16,4,18], [4,24,6,16], [4,32,8,18], [4,32,8,20], [3,32,8,18],
-    [2,32,8,18], [4,16,8,15], [5,24,6,16], [5,24,6,20], [6,24,6,24],
-    [5,32,8,24], [4,16,4,14], [4,32,8,16],
+    [16,4,40], [24,6,32], [24,8,40], [32,8,40], [48,8,40],
+    [16,10,40], [24,10,32], [32,10,40], [48,10,40], [24,12,40],
+    [32,12,32], [24,16,40], [32,16,32],
 ];
 const variants = process.argv.includes("--sweep") ? [current, ...alternatives] : [current];
 const json = path => JSON.parse(readFileSync(path, "utf8"));

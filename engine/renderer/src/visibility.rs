@@ -28,23 +28,23 @@ struct Sections {
     walls: Vec<u32>,
 }
 const WIDE: [i32; 3] = [i32::MIN; 3];
-const SPARSE_INDICES: usize = 4 * 3;
-const BATCH_INDICES: usize = 16 * 3;
+const SPARSE_INDICES: usize = 10 * 3;
+const BATCH_INDICES: usize = 24 * 3;
 const MAX_EDGE: f32 = 40.;
 
-/// Combine tiny boxes at upload time. Dense geometry and wide surfaces retain
-/// their original bounds. Output order follows the first child of each batch.
+/// Only merge adjacent ranges of the canonical index stream. Skipping ahead to
+/// a nearby box can reorder coplanar triangles, changing depth ties and shadows.
+/// A wide or dense box always ends the current batch.
 fn merge_sparse(groups: BTreeMap<[i32; 3], Bucket>) -> Vec<Bucket> {
     let mut result: Vec<Bucket> = Vec::with_capacity(groups.len());
-    let mut last: BTreeMap<[i32; 3], usize> = BTreeMap::new();
+    let mut can_extend = false;
     for (key, b) in groups {
         if key == WIDE || b.indices.len() > SPARSE_INDICES {
+            can_extend = false;
             result.push(b);
             continue;
         }
-        let parent = key.map(|axis| axis.div_euclid(4));
-        if let Some(&index) = last.get(&parent) {
-            let batch = &mut result[index];
+        if can_extend && let Some(batch) = result.last_mut() {
             let min = batch.min.min(b.min);
             let max = batch.max.max(b.max);
             if batch.indices.len() + b.indices.len() <= BATCH_INDICES
@@ -56,7 +56,7 @@ fn merge_sparse(groups: BTreeMap<[i32; 3], Bucket>) -> Vec<Bucket> {
                 continue;
             }
         }
-        last.insert(parent, result.len());
+        can_extend = true;
         result.push(b);
     }
     result
@@ -384,35 +384,37 @@ mod tests {
     }
 
     #[test]
-    fn grouping_obeys_floor_and_preserves_dense_and_wide_boxes() {
+    fn grouping_never_moves_ranges_across_dense_or_wide_boxes() {
         let cells = merge_sparse(BTreeMap::from([
             (WIDE, bucket(0, 1, -100.)),
             ([-4, 0, 0], bucket(3, 2, -17.)),
-            ([-3, 0, 0], bucket(9, 5, -12.)),
-            ([-1, 0, 0], bucket(24, 3, -3.)),
-            ([0, 0, 0], bucket(33, 4, 1.)),
+            ([-3, 0, 0], bucket(9, 11, -12.)),
+            ([-1, 0, 0], bucket(42, 3, -3.)),
+            ([0, 0, 0], bucket(51, 4, 1.)),
         ]));
         assert_eq!(cells.len(), 4);
         assert_eq!(cells[0].indices, [0, 1, 2]);
         assert_eq!(cells[1].min.x, -17.);
-        assert_eq!(cells[1].max.x, -2.);
-        assert_eq!(cells[1].indices, (3..9).chain(24..33).collect::<Vec<_>>());
-        assert_eq!(cells[2].indices, (9..24).collect::<Vec<_>>());
-        assert_eq!(cells[3].indices, (33..45).collect::<Vec<_>>());
+        assert_eq!(cells[1].max.x, -16.);
+        assert_eq!(cells[1].indices, (3..9).collect::<Vec<_>>());
+        assert_eq!(cells[2].indices, (9..42).collect::<Vec<_>>());
+        assert_eq!(cells[3].min.x, -3.);
+        assert_eq!(cells[3].max.x, 2.);
+        assert_eq!(cells[3].indices, (42..63).collect::<Vec<_>>());
     }
 
     #[test]
     fn grouping_starts_another_batch_at_the_triangle_and_extent_limits() {
         let cells = merge_sparse(
-            (0..6)
+            (0..8)
                 .map(|i| {
-                    let x = if i == 5 { 50. } else { i as f32 };
+                    let x = if i == 7 { 50. } else { i as f32 };
                     ([0, i / 3, i % 3], bucket(i as u32 * 12, 4, x))
                 })
                 .collect(),
         );
         assert_eq!(cells.len(), 3);
-        assert_eq!(cells[0].indices.len(), 48);
+        assert_eq!(cells[0].indices.len(), BATCH_INDICES);
         assert_eq!(cells[1].indices.len(), 12);
         assert_eq!(cells[2].indices.len(), 12);
         assert_eq!(cells[2].max.x, 51.);
@@ -430,8 +432,13 @@ mod tests {
     fn verify_partitions(mut map: Model) {
         let mut original = map.indices.clone();
         let fine = partition(&mut map, false).unwrap();
+        let canonical = map.indices.clone();
         map.indices.copy_from_slice(&original);
         let s = partition(&mut map, true).unwrap();
+        assert!(
+            map.indices == canonical,
+            "sparse batching changed draw order"
+        );
         assert_eq!(fine.walls, s.walls);
         assert!(s.cells.len() * 2 < fine.cells.len());
         assert!(s.cells.len() > 50);
