@@ -1,0 +1,38 @@
+name: Build and inspect the nine original supply portraits in Blender Cycles
+on:
+  push:
+    branches: ['render-supply-93162baf']
+permissions:
+  contents: write
+jobs:
+  check:
+    if: github.event.before == '93162baf2dad77813bb1429edd35df87fce786ff' && github.repository == 'ganklod8900-tech/csgame'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Get the official Blender 4.3.2 Linux command-line distribution
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://download.blender.org/release/Blender4.3
+          file=blender-4.3.2-linux-x64.tar.xz
+          curl --retry 3 -fsSL "$base/blender-4.3.2.sha256" -o sums.txt
+          curl --retry 3 -fsSL "$base/$file" -o "$file"
+          grep -F "$file" sums.txt | sha256sum --check
+          tar -xf "$file"
+          echo "$RUNNER_TEMP/blender-4.3.2-linux-x64" >> "$GITHUB_PATH"
+      - name: Model and render transparent PNGs from editable sources
+        run: |
+          blender --version
+          blender -b --factory-startup -t 4 --python-exit-code 1 -P blender/scripts/supply.py
+          test "$(find assets/ui/supply -name '*.png' | wc -l)" = 9
+      - name: Store only source scenes and rendered assets for inspection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- assets/ui/supply/*.png blender/props/carrier.blend blender/props/tester.blend
+          git -c user.name='Tide Development' -c user.email='dev@breakwater.local' commit -m 'Save Blender sources and the validated Cycles PNGs'
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
