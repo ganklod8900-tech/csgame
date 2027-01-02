@@ -1,0 +1,86 @@
+name: Verify the Windows x64 candidate and its DirectX 12 client
+on:
+  push:
+    branches: ['test-archive-5ec6470d']
+permissions:
+  contents: write
+jobs:
+  check:
+    if: github.event.before == '5ec6470d50c1ab5780848a075e205c8ffa7f11f8' && github.repository == 'ganklod8900-tech/csgame'
+    runs-on: windows-2025
+    timeout-minutes: 55
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
+      PYTHONUTF8: '1'
+      NO_COLOR: '1'
+      WGPU_BACKEND: dx12
+      BW_PROCESS_TIMEOUT: '420'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install Rust with MSVC, Clippy and rustfmt
+        run: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --component rustfmt --component clippy
+      - name: Check both Windows archives, launch both maps and run ten clients
+        run: python tools/windows/build.py --headless --match
+      - name: Store the two Windows packages and the native report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Release-candidate-5ec6470d
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/Breakwater-win64*.zip
+            dist/Breakwater-win64*.sha256
+            dist/Breakwater-win64.build.json
+      - name: Check the unmodified Windows packages on DirectX 12
+        run: |
+          python tests/distribution.py --graphics-only
+      - name: Test first-frame UI scaling, live UDP and native window input
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          if ($LASTEXITCODE) { throw 'Pillow unavailable' }
+          Expand-Archive -Path dist/Breakwater-win64.zip -DestinationPath "$env:RUNNER_TEMP/game-test"
+          $game = Join-Path $env:RUNNER_TEMP 'game-test/Breakwater-win64'
+          python tests/first_frame.py --bundle "$game"
+          if ($LASTEXITCODE) { throw 'First frame failed' }
+          python tests/windows_play.py --bundle "$game" --backend dx12
+          if ($LASTEXITCODE) { throw 'Windows input did not pass' }
+          Push-Location $game
+          try {
+            & .\CheckGame.cmd --no-pause
+            if ($LASTEXITCODE) { throw 'CheckGame.cmd failed' }
+          } finally { Pop-Location }
+      - name: Retain captures from the game only
+        if: success() || failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($path in '.run/Breakwater-win64','.run/first-win64') {
+            if (Test-Path $path) {
+              $id = Split-Path $path -Leaf
+              New-Item -ItemType Directory -Force -Path "evidence/$id" | Out-Null
+              Get-ChildItem -Path $path -File -Filter '*.png' | Copy-Item -Destination "evidence/$id"
+              Get-ChildItem -Path $path -File -Filter '*.log' | ForEach-Object {
+                Write-Output $_.Name
+                Get-Content $_.FullName -Tail 16
+              }
+            }
+          }
+          if (Test-Path dist/Breakwater-win64.build.json) {
+            New-Item -ItemType Directory -Force -Path evidence | Out-Null
+            Copy-Item dist/Breakwater-win64.build.json evidence
+          }
+          if (Test-Path .run/win64-match.json) {
+            Copy-Item .run/win64-match.json evidence
+          }
+          if ((Test-Path evidence) -and (Get-ChildItem -Path evidence -File -Recurse)) {
+            git add -- evidence
+            git -c user.name="Breakwater QA" -c user.email="dev@breakwater.local" commit -m "Keep packaged game captures and test measurements for review"
+            if ($LASTEXITCODE) { throw 'Could not record verification output' }
+            gh auth setup-git
+            git push origin "HEAD:refs/heads/$env:GITHUB_REF_NAME"
+          }
