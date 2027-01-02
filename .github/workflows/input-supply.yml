@@ -1,0 +1,54 @@
+name: Validate equipment requests and acknowledgements through a real game
+on:
+  push:
+    branches: ['input-supply-356eb2f1']
+permissions:
+  contents: write
+jobs:
+  check:
+    if: github.event.before == '356eb2f100e78f8ebe797483d073d6e874054407' && github.repository == 'ganklod8900-tech/csgame'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-unknown-linux-gnu
+      WGPU_BACKEND: vulkan
+      LP_NUM_THREADS: '3'
+      XDG_RUNTIME_DIR: /tmp/tide-session
+      RUST_LOG: info
+      PYTHONUNBUFFERED: '1'
+      NO_COLOR: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Set up Vulkan software rendering and X11
+        run: |
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pkg-config libasound2-dev libxkbcommon-x11-0 libxkbcommon0 libxi6 libxrandr2 libxcursor1 libxinerama1 mesa-vulkan-drivers libvulkan1 xdotool xvfb xauth imagemagick python3-pil
+          rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal --component rustfmt --component clippy
+          /usr/bin/python3 -c 'from PIL import ImageGrab, features; assert features.check("xcb")'
+      - name: Compile the current game
+        run: |
+          cargo fmt --all --check
+          cargo build --release --locked -p breakwater
+      - name: Exercise both factions and a free loadout
+        run: xvfb-run -a -s '-screen 0 1600x900x24 -noreset' /usr/bin/python3 tests/supply_window.py
+      - name: Keep game output only
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          for log in .run/supply/*/play.log; do tail -18 "$log"; done
+          for picture in .run/supply/*/*.png; do
+            folder=$(basename "$(dirname "$picture")")
+            mkdir -p "evidence/$folder"
+            cp "$picture" "evidence/$folder/"
+          done
+          if [[ -d evidence ]]; then
+            git add -- evidence
+            git -c user.name='Breakwater QA' -c user.email='dev@breakwater.local' commit -m 'Review actual supply receipts and selection transitions'
+            gh auth setup-git
+            git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          fi
