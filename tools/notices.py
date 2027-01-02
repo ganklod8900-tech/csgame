@@ -46,7 +46,7 @@ def collect(target, executables):
             for path in ([src] if src.is_file() else sorted(src.rglob("*"))):
                 if not path.is_file() or path.suffix in (".png", ".jpg", ".gz"):
                     continue
-                content = path.read_text(errors="replace").replace("\r\n", "\n").strip()
+                content = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip()
                 if content:
                     texts.setdefault(content, set()).add(desc)
     out = ["Breakwater / Tide  -  Cargo dependencies and license notices",

@@ -21,6 +21,7 @@ root = Path(__file__).resolve().parents[1]
 args = argparse.ArgumentParser()
 args.add_argument("--wine", action="store_true")
 args.add_argument("--no-demo", action="store_true")
+args.add_argument("--headless", action="store_true", help="Check both archives and run both server maps, without opening any GPU windows")
 args.add_argument("--keep", action="store_true", help="Keep the two unpacked directories with logs")
 opt = args.parse_args()
 win = opt.wine or os.name == 'nt'
@@ -131,7 +132,44 @@ def check(temp):
             assert b'\r\n' in content and b'\n' not in content.replace(b'\r\n', b''), cmd
     assert not (srv/'assets/maps/slipway.json').exists()
     assert not (cli/'user').exists(), "User settings must not ship in the archive"
-    run(cli,'asset-compiler','--check',expect=['Content ID','Fjell 12: content 5748aad1','Caldera 07: content e55fea1c'])
+    versions = re.findall(r'^version\s*=\s*"([^"]+)"', (root / 'Cargo.toml').read_text(encoding='utf-8'), re.M)
+    assert len(versions) == 1, "Expected one workspace version"
+    run(srv, 'breakwater-server', '--version',
+        expect=[f'breakwater-server {versions[0]} / protocol 13'])
+    expected = ['Content ID']
+    for key, title, signature in [('caldera','Caldera 07','e55fea1c'), ('fjell','Fjell 12','5748aad1')]:
+        labels = Path('assets/maps') / (key + '.places.json')
+        data = (cli / labels).read_bytes()
+        assert data == (root / labels).read_bytes(), f"Stale labels for {key}"
+        regions = json.loads(data)
+        assert 0 < len(regions) <= 256
+        expected.append(f'{title}: {len(regions)} named regions, content {signature}')
+    run(cli, 'asset-compiler', '--check', expect=expected)
+    check_servers(srv)
+    if opt.headless:
+        print('Verified both archives and server replays. Graphical tests skipped by --headless.', flush=True)
+        return
+    check_graphics(cli)
+    connect_arenas(cli, srv)
+    print('Verified', name, 'screenshots in', shots, flush=True)
+
+
+def check_servers(srv):
+    run(srv,'breakwater-server','--config','assets/config/server.json','--bind','127.0.0.1:0',
+        '--wait',0,'--tickrate',128,'--ticks',320,'--record','trial.replay','--metrics','trial.json',expect=['ticks: 320'])
+    metrics=json.loads((srv/'trial.json').read_text())
+    assert metrics['ticks']==metrics['cpu_samples']==320
+    assert 0 < metrics['peak_tick'] <= 320 and metrics['peak_cpu_known']
+    # Cross-build check. A native reader checks every frame produced by the standalone server.
+    tool = root / 'target/release' / ('field-test.exe' if os.name=='nt' else 'field-test')
+    sp.run([tool,'replay=trial.replay'],cwd=srv,env=env,check=True)
+    run(srv,'breakwater-server','--config','assets/config/server.json','--map','fjell','--bind','127.0.0.1:0',
+        '--wait',0,'--tickrate',64,'--ticks',160,'--record','snow.replay','--metrics','snow.json',expect=['ticks: 160'])
+    assert json.loads((srv/'snow.json').read_text())['ticks']==160
+    sp.run([tool,'replay=snow.replay'],cwd=srv,env=env,check=True)
+
+
+def check_graphics(cli):
     common = ['--size','1024x576','--preset','Low']
     run(cli,'breakwater','--test-play','--frames',53,*common,shot='reload',expect=['shots=1 kills=1','frames=53'])
     run(cli,'breakwater','--map','fjell','--test-play','--frames',16,'--benchmark','snow.json',*common,
@@ -164,7 +202,6 @@ def check(temp):
     if times:
         assert all(math.isfinite(t) and t>=0 for t in times)
         assert math.isclose(sum(times)/len(times),profile['report']['thread_ms'],rel_tol=1e-5)
-    run(srv,'breakwater-server','--version',expect=['breakwater-server '+profile['version']+' / protocol 13'])
     assert profile['settings']['preset'] == 'Low' and not profile['settings']['gpu_culling']
     prefs.unlink()
     if not opt.no_demo:
@@ -195,20 +232,6 @@ def check(temp):
                 expect=['loaded arena map="fjell"','replay index ready markers=53','match state'])
     run(cli,'tide-editor','--map','fjell','--nav','--frames',5,'--size','1224x690',shot='fjell-studio')
     run(cli,'tide-editor','--nav','--frames',5,'--size','1224x690',shot='studio')
-    run(srv,'breakwater-server','--config','assets/config/server.json','--bind','127.0.0.1:0',
-        '--wait',0,'--tickrate',128,'--ticks',320,'--record','trial.replay','--metrics','trial.json',expect=['ticks: 320'])
-    metrics=json.loads((srv/'trial.json').read_text())
-    assert metrics['ticks']==metrics['cpu_samples']==320
-    assert 0 < metrics['peak_tick'] <= 320 and metrics['peak_cpu_known']
-    # Cross-build check. A native reader checks every frame produced by the standalone server.
-    tool = root / 'target/release' / ('field-test.exe' if os.name=='nt' else 'field-test')
-    sp.run([tool,'replay=trial.replay'],cwd=srv,env=env,check=True)
-    run(srv,'breakwater-server','--config','assets/config/server.json','--map','fjell','--bind','127.0.0.1:0',
-        '--wait',0,'--tickrate',64,'--ticks',160,'--record','snow.replay','--metrics','snow.json',expect=['ticks: 160'])
-    assert json.loads((srv/'snow.json').read_text())['ticks']==160
-    sp.run([tool,'replay=snow.replay'],cwd=srv,env=env,check=True)
-    connect_arenas(cli,srv)
-    print('Verified',name,'screenshots in',shots,flush=True)
 
 if __name__ == "__main__":
     if opt.keep:

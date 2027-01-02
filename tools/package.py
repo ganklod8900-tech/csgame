@@ -88,6 +88,11 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             add('docs/DEVELOPMENT.md')
             add('benchmarks/README.md')
             add('benchmarks/FJELL.md')
+            for report in ('CELLS', 'OBSERVERS', 'RECEIVE'):
+                add('benchmarks/' + report + '.md')
+            for folder_name in ('cells-stable', 'alpha5'):
+                for report_path in sorted((Path('benchmarks/results') / folder_name).glob('*.json')):
+                    add(report_path)
             for result in sorted(Path('benchmarks/results').glob('fjell-*.json')):
                 add(result)
         if win:
