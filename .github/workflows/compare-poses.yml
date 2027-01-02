@@ -1,0 +1,49 @@
+name: Check the Vulkan and HUD reference poses for both maps
+on:
+  push:
+    branches: ['compare-poses-079fed19']
+permissions:
+  contents: write
+jobs:
+  check:
+    if: github.event.before == '079fed196ca7284196f3521e9401e5da12494334' && github.repository == 'ganklod8900-tech/csgame'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-unknown-linux-gnu
+      WGPU_BACKEND: vulkan
+      LP_NUM_THREADS: '3'
+      XDG_RUNTIME_DIR: /tmp/tide-session
+      RUST_LOG: info
+      PYTHONUNBUFFERED: '1'
+      NO_COLOR: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Set up Vulkan software rendering and X11
+        run: |
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pkg-config libasound2-dev libxkbcommon-x11-0 libxkbcommon0 libxi6 libxrandr2 libxcursor1 libxinerama1 mesa-vulkan-drivers libvulkan1 xdotool xvfb xauth imagemagick python3-pil
+          rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal
+          /usr/bin/python3 -c 'from PIL import ImageGrab, features; assert features.check("xcb")'
+      - name: Build the client for rendering comparison only
+        run: cargo build --release --locked -p breakwater
+      - name: Save deterministic fixed-step poses
+        run: |
+          mkdir -p evidence/compare
+          for venue in caldera fjell; do
+            for frame in 3 16 53; do
+              xvfb-run -a -s '-screen 0 1600x900x24 -noreset' target/release/breakwater --test-play --map "$venue" --size 800x450 --preset Low --frames "$frame" --capture "evidence/compare/$venue-$frame.png"
+            done
+          done
+          xvfb-run -a -s '-screen 0 1600x900x24 -noreset' target/release/breakwater --range --map fjell --size 800x450 --preset Low --frames 3 --weapon aster --capture evidence/compare/pistol.png
+      - name: Store only the fixed camera captures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- evidence/compare
+          git -c user.name='Breakwater QA' -c user.email='dev@breakwater.local' commit -m 'Vulkan references for first-person view and HUD checks'
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
