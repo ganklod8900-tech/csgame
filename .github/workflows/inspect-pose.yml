@@ -1,0 +1,95 @@
+name: Compare animated poses and per-instance indexing on DX12
+on:
+  push:
+    branches: ['inspect-pose-5ec6470d']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  check:
+    if: github.event.before == '5ec6470d50c1ab5780848a075e205c8ffa7f11f8' && github.repository == 'ganklod8900-tech/csgame'
+    runs-on: windows-2025
+    timeout-minutes: 55
+    env:
+      PYTHONUTF8: '1'
+      PYTHONUNBUFFERED: '1'
+      WGPU_BACKEND: dx12
+      NO_COLOR: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Load the tested Windows game from the original artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 53271798983 --name Release-candidate-5ec6470d --dir "$env:RUNNER_TEMP/download"
+          if ($LASTEXITCODE) { throw 'Package unavailable' }
+          $zip = Get-ChildItem "$env:RUNNER_TEMP/download" -Recurse -File -Filter 'Breakwater-win64.zip'
+          if ((Get-FileHash $zip.FullName).Hash -ne '585dbede4ea60df23cc25a3c482185442847c9524d6d5ff41e6ac6984449ede7') { throw 'Package changed' }
+          Expand-Archive -Path $zip.FullName -DestinationPath "$env:RUNNER_TEMP/probe"
+      - name: Inspect DirectX 12 rendering of the client
+        shell: python {0}
+        run: |
+          from pathlib import Path
+          import subprocess as sp,os,shutil
+          root=Path.cwd()
+          dest=root/'evidence'/'variant'
+          dest.mkdir(parents=True,exist_ok=True)
+          work=Path(os.environ["RUNNER_TEMP"])/"probe"/"Breakwater-win64"
+          base=(root/"shaders/forward.wgsl").read_text("utf-8")
+          source=work/'wgsl'
+          source.mkdir()
+          shutil.copyfile(root/'shaders/resolve.wgsl',source/'resolve.wgsl')
+          env=dict(os.environ,TIDE_SHADER_DIR=str(source),WGPU_BACKEND="dx12",NO_COLOR="1",BREAKWATER_ASSETS=str(work/"assets"))
+          def run(name,code,venue="caldera",frames=3,gun=None):
+              (source/'forward.wgsl').write_text(code,"utf-8")
+              opts=["--range","--weapon",gun] if gun else ["--test-play"]
+              path=dest/(name+".png")
+              cmd=[work/"breakwater.exe",*opts,"--map",venue,"--size","800x450","--preset","Low","--frames",str(frames),"--capture",str(path)]
+              log=sp.run(cmd,env=env,cwd=work,capture_output=True,timeout=150)
+              lines=(log.stdout+log.stderr).decode("utf-8",errors="replace")
+              print(name,log.returncode,[s for s in lines.splitlines() if 'GPU selected' in s or 'loaded development shaders' in s],flush=True)
+              if log.returncode or not path.exists():
+                  print(lines[-1400:],flush=True)
+                  return
+          run("normal",base)
+          run("snow",base,"fjell",16)
+          run("pistol",base,"fjell",3,"aster")
+          run("different",base,"caldera",3,"quarry")
+          run("flat",base.replace("    if entry.weights.x > 0.9999 {return a;}","    if entry.weights.x >= 0.0 {return a;}"))
+          run("noearly",base.replace("    if entry.weights.x > 0.9999 {return a;}",""))
+          rows=base.replace('transforms: array<mat4x4<f32>>;', 'rows: array<vec4<f32>>;').replace("fn skin(v:", """fn read_m(i: u32)->mat4x4<f32> {
+              let offset = i*4u;
+              return mat4x4<f32>(rows[offset],rows[offset+1u],rows[offset+2u],rows[offset+3u]);
+          }
+          fn skin(v:""")
+          for x in 'xyzw':
+              rows=rows.replace("transforms[joints."+x+"]","read_m(joints."+x+")")
+          run("columns",rows)
+          run("matrixdata",base.replace('struct Object {','struct Matrix { m: mat4x4<f32> };\nstruct Object {').replace('transforms: array<mat4x4<f32>>;', 'transforms: array<Matrix>;').replace('transforms[joints.x]','transforms[joints.x].m').replace('transforms[joints.y]','transforms[joints.y].m').replace('transforms[joints.z]','transforms[joints.z].m').replace('transforms[joints.w]','transforms[joints.w].m'))
+          for amt,tag in [("-1u","minus"),("+1u","plus")]:
+              run("object-"+tag,base.replace("objects[v.instance]","objects[select(v.instance"+amt+",0u,v.instance==0u)]"))
+              run("joint-"+tag,base.replace("vec4<u32>(objects[v.instance].info.x)","vec4<u32>(select(objects[v.instance].info.x"+amt+",0u,v.instance==0u))"))
+          run("zero",base.replace("objects[v.instance]","objects[0u]"))
+          run("ignoreInst",base.replace("let joints = entry.joints + vec4<u32>(objects[v.instance].info.x);","""var offset = objects[v.instance].info.x;
+              if v.instance > 0u {
+                  for (var j=1u;j<100u;j++) {if objects[j].info.y==1u {offset = objects[j].info.x; break;}}
+              }
+              let joints = entry.joints + vec4<u32>(offset);"""))
+          run("noOffset",base.replace("objects[v.instance].info.x","0u"))
+          run("firstTint",base.replace("out.base = attributes[v.slot].base*o.tint;", """out.base = select(attributes[v.slot].base*o.tint,vec4(1.,0.,0.6,1.),o.info.y==1u);"""))
+          
+      - name: Record the captured game frames
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (Test-Path evidence) {
+            git add -- evidence
+            git -c user.name="Breakwater QA" -c user.email="dev@breakwater.local" commit -m "Compare DirectX shader variants on a fixed camera"
+            if ($LASTEXITCODE) { throw 'Missing output' }
+            gh auth setup-git
+            git push origin "HEAD:refs/heads/$env:GITHUB_REF_NAME"
+          }
