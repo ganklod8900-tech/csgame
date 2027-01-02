@@ -1,6 +1,6 @@
 """Try one click without any pointer motion after the menu appears or resizes.
 
-Run on a dedicated Xvfb display with xdotool and Pillow. Wine resize tests
+Use Xvfb -noreset with xdotool and Pillow. Wine resize tests
 also need rustc, the Win64 GNU target and MinGW. The first launch establishes
 window geometry without assuming a specific decoration. Each case runs in
 a clean profile with a single click and no retries.
@@ -99,7 +99,9 @@ def run(name, initial=None):
     if initial is None:
         x("mousemove", 1, 1)
     else:
-        x("mousemove", initial[0]+220, initial[1]+568)
+        target = initial[0]+220, initial[1]+568
+        x("mousemove", *target)
+        assert position() == target, "Pointer reset between launches. Start Xvfb with -noreset."
     with tempfile.TemporaryDirectory(prefix="Tide pointer ") as profile, log.open("wb") as stream:
         proc = sp.Popen(command, cwd=profile, env=env, stdout=stream, stderr=sp.STDOUT)
         try:

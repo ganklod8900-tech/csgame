@@ -65,7 +65,14 @@ with tempfile.TemporaryDirectory() as tmp:
             expect('updated shading pipelines')
             # A material palette update invalidates every game mesh, more
             # than the decoder's in-flight limit. Ensure none are starved.
-            count=1+len(list((copy/'models').rglob('*.glb')))
+            # Caldera keeps its own drive loaded. Fjell replaces it on a map
+            # change. Slipway props are streamed only on entering that course.
+            resident = {p.relative_to(copy).as_posix() for p in (copy/'models').rglob('*.glb')}
+            resident -= {'models/fjell_drive.glb', 'models/slipway_guard.glb',
+                         'models/slipway_mark.glb'}
+            resident.add('maps/caldera.glb')
+            assert all((copy/name).is_file() for name in resident)
+            count = len(resident)
             offset=len(logs.read_text(errors='ignore'))
             (copy/'config/materials.json').touch()
             expect('updated mesh',1+count)
