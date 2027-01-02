@@ -1,0 +1,73 @@
+name: Test resolving the instance offset directly in each vertex entry point
+on:
+  push:
+    branches: ['check-vertex-5747d50a']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  check:
+    if: github.event.before == '5747d50a0f13b64ca5f0185b4ed292e5d92a3a51' && github.repository == 'ganklod8900-tech/csgame'
+    runs-on: windows-2025
+    timeout-minutes: 55
+    env:
+      PYTHONUTF8: '1'
+      PYTHONUNBUFFERED: '1'
+      WGPU_BACKEND: dx12
+      NO_COLOR: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Load the tested Windows game from the original artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 53271798983 --name Release-candidate-5ec6470d --dir "$env:RUNNER_TEMP/download"
+          if ($LASTEXITCODE) { throw 'Package unavailable' }
+          $zip = Get-ChildItem "$env:RUNNER_TEMP/download" -Recurse -File -Filter 'Breakwater-win64.zip'
+          if ((Get-FileHash $zip.FullName).Hash -ne '585dbede4ea60df23cc25a3c482185442847c9524d6d5ff41e6ac6984449ede7') { throw 'Package changed' }
+          Expand-Archive -Path $zip.FullName -DestinationPath "$env:RUNNER_TEMP/probe"
+      - name: Inspect DirectX 12 rendering of the client
+        shell: python {0}
+        run: |
+          from pathlib import Path
+          import subprocess as sp,os,shutil
+          root=Path.cwd()
+          dest=root/'evidence'/'variant'
+          dest.mkdir(parents=True,exist_ok=True)
+          work=Path(os.environ["RUNNER_TEMP"])/"probe"/"Breakwater-win64"
+          base=(root/"shaders/forward.wgsl").read_text("utf-8")
+          source=work/'wgsl'
+          source.mkdir()
+          shutil.copyfile(root/'shaders/resolve.wgsl',source/'resolve.wgsl')
+          env=dict(os.environ,TIDE_SHADER_DIR=str(source),WGPU_BACKEND="dx12",NO_COLOR="1",BREAKWATER_ASSETS=str(work/"assets"))
+          def run(name,code,venue="caldera",frames=3,gun=None):
+              (source/'forward.wgsl').write_text(code,"utf-8")
+              opts=["--range","--weapon",gun] if gun else ["--test-play"]
+              path=dest/(name+".png")
+              cmd=[work/"breakwater.exe",*opts,"--map",venue,"--size","800x450","--preset","Low","--frames",str(frames),"--capture",str(path)]
+              log=sp.run(cmd,env=env,cwd=work,capture_output=True,timeout=150)
+              lines=(log.stdout+log.stderr).decode("utf-8",errors="replace")
+              print(name,log.returncode,[s for s in lines.splitlines() if 'GPU selected' in s or 'loaded development shaders' in s],flush=True)
+              if log.returncode or not path.exists():
+                  print(lines[-1400:],flush=True)
+                  return
+          run("caldera-3",base)
+          run("fjell-16",base,"fjell",16)
+          run("caldera-53",base,"caldera",53)
+          run("pistol",base,"fjell",3,"aster")
+          
+      - name: Record the captured game frames
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (Test-Path evidence) {
+            git add -- evidence
+            git -c user.name="Breakwater QA" -c user.email="dev@breakwater.local" commit -m "Compare DirectX shader variants on a fixed camera"
+            if ($LASTEXITCODE) { throw 'Missing output' }
+            gh auth setup-git
+            git push origin "HEAD:refs/heads/$env:GITHUB_REF_NAME"
+          }
