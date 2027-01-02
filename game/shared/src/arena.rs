@@ -27,7 +27,11 @@ pub enum BuyError {
 }
 impl Purchase {
     pub fn cost(self, c: &Catalog, mode: Mode) -> u16 {
-        if mode == Mode::Relay { self.price(c) } else { 0 }
+        if mode == Mode::Relay {
+            self.price(c)
+        } else {
+            0
+        }
     }
 
     pub fn price(self, c: &Catalog) -> u16 {
@@ -560,7 +564,8 @@ impl Arena {
                     let center = p.body.feet + Vec3::Y;
                     let distance = g.pos.distance(center);
                     if p.alive() && distance < BLAST_RADIUS && l.world.clear(g.pos, center) {
-                        let amount = (l.catalog[Kind::Frag].damage as f32 * (1. - distance / BLAST_RADIUS))
+                        let amount = (l.catalog[Kind::Frag].damage as f32
+                            * (1. - distance / BLAST_RADIUS))
                             .ceil() as u16;
                         wounds.push((g.owner, p.id, g.kind, Zone::Body, amount));
                     }
