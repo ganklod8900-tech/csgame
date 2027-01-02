@@ -4,6 +4,8 @@ use bw_modes::{Change, Interaction, Mode, Phase, Reason, Rules, Status};
 use std::collections::VecDeque;
 
 pub const PLAYERS: usize = 10;
+pub const BLAST_RADIUS: f32 = 6.;
+pub const ABSORB_PERCENT: u16 = 27;
 pub const CALLSIGNS: [&str; PLAYERS] = [
     "Mako", "Vega", "Ibis", "Reef", "Ash", "Cedar", "Oriel", "Kite", "Flint", "Nova",
 ];
@@ -360,7 +362,7 @@ impl Arena {
         let absorbed = if zone == Zone::Legs || kind == Kind::Blade {
             0
         } else {
-            (raw * 27 / 100).min(p.armor as u16)
+            (raw * ABSORB_PERCENT / 100).min(p.armor as u16)
         };
         p.armor -= absorbed as u8;
         let damage = (raw - absorbed).max(1);
@@ -557,8 +559,8 @@ impl Arena {
                 for p in &self.frame.players {
                     let center = p.body.feet + Vec3::Y;
                     let distance = g.pos.distance(center);
-                    if p.alive() && distance < 6. && l.world.clear(g.pos, center) {
-                        let amount = (l.catalog[Kind::Frag].damage as f32 * (1. - distance / 6.))
+                    if p.alive() && distance < BLAST_RADIUS && l.world.clear(g.pos, center) {
+                        let amount = (l.catalog[Kind::Frag].damage as f32 * (1. - distance / BLAST_RADIUS))
                             .ceil() as u16;
                         wounds.push((g.owner, p.id, g.kind, Zone::Body, amount));
                     }

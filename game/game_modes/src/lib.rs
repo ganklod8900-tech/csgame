@@ -83,6 +83,9 @@ impl Rules {
         );
         Ok(self)
     }
+    pub fn disarm_time(self, tool: bool) -> f32 {
+        if tool { self.disarm * 0.5 } else { self.disarm }
+    }
     pub fn dt(self) -> f32 {
         1. / self.hz as f32
     }
@@ -260,11 +263,7 @@ impl Status {
                 if alive[defend as usize] == 0 {
                     return Some(self.win(atk, Reason::Elimination, r));
                 }
-                let seconds = if candidate.is_some_and(|c| c.tool) {
-                    r.disarm * 0.5
-                } else {
-                    r.disarm
-                };
+                let seconds = r.disarm_time(candidate.is_some_and(|c| c.tool));
                 if self.channel(candidate, seconds, dt).is_some() {
                     return Some(self.win(defend, Reason::Disarmed, r));
                 }

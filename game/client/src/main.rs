@@ -16,6 +16,7 @@ mod training;
 use front::{Choice, Front, Tab};
 mod match_ui;
 mod scoreboard;
+mod supply;
 use bw_bots::Difficulty;
 use bw_modes::{Mode, Phase, Rules};
 use bw_session::{HeldButtons, Live, MatchKind, View};
@@ -350,6 +351,7 @@ struct Game {
     sound: Option<sound::Sound>,
     mic: tide_audio::Microphone,
     assets: Assets,
+    supply: supply::Supply,
     effects: fx::Fx,
     changes: reload::Changes,
     console: tide_ui::Console,
@@ -405,6 +407,7 @@ impl Game {
         );
         let mut g = Graphics::new(window, &root, prefs.graphics)?;
         ui::configure(&g.gui, &root)?;
+        let supply = supply::Supply::load(&g.gui, &root)?;
         let venue = if let Some(explicit) = args.venue {
             explicit
         } else if let Some(path) = &args.replay {
@@ -523,6 +526,7 @@ impl Game {
             actors: Default::default(),
             notes: vec![],
             assets,
+            supply,
             effects,
             changes: reload::Changes::new(&root, venue),
             console: Default::default(),
@@ -903,7 +907,7 @@ impl Game {
             {
                 self.hands.inspect = 2.34
             }
-            if self.input.take(Key::Enter) && self.live.is_some() {
+            if self.page != Page::Arsenal && self.input.take(Key::Enter) && self.live.is_some() {
                 self.open(Page::Chat)
             }
         }
@@ -963,6 +967,13 @@ impl Game {
                 {
                     sound.callout(mark.intent);
                 }
+            }
+            if self.page == Page::Arsenal
+                && v.rules.mode == Mode::Relay
+                && v.frame.status.phase == Phase::Live
+                && self.view.as_ref().is_some_and(|prev| prev.frame.status.phase == Phase::Buy)
+            {
+                self.open(Page::Play);
             }
             if self.view.as_ref().is_some_and(|prior| prior.id != v.id) {
                 self.mic.release();
@@ -1130,6 +1141,10 @@ impl Game {
         }
         for note in self.notes.drain(..) {
             if let Some(view) = &self.view {
+                if args.trace_input && let Notice::Purchase { ok } = &note {
+                    let player = &view.frame.players[view.id];
+                    tracing::info!(ok, credits=player.credits, armor=player.armor, tool=player.tool, "supply receipt");
+                }
                 self.log.add(&note, view, self.elapsed, &self.level)
             }
             if let Notice::Event(event) = note {
@@ -1202,6 +1217,12 @@ impl Game {
         let stats = self.g.stats;
         let mut menu = self.page;
         let mut equip = None;
+        let mut buy = None;
+        let confirm = if menu == Page::Arsenal && self.live.is_some() {
+            self.supply.keyboard(&mut self.input)
+        } else {
+            None
+        };
         let mut result_action = None;
         let mut command = None;
         self.g.settings = self.prefs.graphics;
@@ -1257,10 +1278,12 @@ impl Game {
                     {
                         radio::indicators(ctx, live, v, &self.mic);
                     }
-                    if menu == Page::Arsenal
-                        && let Some(live) = self.live.as_ref()
-                    {
-                        match_ui::shop(ctx, v, &self.level, live, &mut menu);
+                    if menu == Page::Arsenal && self.live.is_some() && !board {
+                        let (item, close) = self.supply.show(ctx, v, &self.level.catalog, confirm, &self.log);
+                        buy = item;
+                        if close {
+                            menu = Page::Play;
+                        }
                     }
                     if args.movie.is_none()
                         && let Some(r) = &mut self.replay
@@ -1326,6 +1349,12 @@ impl Game {
                 return Ok(true);
             }
             return Ok(false);
+        }
+        if let (Some(item), Some(live)) = (buy, &self.live) {
+            if args.trace_input {
+                tracing::info!(?item, "supply request");
+            }
+            live.action(bw_shared::wire::Action::Buy(item));
         }
         if let Some(kind) = equip {
             self.range.equip(&self.level, kind)

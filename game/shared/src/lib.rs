@@ -286,6 +286,9 @@ pub struct Cloud {
     pub age: f32,
 }
 impl Cloud {
+    pub const LIFETIME: f32 = 13.;
+    pub const MAX_RADIUS: f32 = 3.54;
+
     pub fn open(landing: Vec3) -> Self {
         Self {
             pos: landing + Vec3::Y,
@@ -294,7 +297,9 @@ impl Cloud {
     }
 
     pub fn radius(self) -> f32 {
-        3.54 * (self.age * 2.15).min(1.) * ((13. - self.age) * 0.56).clamp(0., 1.)
+        Self::MAX_RADIUS
+            * (self.age * 2.15).min(1.)
+            * ((Self::LIFETIME - self.age) * 0.56).clamp(0., 1.)
     }
     pub fn blocks(self, a: Vec3, b: Vec3) -> bool {
         let d = b - a;
@@ -322,7 +327,7 @@ impl Objects {
     ) {
         self.smoke.retain_mut(|c| {
             c.age += dt;
-            c.age < 13.
+            c.age < Cloud::LIFETIME
         });
         self.flying.retain_mut(|g| {
             if g.advance(w, dt) {

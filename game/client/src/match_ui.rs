@@ -3,7 +3,6 @@ use bw_modes::{Mode, Phase};
 use bw_session::{Live, View};
 use bw_shared::{
     Event, Level,
-    arena::Purchase,
     wire::{Action, Notice},
 };
 use egui::*;
@@ -496,67 +495,3 @@ pub fn overlay(
             });
     }
 }
-pub fn shop(ctx: &Context, view: &View, l: &Level, live: &Live, page: &mut Page) {
-    let f = &view.frame;
-    let me = &f.players[view.id];
-    let open = f.can_shop(view.id, view.rules.mode);
-    Window::new("buy")
-        .title_bar(false)
-        .resizable(false)
-        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-        .show(ctx, |ui| {
-            ui.set_min_width(428.);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("SUPPLY   /   07")
-                        .font(title(30.))
-                        .color(MINT),
-                );
-                ui.label(format!("{} ¤", me.credits));
-            });
-            ui.separator();
-            if !open {
-                ui.label("Покупки доступны во время подготовки");
-            }
-            let items = Kind::ALL
-                .into_iter()
-                .filter(|w| *w != Kind::Blade)
-                .map(Purchase::Weapon)
-                .chain([Purchase::Plate, Purchase::Tool])
-                .filter(|i| *i != Purchase::Tool || view.rules.mode == Mode::Relay);
-            for item in items {
-                let price = if view.rules.mode == Mode::Relay {
-                    item.price(&l.catalog)
-                } else {
-                    0
-                };
-                let (name, owned) = match item {
-                    Purchase::Weapon(w) => (
-                        l.catalog[w].name.as_str(),
-                        me.kit.slots[w.slot()].is_some_and(|gun| gun.kind == w),
-                    ),
-                    Purchase::Plate => ("Броня", me.armor == 100),
-                    Purchase::Tool => ("Комплект сапёра", me.tool || f.status.attack == me.side),
-                };
-                ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(
-                            open && !owned && me.credits >= price,
-                            Button::new(format!("{price} ¤")).min_size(vec2(86., 23.)),
-                        )
-                        .clicked()
-                    {
-                        live.action(Action::Buy(item))
-                    }
-                    ui.label(name);
-                    if owned {
-                        ui.weak("—");
-                    }
-                });
-            }
-            if ui.button("Назад    B").clicked() {
-                *page = Page::Play
-            }
-        });
-}
-use bw_weapons::Kind;
