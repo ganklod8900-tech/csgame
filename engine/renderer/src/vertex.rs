@@ -37,6 +37,17 @@ pub(super) fn layout() -> VertexBufferLayout<'static> {
     }
 }
 
+/// Feed the palette base and flags with the same hardware instance step
+/// as the draw. No emulated shader instance ID or integer base fixup.
+pub(super) fn instances() -> VertexBufferLayout<'static> {
+    const ATTRIBUTES: [VertexAttribute; 2] = wgpu::vertex_attr_array![4 => Uint32x4, 5 => Float32x4];
+    VertexBufferLayout {
+        array_stride: size_of::<super::Object>() as u64,
+        step_mode: VertexStepMode::Instance,
+        attributes: &ATTRIBUTES,
+    }
+}
+
 pub(super) fn encode(vertices: &[Vertex]) -> (Vec<Geometry>, Vec<Attributes>) {
     let mut lookup = HashMap::new();
     let mut table = Vec::new();

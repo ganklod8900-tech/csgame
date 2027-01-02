@@ -10,16 +10,11 @@ struct Frame {
     params: vec4<f32>,
     fog: array<vec4<f32>, 8>,
 };
-struct Object {
-    info: vec4<u32>,
-    tint: vec4<f32>,
-};
 struct Light { position_radius: vec4<f32>, color: vec4<f32> };
 struct Clusters { lights: array<Light,32>, masks: array<u32,1024> };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<storage,read> transforms: array<mat4x4<f32>>;
-@group(0) @binding(2) var<storage,read> objects: array<Object>;
-@group(0) @binding(3) var<storage,read> grid: Clusters;
+@group(0) @binding(2) var<storage,read> grid: Clusters;
 @group(1) @binding(0) var albedo: texture_2d_array<f32>;
 @group(1) @binding(1) var detail: texture_2d_array<f32>;
 @group(1) @binding(2) var lightmap: texture_2d_array<f32>;
@@ -40,7 +35,8 @@ struct Input {
     @location(1) n: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) slot: u32,
-    @builtin(instance_index) instance: u32,
+    @location(4) info: vec4<u32>,
+    @location(5) tint: vec4<f32>,
 };
 struct Varying {
     @builtin(position) clip: vec4<f32>,
@@ -53,7 +49,7 @@ struct Varying {
 };
 fn skin(v: Input) -> mat4x4<f32>{
     let entry = attributes[v.slot];
-    let joints = entry.joints + vec4<u32>(objects[v.instance].info.x);
+    let joints = entry.joints + vec4<u32>(v.info.x);
     let a = transforms[joints.x];
     if entry.weights.x > 0.9999 {return a;}
     return a*entry.weights.x + transforms[joints.y]*entry.weights.y +
@@ -75,16 +71,15 @@ fn camera_clip(clip:vec4<f32>,first:bool)->vec4<f32>{
 }
 @vertex fn vertex(v: Input) -> Varying {
     let m = skin(v);
-    let o = objects[v.instance];
     var out: Varying;
     let w = m*vec4(v.p,1.0);
     out.w = w.xyz;
     out.n = normalize((m*vec4(v.n,0.0)).xyz);
     out.uv = v.uv;
     out.pbr = attributes[v.slot].pbr;
-    out.base = attributes[v.slot].base*o.tint;
-    out.flags = o.info.yz;
-    out.clip = camera_clip(frame.vp*w,o.info.y==1u);
+    out.base = attributes[v.slot].base*v.tint;
+    out.flags = v.info.yz;
+    out.clip = camera_clip(frame.vp*w,v.info.y==1u);
     return out;
 }
 struct Targets { @location(0) hdr: vec4<f32>, @location(1) aux: vec4<f32> };

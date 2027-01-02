@@ -249,7 +249,7 @@ impl Graphics {
             &device,
             "Draw instances",
             (MAX_OBJECTS * size_of::<Object>()) as u64,
-            BufferUsages::STORAGE,
+            BufferUsages::VERTEX,
         );
         let lights = buffer(
             &device,
@@ -263,7 +263,6 @@ impl Graphics {
             &[
                 frame.as_entire_binding(),
                 transforms.as_entire_binding(),
-                instances.as_entire_binding(),
                 lights.as_entire_binding(),
             ],
         );
@@ -384,7 +383,6 @@ impl Graphics {
             &[
                 self.frame.as_entire_binding(),
                 self.transforms.as_entire_binding(),
-                self.instances.as_entire_binding(),
                 self.lights.as_entire_binding(),
             ],
         );
@@ -527,6 +525,7 @@ impl Graphics {
                 pass.set_pipeline(&self.pipelines.shadows[layer]);
                 pass.set_bind_group(0, &self.global, &[]);
                 pass.set_bind_group(1, &self.pipelines.depth_maps, &[]);
+                pass.set_vertex_buffer(1, self.instances.slice(..));
                 self.lists.draw(&self.meshes, &mut pass, kind)
             };
         let shadow_kind = if self.settings.cache_shadows
@@ -573,6 +572,7 @@ impl Graphics {
                 visibility::Task {
                     frame: &self.frame,
                     transforms: &self.global,
+                    instances: &self.instances,
                     depth_maps: &self.pipelines.depth_maps,
                     depth: &self.targets.depth,
                     prepass: &self.pipelines.prepass,
@@ -611,6 +611,7 @@ impl Graphics {
             });
             pass.set_bind_group(0, &self.global, &[]);
             pass.set_bind_group(1, &self.maps, &[]);
+            pass.set_vertex_buffer(1, self.instances.slice(..));
             pass.set_pipeline(&self.pipelines.solid);
             calls += self
                 .lists

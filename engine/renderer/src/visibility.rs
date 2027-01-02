@@ -333,6 +333,7 @@ impl Culling {
             p.set_bind_group(1, ctx.depth_maps, &[]);
             p.set_bind_group(2, &mesh.attributes, &[]);
             p.set_vertex_buffer(0, mesh.v.slice(..));
+            p.set_vertex_buffer(1, ctx.instances.slice(..));
             p.set_index_buffer(geo.walls.slice(..), IndexFormat::Uint32);
             p.draw_indexed(0..geo.wall_count, 0, 0..1);
         }
@@ -358,6 +359,7 @@ impl Culling {
 pub struct Task<'a> {
     pub frame: &'a Buffer,
     pub transforms: &'a BindGroup,
+    pub instances: &'a Buffer,
     pub depth_maps: &'a BindGroup,
     pub depth: &'a TextureView,
     pub prepass: &'a RenderPipeline,

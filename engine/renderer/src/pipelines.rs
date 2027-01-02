@@ -35,7 +35,6 @@ impl Pipelines {
             &[
                 (St::VERTEX_FRAGMENT, buf(true)),
                 (St::VERTEX, buf(false)),
-                (St::VERTEX, buf(false)),
                 (f, buf(false)),
             ],
         );
@@ -108,7 +107,7 @@ impl Pipelines {
                     module: &forward,
                     entry_point: Some(entry),
                     compilation_options: Default::default(),
-                    buffers: &[super::vertex::layout()],
+                    buffers: &[super::vertex::layout(), super::vertex::instances()],
                 },
                 fragment: (!shadow).then_some(FragmentState {
                     module: &forward,
