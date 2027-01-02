@@ -1,0 +1,34 @@
+name: Breakwater Win64 archive check
+on:
+  push:
+    branches: ['verify-msvc-df8c5f0a']
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.event.before == 'df8c5f0a0fc448ad5202560664e511bb9f74289f' && github.repository == 'ganklod8900-tech/csgame'
+    runs-on: windows-2025
+    timeout-minutes: 65
+    env:
+      PYTHONUTF8: '1'
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: df8c5f0a0fc448ad5202560664e511bb9f74289f
+          persist-credentials: false
+      - name: Use the tested Rust toolchain
+        run: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --component rustfmt --component clippy
+      - name: Check, build, pack, run both maps and verify the match
+        run: python tools/windows/build.py --headless --match
+      - name: Keep the verified archives and match data
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Breakwater-windows-df8c5f0a
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/Breakwater-win64*.zip
+            dist/Breakwater-win64*.sha256
+            dist/Breakwater-win64.build.json
+            .run/win64-match.json
