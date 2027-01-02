@@ -1,0 +1,54 @@
+name: Inspect instance attributes at the same native DirectX cameras
+on:
+  push:
+    branches: ['verify-index-77f53e3d']
+permissions:
+  contents: write
+jobs:
+  check:
+    if: github.event.before == '77f53e3d3765fb9cbed23bc69848cb9c08c3e4b8' && github.repository == 'ganklod8900-tech/csgame'
+    runs-on: windows-2025
+    timeout-minutes: 55
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
+      PYTHONUTF8: '1'
+      NO_COLOR: '1'
+      WGPU_BACKEND: dx12
+      BW_PROCESS_TIMEOUT: '420'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile a client with hardware instance attributes
+        run: |
+          rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --component rustfmt
+          if ($LASTEXITCODE) { throw 'Rust setup failed' }
+          cargo fmt --all
+          cargo build --release --locked -p breakwater
+      - name: Check the posed mesh with and without indirect drawing
+        shell: python {0}
+        run: |
+          from pathlib import Path
+          import subprocess,os
+          out=Path("evidence/compare")
+          out.mkdir(parents=True)
+          for arena in ("caldera","fjell"):
+              for option,n in [("--gpu-cull",3),("--no-cull",3),("--gpu-cull",16),("--gpu-cull",53)]:
+                  name=f"{arena}-{n}-{option[2:]}"
+                  args=["--test-play","--map",arena,"--frames",str(n),"--size","800x450","--preset","Low",option,"--capture",str(out/(name+".png"))]
+                  job=subprocess.run(["target/release/breakwater.exe",*args],capture_output=True,timeout=210)
+                  log=(job.stdout+job.stderr).decode("utf-8","replace")
+                  print(name,[s for s in log.splitlines() if "GPU selected" in s or "run complete" in s],flush=True)
+                  if job.returncode: raise AssertionError(log[-2800:])
+      - name: Save the actual render output
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- engine/renderer
+          if (Test-Path evidence) { git add -- evidence }
+          git -c user.name='Breakwater QA' -c user.email='dev@breakwater.local' commit -m 'Check desktop first-person camera and mesh placement'
+          if ($LASTEXITCODE) { throw 'No output' }
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$env:GITHUB_REF_NAME"
