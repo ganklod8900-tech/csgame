@@ -6,7 +6,7 @@ permissions:
   contents: write
 jobs:
   check:
-    if: github.event.before == 'df8c5f0a0fc448ad5202560664e511bb9f74289f' && github.repository == 'ganklod8900-tech/csgame'
+    if: github.event.before == '6dd127eeaeed3ebdb3556a5ec69f4ba3c39b114b' && github.repository == 'ganklod8900-tech/csgame'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
@@ -15,6 +15,7 @@ jobs:
       LP_NUM_THREADS: '3'
       XDG_RUNTIME_DIR: /tmp/tide-session
       RUST_LOG: info
+      NO_COLOR: '1'
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -24,7 +25,7 @@ jobs:
         run: |
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq pkg-config libasound2-dev mesa-vulkan-drivers libvulkan1 xdotool xvfb xauth imagemagick python3-pil
+          sudo apt-get install -y -qq pkg-config libasound2-dev libxkbcommon-x11-0 libxkbcommon0 libxi6 libxrandr2 libxcursor1 libxinerama1 mesa-vulkan-drivers libvulkan1 xdotool xvfb xauth imagemagick python3-pil
           rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal
           /usr/bin/python3 -c 'from PIL import ImageGrab, features; assert features.check("xcb")'
       - name: Compile the client, tools and server for local testing only
@@ -42,7 +43,7 @@ jobs:
           for args in '--remote --map fjell --width 1280' '--remote --map caldera --width 960' '--map caldera --width 960'; do
             xvfb-run -a -s '-screen 0 1600x900x24' /usr/bin/python3 tests/callout_window.py $args || failed=1
           done
-          for f in .run/callouts/*/breakwater.log; do grep -E 'GPU selected|squad callout|joined match|WARN|ERROR' "$f" | tail -14 || true; done
+          for f in .run/callouts/*/breakwater.log; do tail -24 "$f"; done
           exit $failed
       - name: Check in-place content reload, mouse focus and editor
         if: success() || failure()
