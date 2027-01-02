@@ -13,7 +13,21 @@ pub enum Purchase {
     Plate,
     Tool,
 }
+/// Computed from the local snapshot for feedback and recomputed by the
+/// authority on every request. Prices and decisions never cross the wire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuyError {
+    Closed,
+    Unavailable,
+    DefenseOnly,
+    Owned,
+    Short(u16),
+}
 impl Purchase {
+    pub fn cost(self, c: &Catalog, mode: Mode) -> u16 {
+        if mode == Mode::Relay { self.price(c) } else { 0 }
+    }
+
     pub fn price(self, c: &Catalog) -> u16 {
         match self {
             Self::Weapon(w) => c[w].price,
@@ -65,6 +79,34 @@ impl Frame {
                 && (self.status.phase == Phase::Buy
                     || mode != Mode::Relay && self.status.phase == Phase::Live)
         })
+    }
+    pub fn quote(
+        &self,
+        c: &Catalog,
+        id: usize,
+        mode: Mode,
+        item: Purchase,
+    ) -> Result<u16, BuyError> {
+        if !self.can_shop(id, mode) {
+            return Err(BuyError::Closed);
+        }
+        let p = &self.players[id];
+        let owned = match item {
+            Purchase::Weapon(Kind::Blade) => return Err(BuyError::Unavailable),
+            Purchase::Weapon(w) => p.kit.slots[w.slot()].is_some_and(|g| g.kind == w),
+            Purchase::Plate => p.armor == 100,
+            Purchase::Tool if mode != Mode::Relay => return Err(BuyError::Unavailable),
+            Purchase::Tool if p.side == self.status.attack => return Err(BuyError::DefenseOnly),
+            Purchase::Tool => p.tool,
+        };
+        if owned {
+            return Err(BuyError::Owned);
+        }
+        let price = item.cost(c, mode);
+        if price > p.credits {
+            return Err(BuyError::Short(price - p.credits));
+        }
+        Ok(price)
     }
     pub fn can_interact(&self, l: &Level, id: usize) -> bool {
         let p = &self.players[id];
@@ -245,43 +287,21 @@ impl Arena {
         true
     }
     pub fn buy(&mut self, l: &Level, id: usize, purchase: Purchase) -> bool {
-        let mode = self.rules.mode;
-        if !self.frame.can_shop(id, mode) {
+        let Ok(price) = self.frame.quote(&l.catalog, id, self.rules.mode, purchase) else {
             return false;
-        }
-        let price = if mode == Mode::Relay {
-            purchase.price(&l.catalog)
-        } else {
-            0
         };
         let p = &mut self.frame.players[id];
-        if p.credits < price {
-            return false;
-        }
         match purchase {
             Purchase::Weapon(w) => {
                 let slot = w.slot();
-                if mode == Mode::Relay && p.kit.slots[slot].is_some_and(|g| g.kind == w) {
-                    return false;
-                }
                 p.kit.give(&l.catalog[w]);
                 p.kit.switch(slot as u8);
                 p.kit.draw = 0.32;
                 p.kit.reload = 0.;
                 p.kit.since_fire = 3.;
             }
-            Purchase::Plate => {
-                if p.armor == 100 {
-                    return false;
-                }
-                p.armor = 100
-            }
-            Purchase::Tool => {
-                if mode != Mode::Relay || p.tool || p.side == self.frame.status.attack {
-                    return false;
-                }
-                p.tool = true
-            }
+            Purchase::Plate => p.armor = 100,
+            Purchase::Tool => p.tool = true,
         }
         p.credits -= price;
         true
@@ -660,6 +680,38 @@ mod tests {
         assert_eq!(a.frame.players[0].credits, 250);
         a.frame.status.phase = Phase::Live;
         assert!(!a.buy(&l, 1, Purchase::Plate));
+    }
+    #[test]
+    fn shop_is_authoritative_and_rechecks_every_quote() {
+        let l = level();
+        let mut a = Arena::new(&l, Rules::default());
+        let quote = |a: &Arena, id, item| a.frame.quote(&l.catalog, id, a.rules.mode, item);
+        let gun = Purchase::Weapon(Kind::Rifle);
+        let tool = Purchase::Tool;
+        assert_eq!(quote(&a, PLAYERS, gun), Err(BuyError::Closed));
+        assert_eq!(quote(&a, 0, tool), Err(BuyError::DefenseOnly));
+        assert_eq!(quote(&a, 5, tool), Ok(380));
+        assert!(a.buy(&l, 5, tool));
+        assert_eq!(quote(&a, 5, tool), Err(BuyError::Owned));
+        assert_eq!(quote(&a, 5, Purchase::Plate), Err(BuyError::Short(130)));
+        assert!(!a.buy(&l, 5, Purchase::Plate));
+        assert_eq!(a.frame.players[5].credits, 520);
+        assert_eq!(quote(&a, 0, Purchase::Plate), Ok(650));
+        a.frame.status.phase = Phase::Live;
+        assert!(!a.buy(&l, 0, Purchase::Plate));
+        assert_eq!(a.frame.players[0].credits, 900);
+        assert_eq!(a.frame.players[0].armor, 0);
+        a.rules.mode = Mode::TeamDeathmatch;
+        assert_eq!(quote(&a, 5, tool), Err(BuyError::Unavailable));
+        assert!(!a.buy(&l, 0, Purchase::Weapon(Kind::Blade)));
+        assert_eq!(quote(&a, 0, gun), Ok(0));
+        assert!(a.buy(&l, 0, gun));
+        a.frame.players[0].kit.slots[0].as_mut().unwrap().ammo = 1;
+        assert!(!a.buy(&l, 0, gun));
+        assert_eq!(a.frame.players[0].kit.gun().ammo, 1);
+        assert_eq!(a.frame.players[0].credits, 900);
+        a.frame.players[0].hp = 0;
+        assert_eq!(quote(&a, 0, Purchase::Plate), Err(BuyError::Closed));
     }
     #[test]
     fn server_hitscan_rewind() {

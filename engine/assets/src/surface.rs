@@ -30,13 +30,18 @@ pub fn paths(root: &Path, id: usize) -> Vec<PathBuf> {
     }
 }
 fn image(path: &Path, side: u32) -> Result<RgbaImage> {
+    rgba(path, [side, side])
+}
+
+/// Decode RGBA artwork with an exact, validated extent before allocating pixels.
+pub fn rgba(path: &Path, [width, height]: [u32; 2]) -> Result<RgbaImage> {
     let reader = ImageReader::open(path).with_context(|| path.display().to_string())?;
     // Reject bad extents before allocating a full decode buffer.
     let decoder = reader.into_decoder()?;
     use image::ImageDecoder;
     ensure!(
-        decoder.dimensions() == (side, side),
-        "Expected {side}x{side} texture in {}",
+        decoder.dimensions() == (width, height),
+        "Expected {width}x{height} texture in {}",
         path.display()
     );
     Ok(image::DynamicImage::from_decoder(decoder)?.into_rgba8())
