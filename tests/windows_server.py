@@ -24,7 +24,7 @@ def check(folder, prefix):
     settings = json.loads(config.read_bytes())
     settings.update(stop_after=96, wait_for_players=0)
     config.write_text(json.dumps(settings), encoding="utf-8")
-    env = dict(os.environ)
+    env = dict(os.environ, NO_COLOR='1')
     env.pop("BREAKWATER_ASSETS", None)
     previous = {}
     for launcher, venue, game_id in [

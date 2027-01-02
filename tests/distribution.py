@@ -21,7 +21,9 @@ root = Path(__file__).resolve().parents[1]
 args = argparse.ArgumentParser()
 args.add_argument("--wine", action="store_true")
 args.add_argument("--no-demo", action="store_true")
-args.add_argument("--headless", action="store_true", help="Check both archives and run both server maps, without opening any GPU windows")
+modes = args.add_mutually_exclusive_group()
+modes.add_argument("--graphics-only", action="store_true", help="Check both ZIPs and graphics without the non-shipping field-test binary")
+modes.add_argument("--headless", action="store_true", help="Check both archives and run both server maps, without opening any GPU windows")
 args.add_argument("--keep", action="store_true", help="Keep the two unpacked directories with logs")
 opt = args.parse_args()
 win = opt.wine or os.name == 'nt'
@@ -31,6 +33,7 @@ shots.mkdir(parents=True, exist_ok=True)
 env = dict(os.environ)
 env.pop('BREAKWATER_ASSETS', None)
 env['RUST_LOG'] = 'info'
+env['NO_COLOR'] = '1'
 if opt.wine:
     runner = shutil.which("wine64") or shutil.which("wine")
     assert runner, "Wine executable required"
@@ -145,7 +148,8 @@ def check(temp):
         assert 0 < len(regions) <= 256
         expected.append(f'{title}: {len(regions)} named regions, content {signature}')
     run(cli, 'asset-compiler', '--check', expect=expected)
-    check_servers(srv)
+    if not opt.graphics_only:
+        check_servers(srv)
     if opt.headless:
         print('Verified both archives and server replays. Graphical tests skipped by --headless.', flush=True)
         return

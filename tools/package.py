@@ -86,6 +86,8 @@ with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as z:
             add('docs/images/armory.png')
             add('docs/images/round.svg')
             add('docs/DEVELOPMENT.md')
+            if win:
+                add('docs/WINDOWS_ALPHA5.md')
             add('benchmarks/README.md')
             add('benchmarks/FJELL.md')
             for report in ('CELLS', 'OBSERVERS', 'RECEIVE'):
