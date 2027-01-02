@@ -1,0 +1,71 @@
+name: Breakwater Alpha 5 tactical HUD and editor verification
+on:
+  push:
+    branches: ['verify-squad-df8c5f0a']
+permissions:
+  contents: write
+jobs:
+  check:
+    if: github.event.before == 'df8c5f0a0fc448ad5202560664e511bb9f74289f' && github.repository == 'ganklod8900-tech/csgame'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-unknown-linux-gnu
+      WGPU_BACKEND: vulkan
+      LP_NUM_THREADS: '3'
+      XDG_RUNTIME_DIR: /tmp/tide-session
+      RUST_LOG: info
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Set up Vulkan software rendering and X11
+        run: |
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pkg-config libasound2-dev mesa-vulkan-drivers libvulkan1 xdotool xvfb xauth imagemagick python3-pil
+          rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal
+          /usr/bin/python3 -c 'from PIL import ImageGrab, features; assert features.check("xcb")'
+      - name: Compile the client, tools and server for local testing only
+        run: cargo build --release --workspace --locked
+      - name: Validate assets and offline diagrams
+        run: |
+          target/release/asset-compiler --check
+          node tools/windows/maps.mjs --check
+          node tests/rooms.mjs
+          node tests/replay_desk.mjs
+          node tests/tick_lab.mjs
+      - name: Check badges against two real servers and a local bot game
+        run: |
+          failed=0
+          for args in '--remote --map fjell --width 1280' '--remote --map caldera --width 960' '--map caldera --width 960'; do
+            xvfb-run -a -s '-screen 0 1600x900x24' /usr/bin/python3 tests/callout_window.py $args || failed=1
+          done
+          for f in .run/callouts/*/breakwater.log; do grep -E 'GPU selected|squad callout|joined match|WARN|ERROR' "$f" | tail -14 || true; done
+          exit $failed
+      - name: Check in-place content reload, mouse focus and editor
+        if: success() || failure()
+        run: |
+          failed=0
+          for test in reload pointer_window fjell_window editor_window; do
+            xvfb-run -a -s '-screen 0 1600x900x24' /usr/bin/python3 "tests/$test.py" || failed=1
+          done
+          exit $failed
+      - name: Preserve only the game screenshots in the test branch
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          for file in .run/callouts/native-*/*.png; do
+            folder=$(basename "$(dirname "$file")")
+            mkdir -p "evidence/$folder"
+            cp "$file" "evidence/$folder/"
+          done
+          if [[ -d evidence ]]; then
+            git add -- evidence
+            git -c user.name='Breakwater QA' -c user.email='dev@breakwater.local' commit -m 'Record captured squad HUD frames for review'
+            gh auth setup-git
+            git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          fi
