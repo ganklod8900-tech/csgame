@@ -1,0 +1,21 @@
+{
+  "version": "0.1.0-alpha.5",
+  "toolchain": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "target": "x86_64-pc-windows-msvc",
+  "graphics_tested": false,
+  "match_tested": true,
+  "packages": [
+    {
+      "name": "Breakwater-win64.zip",
+      "sha256": "585dbede4ea60df23cc25a3c482185442847c9524d6d5ff41e6ac6984449ede7",
+      "bytes": 55846292,
+      "files": 254
+    },
+    {
+      "name": "Breakwater-win64-server.zip",
+      "sha256": "c83842c306291aaa67c913c1f1647cf8f79de10fadfdebb6270c684acbc2dcaf",
+      "bytes": 1038682,
+      "files": 26
+    }
+  ]
+}
