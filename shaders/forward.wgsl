@@ -51,19 +51,22 @@ struct Varying {
     @location(4) @interpolate(flat) pbr: vec4<f32>,
     @location(5) @interpolate(flat) flags: vec2<u32>,
 };
-fn skin(v: Input) -> mat4x4<f32>{
-    let entry = attributes[v.slot];
-    let joints = entry.joints + vec4<u32>(objects[v.instance].info.x);
+// Read instance_index at the entry point. Some DX12 translations apply
+// the first-instance offset there, but pass an unadjusted SV_InstanceID
+// if the entire input struct is forwarded to a helper.
+fn skin(slot: u32, palette_base: u32) -> mat4x4<f32>{
+    let entry = attributes[slot];
+    let joints = entry.joints + vec4<u32>(palette_base);
     let a = transforms[joints.x];
     if entry.weights.x > 0.9999 {return a;}
     return a*entry.weights.x + transforms[joints.y]*entry.weights.y +
         transforms[joints.z]*entry.weights.z + transforms[joints.w]*entry.weights.w;
 }
 @vertex fn shadow_near(v: Input) -> @builtin(position) vec4<f32>{
-    return frame.near_light * (skin(v)*vec4(v.p,1.0));
+    return frame.near_light * (skin(v.slot, objects[v.instance].info.x)*vec4(v.p,1.0));
 }
 @vertex fn shadow_far(v: Input) -> @builtin(position) vec4<f32>{
-    return frame.far_light * (skin(v)*vec4(v.p,1.0));
+    return frame.far_light * (skin(v.slot, objects[v.instance].info.x)*vec4(v.p,1.0));
 }
 // An affine remap in homogeneous space preserves depth across clipped triangles.
 fn camera_clip(clip:vec4<f32>,first:bool)->vec4<f32>{
@@ -71,11 +74,11 @@ fn camera_clip(clip:vec4<f32>,first:bool)->vec4<f32>{
     return vec4(clip.xy,z,clip.w);
 }
 @vertex fn prepass(v:Input)->@builtin(position) vec4<f32>{
-    return camera_clip(frame.vp*(skin(v)*vec4(v.p,1.)),false);
+    return camera_clip(frame.vp*(skin(v.slot, objects[v.instance].info.x)*vec4(v.p,1.)),false);
 }
 @vertex fn vertex(v: Input) -> Varying {
-    let m = skin(v);
     let o = objects[v.instance];
+    let m = skin(v.slot, o.info.x);
     var out: Varying;
     let w = m*vec4(v.p,1.0);
     out.w = w.xyz;
