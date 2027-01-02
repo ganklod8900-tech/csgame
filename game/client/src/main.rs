@@ -971,7 +971,10 @@ impl Game {
             if self.page == Page::Arsenal
                 && v.rules.mode == Mode::Relay
                 && v.frame.status.phase == Phase::Live
-                && self.view.as_ref().is_some_and(|prev| prev.frame.status.phase == Phase::Buy)
+                && self
+                    .view
+                    .as_ref()
+                    .is_some_and(|prev| prev.frame.status.phase == Phase::Buy)
             {
                 self.open(Page::Play);
             }
@@ -1141,9 +1144,17 @@ impl Game {
         }
         for note in self.notes.drain(..) {
             if let Some(view) = &self.view {
-                if args.trace_input && let Notice::Purchase { ok } = &note {
+                if args.trace_input
+                    && let Notice::Purchase { ok } = &note
+                {
                     let player = &view.frame.players[view.id];
-                    tracing::info!(ok, credits=player.credits, armor=player.armor, tool=player.tool, "supply receipt");
+                    tracing::info!(
+                        ok,
+                        credits = player.credits,
+                        armor = player.armor,
+                        tool = player.tool,
+                        "supply receipt"
+                    );
                 }
                 self.log.add(&note, view, self.elapsed, &self.level)
             }
@@ -1279,7 +1290,9 @@ impl Game {
                         radio::indicators(ctx, live, v, &self.mic);
                     }
                     if menu == Page::Arsenal && self.live.is_some() && !board {
-                        let (item, close) = self.supply.show(ctx, v, &self.level.catalog, confirm, &self.log);
+                        let (item, close) =
+                            self.supply
+                                .show(ctx, v, &self.level.catalog, confirm, &self.log);
                         buy = item;
                         if close {
                             menu = Page::Play;
