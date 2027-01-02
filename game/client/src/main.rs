@@ -1228,7 +1228,7 @@ impl Game {
                         && self.drill.is_none()
                         && let Some(area) = self.assets.places.at(p.body.feet)
                     {
-                        ui::place(ctx, area, self.view.is_some());
+                        ui::place(ctx, area);
                     }
                 }
                 if let Some(v) = &self.view {

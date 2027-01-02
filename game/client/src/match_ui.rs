@@ -236,8 +236,7 @@ pub fn overlay(
             );
         }
     }
-    let corner = pos2(24., 192.) * u;
-    let r = Rect::from_min_size(corner, vec2(160., 27.) * u);
+    let r = radar_strip(u);
     block(&p, r, glass(195));
     text(
         &p,

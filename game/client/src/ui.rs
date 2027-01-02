@@ -23,11 +23,16 @@ pub fn place_name(p: &Painter, r: Rect, name: &str, size: f32, color: Color32) {
         color,
     );
 }
-pub fn place(ctx: &Context, area: &str, in_match: bool) {
+/// The range shortcut and the score line share the first strip. A place
+/// name always gets its own strip below it, in the range and in matches.
+pub fn radar_strip(u: f32) -> Rect {
+    Rect::from_min_size(pos2(24., 192.) * u, vec2(160., 27.) * u)
+}
+pub fn place(ctx: &Context, area: &str) {
     let u = crate::performance::scale(ctx.content_rect());
     let p = ctx.layer_painter(LayerId::new(Order::Background, Id::new("match")));
     let r = Rect::from_min_size(
-        pos2(24., if in_match { 224. } else { 192. }) * u,
+        radar_strip(u).left_bottom() + vec2(0., 5.) * u,
         vec2(160., 25.) * u,
     );
     block(&p, r, glass(208));
@@ -392,7 +397,7 @@ pub fn range(ctx: &Context, r: &Range, l: &Level) {
             }
         }
     }
-    let rr = Rect::from_min_size(pos2(24., 191.) * u, vec2(160., 26.) * u);
+    let rr = radar_strip(u);
     block(&p, rr, glass(192));
     text(
         &p,

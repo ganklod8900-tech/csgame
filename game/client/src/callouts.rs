@@ -252,7 +252,7 @@ pub fn draw(ctx: &Context, camera: Camera, v: &View, places: &Places) {
         let place = places.at(m.point);
         if place.is_some() {
             let source = Rect::from_min_max(
-                center + vec2(0., -17.) * unit,
+                center + vec2(5., -17.) * unit,
                 center + vec2(44., 0.) * unit,
             );
             crate::ui::place_name(&p, source, &name, 10.5 * unit, PAPER.gamma_multiply(0.8));
